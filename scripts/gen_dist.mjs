@@ -1,6 +1,7 @@
-// 发布产物生成：拷贝签名 HAP、计算 SHA-256、生成 version.json 与下载页。
-// 用法：node scripts/gen_dist.mjs <signed.hap> [--base https://example.com/download]
-// 默认下载基址为公开 GitHub Releases 的固定资产路径；同时回写仓库根的 version.json。
+// 发布产物生成：拷贝唯一正式资产（版本化 HAP）、计算 SHA-256，并生成仅供本地校验的
+// version.json / SHA256SUMS / release-notes.txt / download.html。
+// 用法：node scripts/gen_dist.mjs <signed.hap> [--base https://example.com/releases/download/vX.Y.Z]
+// 参考 Bika HarmonyOS Releases：GitHub Release 页面只上传一个版本化 .hap，不附别名包、说明或元数据附件。
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
@@ -13,8 +14,7 @@ if (!hapArg) {
   process.exit(1);
 }
 const baseIdx = process.argv.indexOf('--base');
-const baseUrl = (baseIdx > 0 ? process.argv[baseIdx + 1] : process.env.DOWNLOAD_BASE) ||
-  'https://github.com/lujih/mrds-harmony/releases/latest/download';
+const baseArg = baseIdx > 0 ? process.argv[baseIdx + 1] : process.env.DOWNLOAD_BASE;
 
 const appJson = readFileSync(resolve(root, 'MrdsApp/AppScope/app.json5'), 'utf8');
 const codeMatch = /"versionCode"\s*:\s*(\d+)/.exec(appJson);
@@ -54,14 +54,14 @@ const releasedAt = new Date().toISOString().slice(0, 10);
 
 const dist = resolve(root, 'dist');
 mkdirSync(dist, { recursive: true });
-const hapName = `mrds-${versionName}.hap`;
+const hapName = `Mrds-HarmonyOS-${versionName}.hap`;
+const baseUrl = baseArg || `https://github.com/lujih/mrds-harmony/releases/download/v${versionName}`;
 copyFileSync(hapPath, resolve(dist, hapName));
-copyFileSync(hapPath, resolve(dist, 'mrds-latest.hap'));
 
 const info = {
   versionCode,
   versionName,
-  url: `${baseUrl.replace(/\/$/, '')}/mrds-latest.hap`,
+  url: `${baseUrl.replace(/\/$/, '')}/${hapName}`,
   notes,
   sha256,
   sizeMb: `${sizeMb} MB`,
@@ -132,7 +132,7 @@ a{color:var(--ember)}
   <ol>
     <li>手机开启开发者模式与 USB 调试（设置 → 关于本机 → 连点「版本号」7 次；开发人员选项 → USB 调试）。</li>
     <li>电脑装侧载工具：<a href="https://github.com/yabi-zzh/HoKit">HoKit</a>（内置 hdc，Win/mac/Linux）、DevEco Studio，或直接用 hdc。</li>
-    <li>连接设备后执行 <code>hdc install -r mrds-latest.hap</code>；覆盖安装会保留收藏、历史与设置。</li>
+    <li>连接设备后执行 <code>hdc install -r ${esc(hapName)}</code>；覆盖安装会保留收藏、历史与设置。</li>
     <li>测试设备安装需使用已注册调试设备的开发者签名；签名不一致时请先按官方流程备份并卸载旧版。自行签名请使用 DevEco Studio 或官方 hap-sign-tool。</li>
   </ol>
 
@@ -143,7 +143,7 @@ a{color:var(--ember)}
   <ul>
     <li>应用内「设置 → 关于 → 检查更新」读取 GitHub Releases API 的最新正式版本；发现新版本后打开发布页，用户自行选择 HAP 并核对摘要。</li>
     <li>下载后可在电脑上校验：<code>sha256sum ${esc(hapName)}</code>，结果应与上方 SHA-256 一致。</li>
-    <li>本页与 version.json 由 scripts/gen_dist.mjs 从实际 HAP manifest 与摘要生成；发布时与 HAP、mrds-latest.hap、SHA256SUMS、release-notes.txt 一起上传。</li>
+    <li>本页、version.json 与 SHA256SUMS 由 scripts/gen_dist.mjs 从实际 HAP manifest 与摘要生成，仅供本地校验/存档；GitHub Release 页面只上传唯一资产 <code>${esc(hapName)}</code>，与 Bika HarmonyOS 的单 HAP 发布风格一致。</li>
   </ul>
 
   <h2>隐私与合规</h2>
@@ -158,4 +158,4 @@ a{color:var(--ember)}
 </html>
 `;
 writeFileSync(resolve(dist, 'download.html'), html);
-console.log(`dist ready: ${hapName} (${sizeMb} MB)\n  sha256: ${sha256}\n  version.json / download.html / SHA256SUMS`);
+console.log(`dist ready: ${hapName} (${sizeMb} MB)\n  sha256: ${sha256}\n  release assets: ${hapName} only\n  local metadata: version.json / download.html / SHA256SUMS / release-notes.txt`);

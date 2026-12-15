@@ -7,7 +7,7 @@
   <img src="https://img.shields.io/badge/license-GPL--3.0-FF7CA2" alt="GPL-3.0">
 </p>
 
-<p align="center"><b>简体中文</b> · <a href="https://github.com/lujih/mrds-harmony/releases/tag/v1.7.1">GitHub Releases</a> · <a href="#源码运行">源码运行</a> · <a href="#license">License</a></p>
+<p align="center"><b>简体中文</b> · <a href="https://github.com/lujih/mrds-harmony/releases/tag/v1.8.0">GitHub Releases</a> · <a href="#源码运行">源码运行</a> · <a href="#license">License</a></p>
 
 ## 声明
 
@@ -17,13 +17,27 @@
 
 ## 简介
 
-使用 **ArkTS / ArkUI** 原生构建的 HarmonyOS 7 客户端（`com.mrds.app`），目标 **API 26.0.0**，支持 `phone` / `tablet`。界面不套 WebView：列表与详情解析站点服务端渲染的 HTML，图床通过 ImageKit 解密解码，播放页使用本地 vendored `@hw-agconnect/ui-video`（AVPlayer 内核）并修复了 API 26 下的 Surface 接入、窗口所有权与生命周期问题。
+使用 **ArkTS / ArkUI** 原生构建的 HarmonyOS 7 客户端（`com.mrds.app`），目标 **API 26.0.0**，支持 `phone` / `tablet`。界面不套 WebView：列表与详情解析站点服务端渲染的 HTML，图床通过 ImageKit 解密解码；v1.8.0 起播放页由**自研 AVPlayer + XComponent 播放器**驱动，拥有独立播控界面、手势层与设置面板，不再依赖 vendored UIVideo。
 
 仓库自 **v1.7.0** 起全量开源（GPL-3.0），同时作为安装包发布仓库。历史分发仅包含发布说明与安装包；新的 `main` 是干净的源码起点。
 
+> **Releases 风格**：参考 [Bika-HarmonyOS v1.5.4](https://github.com/LoMoCatAp/Bika-HarmonyOS/releases/tag/v1.5.4)，每个公开 Release 页面**只上传一个版本化 HAP**，正文是简短纯文本更新要点；不再附 `mrds-latest.hap`、`version.json`、`SHA256SUMS` 等额外资产。源码、GPL-3.0 许可与第三方声明随仓库/tag 提供；应用内更新检查直接从唯一 HAP 资产读取名称、大小与 GitHub SHA-256 digest。
+
 ## 版本说明
 
-### v1.7.1 · 当前版本（更新检查状态刷新修复）
+### v1.8.0 · 当前公开版本（自研 AVPlayer + XComponent 播放器）
+
+- **彻底替换老旧播控**：删除 `ui_video` / `ui_base` vendor 模块与依赖，新增 `entry/src/main/ets/player/`（`PlayerEngine`、`PlayerOptions`）及 `view/player/`（`PlayerHud`、`PlayerSettingsSheet`），全屏 `PlayerPage` 重写。
+- **AVPlayer 引擎**：唯一实例持有与归属校验、安全 prepare/play/pause/seek/reset/release、`timeUpdate`/`durationUpdate`/`seekDone`/`bufferingUpdate`/`videoSizeChange`/`error`/`audioInterrupt` 全量回调、surface 先到/后到与重建重绑、seekDone 后回写实际 `currentTime`、缓冲双轨、错误重试重建、退后台暂停、节流续播落盘。
+- **现代播控 UI**：暖白/朱砂玻璃质感；顶部标题/返回，中央播放/暂停/重播/加载/错误卡，底部自绘双轨进度条与时间；单击显隐、播放中 3.5 秒自动隐藏，暂停/拖动/设置时保持可见；底部倍速与比例胶囊、静音与全屏按钮。
+- **完整手势**：双击左/右两侧 ±10 秒并显示 HUD、双击中央播放/暂停（350ms 防抖）；左侧上下滑调宿主窗口亮度、右侧上下滑调 AVPlayer 音量，带图标/百分比/进度条 HUD；横向滑动预览目标时间并松手精确 seek；进度条支持点击定位、按住拖动、放大拇指与时间预览气泡，`seekDone` 后按拖动前状态恢复播放。
+- **播放设置与窗口**：0.5×/0.75×/1.0×/1.25×/1.5×/1.75×/2.0×/3.0×（`media.PlaybackSpeed` 枚举）；适应/铺满/拉伸（`media.VideoScaleType`）即时切换；底部抽屉在横竖屏均可用；锁定屏幕只保留解锁按钮；横屏/竖屏切换由宿主窗口管理，返回键依次关闭设置、退出横屏、再退出页面；退出恢复方向/系统栏/亮度/常亮基线。
+- **验证**：`tests/player-options.test.mjs` 6 项纯函数/枚举映射测试；来源契约与 UI 令牌门禁；真机 Mate 60 Pro 覆盖播放/续播、双击、横滑、亮度/音量、进度拖拽气泡、倍速、三种比例、锁定、横屏面板与返回、后台暂停、完播与重播。详见 [docs/PLAYER-1.8.0.md](docs/PLAYER-1.8.0.md)。
+- **发布事实**：[Mrds-HarmonyOS-1.8.0.hap](https://github.com/lujih/mrds-harmony/releases/download/v1.8.0/Mrds-HarmonyOS-1.8.0.hap) 是 Release 页面唯一附件；versionCode `1000025`，release 模式，**982,649 bytes / 0.94 MB**，SHA-256 `9ab5f1122c63c3e9aea00e83e997177a6bd801f93ffe482f71f786398a5f5b99`；`hap-sign-tool verify-app` 通过，使用维护者调试证书签名。
+
+**下载 v1.8.0**：[Mrds-HarmonyOS-1.8.0.hap](https://github.com/lujih/mrds-harmony/releases/download/v1.8.0/Mrds-HarmonyOS-1.8.0.hap) · [GitHub 发布页](https://github.com/lujih/mrds-harmony/releases/tag/v1.8.0)
+
+### v1.7.1 · 上一公开版本（更新检查状态刷新修复）
 
 - 修复「关于 → 检查更新」的结果副标题/右侧动作文案不随检查状态实时刷新（`@Builder` 改为读取响应式状态的回调）。
 - 真机验证：v1.7.0 公开包检查 GitHub API 返回“当前已是最新版本 v1.7.0”；随后发布 v1.7.1，旧包再次检查成功弹出“发现新版本 1.7.1”，展示发布说明、HAP 名称/大小与 SHA-256 摘要，点击「查看发布页」打开 GitHub Release 页面。
@@ -40,14 +54,11 @@
 
 **历史下载**：[mrds-1.7.0.hap](https://github.com/lujih/mrds-harmony/releases/download/v1.7.0/mrds-1.7.0.hap)（0.97 MB，SHA-256 `6d26f04cbd0879438ff0be9cd7985a752c1a31678fb1a392921c719fdbc736bf`）· [GitHub 发布页](https://github.com/lujih/mrds-harmony/releases/tag/v1.7.0)
 
-| 资产 | 说明 |
+| Release 资产 | 说明 |
 | --- | --- |
-| `mrds-1.7.1.hap` | 当前版本安装包（归档名） |
-| `mrds-latest.hap` | 同一文件，固定名，供 `/releases/latest/download/mrds-latest.hap` 使用 |
-| `version.json` | 版本、HAP SHA-256、大小、API/编译 SDK 等元数据（也供旧客户端/工具读取） |
-| `SHA256SUMS` | 与 release 内 HAP 对应的 `sha256sum` 校验行 |
-| `release-notes.txt` | 发布说明摘要 |
-| `LICENSE` / `THIRD-PARTY-NOTICES.md` | GPL-3.0 与第三方许可声明 |
+| `Mrds-HarmonyOS-1.8.0.hap` | 当前版本唯一附件：release 模式构建的归档 HAP |
+
+> 从 v1.8.0 起不再上传 `mrds-latest.hap` 别名、`version.json`、`SHA256SUMS`、`release-notes.txt`、`LICENSE`、`THIRD-PARTY-NOTICES.md` 等附件；这些内容保留在源码仓库/tag 或由 `scripts/gen_dist.mjs` 在本地生成校验。v1.7.0/v1.7.1 发布页也已清理为各保留一个归档 `mrds-1.7.x.hap`；旧的 `/releases/latest/download/mrds-latest.hap` 与 release 内 `version.json` 固定 URL 不再提供，请使用本页版本化下载链接或 GitHub Releases API（应用内更新即走 API）。
 
 > **签名说明**：公开 HAP 是 `debug=false / buildMode=release` 的 release 模式构建，由维护者本地**调试证书**签名（与参考项目类似的公开侧载形态）。它只适用于 UDID 已注册的调试设备；其他设备请在 DevEco Studio 中用自己的证书签名，或对本包重签后再安装。升级时需保持相同签名；签名不同请先备份并卸载旧版。仓库不保存私钥/密码。
 
@@ -70,7 +81,7 @@
 | --- | --- |
 | 首页 / 频道 / 搜索 | 分页信息流、下拉刷新、搜索历史、频道切换；Feed 使用 LazyForEach + 请求代次 + 跨页去重；搜索仍只支持提交关键词后的列表，无自动补全接口 |
 | 详情 | 标题/元信息/正文图文按原顺序渲染、图集全屏、相关推荐、站点评论（拉取/提交/楼中楼，提交需站点审核）；视频不在详情内联播放 |
-| 播放 | 全屏播放页 `PlayerPage` + vendored `@hw-agconnect/ui-video` 1.0.2（AVPlayer 内核）；播放/暂停、进度点击拖动、锁定、上下滑音量/亮度、横屏全屏/退出、毫秒断点续播、来电/被抢占暂停、退后台由系统暂停。**没有倍速 UI、画中画、播控中心会话、自动隐藏/双击快进**；单条视频时“下一集”无实际对象 |
+| 播放 | v1.8.0 自研 `PlayerEngine`（Media Kit AVPlayer）+ `XComponentType.SURFACE` + 现代播控 UI：播放/暂停/重播、缓冲双轨进度条与拖动预览气泡、自动隐藏、单击显隐/双击两侧 ±10s/中央播放暂停、横滑 seek、左亮度/右音量 HUD、0.5×–3.0× 倍速、适应/铺满/拉伸、静音、锁屏、横竖屏/退出全屏、音频焦点、错误重试、毫秒续播；仍**没有**画中画、后台/锁屏播放、播控中心会话、视频离线下载；单条视频无“下一集”实际对象 |
 | 收藏 / 稍后再看 / 历史 | preferences 持久化 + 串行写队列；收藏会自动加入图文离线队列；取消收藏不再删除已离线文件 |
 | 离线缓存 | 封面+正文图片本机落盘；部分失败会有限重试并在未完整时不标完成；仅图文离线，视频下载入口保持关闭（`SiteConfig.DOWNLOAD_ENABLED=false`，旧 `VideoDownloadService` 仍未启用且需要重写） |
 | 设置 | 线路切换/自定义线路/自动同步/健康检查、HTTP 代理、封面隐私模糊、离线/缓存/历史/搜索清理、诊断信息；无“自动播放”开关、无伪造线路正常状态 |
@@ -80,7 +91,7 @@
 ### 已知限制
 
 - 真机首轮测试在 HUAWEI Mate 60 Pro（API 26 Release）覆盖安装升级、保留数据冷启动、首页/列表、详情、播放/续播、全屏旋转、退页沉浸恢复、后台暂停、我的/设置；另在 v1.7.0 公开 release HAP 实测 GitHub 更新检查（最新版提示），发布 v1.7.1 后实测“发现新版本”、HAP 摘要展示与打开 Release 页面。完整矩阵与未覆盖项见 [DEVICE-TEST-1.7.0.md](docs/deep-review-2026-12-14/DEVICE-TEST-1.7.0.md)。
-- 公开 HAP 使用开发者调试证书签名，不是应用市场正式发布证书；`entry`、`ui_video`、`ui_base` 的 release 混淆开关仍关闭（详见 [docs/RELEASE.md](docs/RELEASE.md)）。
+- 公开 HAP 使用开发者调试证书签名，不是应用市场正式发布证书；`entry` 的 release 混淆开关仍关闭（详见 [docs/RELEASE.md](docs/RELEASE.md)）。
 - Node 解析 fixtures 是**合成数据**，测试通过不替代真机站点/播放器行为测试；生产 ArkTS 解析器的直接单测仍待补。
 - UI 仍有历史令牌硬编码债务（`tools/lint_ui_baseline.json` 登记，门禁只阻断新增）。
 - 远端解析规则（`CHANNEL_PARSER_URL`）默认关闭；下载服务未启用；权限/隐私与第三方来源详见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
@@ -103,7 +114,7 @@ Copy-Item build-profile.example.json5 build-profile.json5
 # build-profile.json5 已被 .gitignore 忽略，不要把签名材料提交进仓库。
 ```
 
-模块级 `entry/build-profile.json5`、`ui_base`、`ui_video` 已随仓库提供；工程根 `MrdsApp/build-profile.json5` 仅包含非敏感产品与模块结构模板，签名证书/口令由本地或受保护发布环境注入。
+v1.8.0 起构建仅包含 `entry` 模块，`entry/build-profile.json5` 已随仓库提供；工程根 `MrdsApp/build-profile.json5` 仅包含非敏感产品与模块结构模板，签名证书/口令由本地或受保护发布环境注入。历史 tag `v1.7.1` 仍保留当时的 vendor 模块。
 
 ### 构建与运行
 
@@ -123,13 +134,14 @@ devecocli ui screenshot --device <serial> --path shot.png
 Windows PowerShell 直接调用 `hdc` 安装：
 
 ```powershell
-hdc install -r dist\mrds-latest.hap
+hdc install -r dist\Mrds-HarmonyOS-1.8.0.hap
 hdc shell aa start -a EntryAbility -b com.mrds.app
 ```
 
 ### 发布
 
-- 当前公开发行包：v1.7.1 / versionCode 1000024；SHA-256 `abf85dbd3df43e62e09dfa6f8e42237a938e69aaa40364c9ad04d8155f3a41d8`；大小 0.97 MB。
+- 当前公开发行包：v1.8.0 / versionCode 1000025；唯一附件 `Mrds-HarmonyOS-1.8.0.hap`；SHA-256 `9ab5f1122c63c3e9aea00e83e997177a6bd801f93ffe482f71f786398a5f5b99`；大小 982,649 bytes（0.94 MB）。
+- 每个 Release 只上传一个版本化 HAP（Bika 单资产风格）；本地 `dist/version.json`、`SHA256SUMS` 等仅用于校验/存档，不作为 Release 附件。根 `version.json` 的 `url` 指向实际 tag 的版本化 HAP。
 - 正式发布步骤、版本不可变策略、签名/混淆边界与 Release 资产清单见 [docs/RELEASE.md](docs/RELEASE.md)；门禁见 [docs/TESTING.md](docs/TESTING.md)。
 
 ## 隐私与数据
@@ -152,11 +164,10 @@ hdc shell aa start -a EntryAbility -b com.mrds.app
 │   │   ├── model/                Post/Detail/Comment/路由参数模型
 │   │   ├── net/                  HttpClient（缓存预算/代理/重定向）
 │   │   ├── pages/                Index、Detail、Player、Settings、About 等
+│   │   ├── player/               自研 PlayerEngine（AVPlayer/XComponent）、PlayerOptions（倍速/比例/纯函数）
 │   │   ├── service/              解析、线路、缓存、图片、离线、Store、UpdateService
-│   │   └── view/                 FeedList、PostCard、NetImage、播放器宿主 UI 等
+│   │   └── view/                 FeedList、PostCard、NetImage、player/PlayerHud、player/PlayerSettingsSheet 等
 │   ├── entry/src/main/resources/ 资源、路由表、权限/备份配置
-│   ├── ui_video/                 vendored UIVideo 源码模块（含 LICENSE）
-│   ├── ui_base/                  vendored 基础库（播放链路仅用 Logger）
 │   ├── hvigor/                   构建配置
 │   └── build-profile.example.json5
 ├── scripts/                      release/gen_dist、CI 辅助
@@ -172,7 +183,7 @@ hdc shell aa start -a EntryAbility -b com.mrds.app
 
 ## 质量基线
 
-- `npm test`：Node 回归 + 版本一致性 + **22 项 UpdateService 行为测试** + 来源契约/发布守卫。
+- `npm test`：Node 回归 + 版本一致性 + **22 项 UpdateService 行为测试** + **6 项 PlayerOptions 行为测试** + 来源契约/发布守卫。
 - `npm run check`：UI 令牌门禁（新增违规 0；历史债务登记在基线）+ 全部 Node 测试。
 - `devecocli check arkts`：0 error；warning 基线与剩余情况见 [docs/TESTING.md](docs/TESTING.md)。
 - `devecocli build --build-mode release`：当前发布 HAP 的构建方式；manifest `debug=false, buildMode=release`，签名验签通过（`hap-sign-tool verify-app`）。
@@ -180,7 +191,7 @@ hdc shell aa start -a EntryAbility -b com.mrds.app
 ## 致谢
 
 - [LoMoCatAp/Bika-HarmonyOS](https://github.com/LoMoCatAp/Bika-HarmonyOS)：应用内检查更新的 GitHub Release 口径、RCP/HTTP 兜底与发布仓库呈现方式参考；同为 GPL-3.0 开源项目。
-- `@hw-agconnect/ui-video` / `@hw-agconnect/ui-base` 及其贡献者：本地 vendored 源码模块（ISC）；来源与本地修改记录见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
+- HarmonyOS Media Kit `AVPlayer` / `XComponent` 与 System Symbol：新播放器的原生播放、渲染、音频焦点与图标能力；v1.8.0 源码树不再包含旧 `ui_video`/`ui_base` 第三方代码。
 - HarmonyOS / ArkTS / ArkUI 社区与官方文档。
 
 ## 反馈与贡献

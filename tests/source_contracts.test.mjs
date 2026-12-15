@@ -1,24 +1,40 @@
-// 源码契约守卫：Node 环境无法直接执行 ArkTS，这些用例锁定本轮已修复的关键结构性不变量。
-// 它们不替代设备/ArkTS 测试，但能防止已确认缺陷被回退成旧实现。
+// 源码契约守卫：Node 环境无法直接执行 ArkTS，这些用例锁定自研播放器的关键架构不变量。
+// 它们不替代真机/ArkTS 测试，但能防止已确认缺陷被回退成旧实现。
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
 const read = (p) => fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 const checks = [
-  ['XComponent 起播不依赖仅 native library 才触发的 onLoad', 'MrdsApp/ui_video/src/main/ets/view/PlayPlayer.ets',
-    (s) => assert.match(s, /onSurfaceCreated\(surfaceId: string\)/) && assert.doesNotMatch(s, /\.onLoad\(/)],
-  ['播放器 XComponent 使用 XComponentType.SURFACE', 'MrdsApp/ui_video/src/main/ets/view/PlayPlayer.ets',
-    (s) => assert.match(s, /type:\s*XComponentType\.SURFACE/)],
-  ['播放器画面补丁扣除外层 32vp 留白', 'MrdsApp/ui_video/src/main/ets/view/PlayPlayer.ets',
-    (s) => assert.match(s, /Math\.max\(0,\s*this\.xComponentWidth - 32\)/)],
-  ['PlayerPage 不再固定关闭沉浸或靠延时回调清理', 'MrdsApp/entry/src/main/ets/pages/PlayerPage.ets',
-    (s) => assert.doesNotMatch(s, /setWindowLayoutFullScreen\(false\)/) && assert.doesNotMatch(s, /setTimeout\(/)],
-  ['PlayerPage 退页恢复窗口基线', 'MrdsApp/entry/src/main/ets/pages/PlayerPage.ets',
-    (s) => assert.match(s, /baselineLayoutFullScreen/) && assert.match(s, /restoreWindowBaseline\(\)/)],
-  ['VideoController 注册 audioInterrupt 并避免 released 回调重复 release', 'MrdsApp/ui_video/src/main/ets/controller/VideoController.ets',
-    (s) => assert.match(s, /'audioInterrupt'/) && assert.doesNotMatch(s, /case AvplayerStatus\.RELEASED:[\s\S]{0,200}player\.release\(\)/)],
-  ['PlayerPage 读取毫秒进度而非展示字符串', 'MrdsApp/entry/src/main/ets/pages/PlayerPage.ets',
-    (s) => assert.match(s, /getPositionMs\(\)/) && assert.match(s, /getDurationMs\(\)/) && assert.doesNotMatch(s, /parseTimeMs/)],
+  ['播放器使用 AVPlayer + XComponent 自研引擎', 'MrdsApp/entry/src/main/ets/player/PlayerEngine.ets',
+    (s) => assert.match(s, /media\.createAVPlayer\(\)/) && assert.match(s, /\.on\('stateChange'/)],
+  ['XComponent 使用 SURFACE 且通过 onSurfaceCreated/onSurfaceDestroyed 交付 surface', 'MrdsApp/entry/src/main/ets/pages/PlayerPage.ets',
+    (s) => assert.match(s, /type:\s*XComponentType\.SURFACE/) && assert.match(s, /onSurfaceCreated\(surfaceId: string\)/) && assert.match(s, /onSurfaceDestroyed\(surfaceId: string\)/) && assert.doesNotMatch(s, /\.onLoad\(/)],
+  ['引擎注册完整播控回调（timeUpdate/durationUpdate/seekDone/bufferingUpdate/videoSizeChange/error/audioInterrupt）', 'MrdsApp/entry/src/main/ets/player/PlayerEngine.ets',
+    (s) => ['timeUpdate', 'durationUpdate', 'seekDone', 'bufferingUpdate', 'videoSizeChange', 'error', 'audioInterrupt'].every((name) => s.includes(`'${name}'`))],
+  ['seek 只在 seekDone 后回写实际进度并恢复播放', 'MrdsApp/entry/src/main/ets/player/PlayerEngine.ets',
+    (s) => assert.match(s, /onSeekDone\(/) && assert.match(s, /this\.pendingPlayAfterSeek = resumeAfterSeek/) && assert.match(s, /p\.currentTime/) && assert.match(s, /if \(resume && !this\.disposed\) \{[\s\S]*?this\.intentPlaying = true;[\s\S]*?this\.safePlay\(p\);/)],
+  ['引擎释放在销毁/归属校验下只执行一次', 'MrdsApp/entry/src/main/ets/player/PlayerEngine.ets',
+    (s) => assert.match(s, /if \(this\.disposed\) \{\s*return;\s*\}\s*this\.disposed = true;/) && assert.match(s, /p\.off\('stateChange'\)/)],
+  ['播放器不依赖旧 UIVideo / ui_base vendor', 'MrdsApp/entry/src/main/ets/pages/PlayerPage.ets',
+    (s) => assert.doesNotMatch(s, /@hw-agconnect|UIVideo|\bVideoController\b|\bComponentController\b|file:\.\.\/ui_/)],
+  ['包清单已移除旧 vendor 依赖', 'MrdsApp/entry/oh-package.json5',
+    (s) => assert.doesNotMatch(s, /hw-agconnect|ui_video|ui_base/)],
+  ['播放器提供倍速枚举、画面比例、手势 seek、锁定与设置面板', 'MrdsApp/entry/src/main/ets/player/PlayerOptions.ets',
+    (s) => ['SPEED_FORWARD_0_50_X', 'SPEED_FORWARD_3_00_X', 'VIDEO_SCALE_TYPE_SCALED_ASPECT', 'VIDEO_SCALE_TYPE_FIT_CROP', 'VIDEO_SCALE_TYPE_FIT'].every((name) => s.includes(name))],
+  ['页面实现双击 ±10 秒、横向 seek、左侧亮度/右侧音量、锁定与自动隐藏', 'MrdsApp/entry/src/main/ets/pages/PlayerPage.ets',
+    (s) => ['DOUBLE_TAP_SEEK_MS = 10000', "panMode = 'brightness'", "panMode = 'volume'", "this.panMode = 'seek'", 'AUTO_HIDE_MS = 3500', 'toggleLock()'].every((part) => s.includes(part))],
+  ['页面实现横竖屏宿主窗口管理与基线恢复', 'MrdsApp/entry/src/main/ets/pages/PlayerPage.ets',
+    (s) => assert.match(s, /setPreferredOrientation\(window\.Orientation\.LANDSCAPE\)/) && assert.match(s, /restoreWindowBaseline\(\)/)],
+  ['进度条为自绘三轨 + onTouch 精准拖动，不依赖会被底层手势抢占的原生 Slider', 'MrdsApp/entry/src/main/ets/pages/PlayerPage.ets',
+    (s) => assert.doesNotMatch(s, /\bSlider\s*\(/) && assert.match(s, /@State sliderDragging: boolean = false;/) && assert.match(s, /\.hitTestBehavior\(HitTestMode\.Block\)/) && assert.match(s, /onTouch\(\(event: TouchEvent\)/) && assert.match(s, /onSeekTouch\(event\)/) && assert.match(s, /\.width\(this\.bufferedTrackWidth\(\)\)/) && assert.match(s, /\.width\(this\.playedTrackWidth\(\)\)/)],
+  ['中央播放切换带 350ms 防抖，避免双击产生两次翻转', 'MrdsApp/entry/src/main/ets/pages/PlayerPage.ets',
+    (s) => assert.match(s, /if \(now - this\.lastToggleAt < 350\)/) && assert.match(s, /this\.lastToggleAt = now;[\s\S]*?this\.engine\.togglePlay\(\);/)],
+  ['PlayerPage 后退优先关闭设置面板和退出横屏', 'MrdsApp/entry/src/main/ets/pages/PlayerPage.ets',
+    (s) => assert.match(s, /onBackPressed\(\(\): boolean => \{[\s\S]*?if \(this\.panelOpen\)[\s\S]*?if \(this\.isLandscape\)[\s\S]*?return false;/)],
+  ['播放器信息面板绑定公开倍速/画质选项并即时应用', 'MrdsApp/entry/src/main/ets/view/player/PlayerSettingsSheet.ets',
+    (s) => assert.match(s, /PLAYER_SPEED_OPTIONS/) && assert.match(s, /PLAYER_SCALE_OPTIONS/) && assert.match(s, /onSpeedSelect\(index\)/) && assert.match(s, /onScaleSelect\(index\)/)],
+  ['引擎暴露音量/亮度/错误重试并兼容续播 Store', 'MrdsApp/entry/src/main/ets/pages/PlayerPage.ets',
+    (s) => assert.match(s, /Store\.saveResume\(this\.itemId, ms\)/) && assert.match(s, /setWindowBrightness\(this\.brightnessLevel\)/) && assert.match(s, /this\.engine\.retry\(\)/)],
   ['EntryAbility 在 loadContent 前等待 Store 初始化', 'MrdsApp/entry/src/main/ets/entryability/EntryAbility.ets',
     (s) => assert.ok(s.indexOf('await Promise.all') >= 0 && s.indexOf('await Promise.all') < s.indexOf("windowStage.loadContent"))],
   ['Store 使用串行写队列并发布 storeReady', 'MrdsApp/entry/src/main/ets/service/Store.ets',
@@ -30,6 +46,8 @@ const checks = [
 let failed = 0;
 for (const [name, file, check] of checks) {
   try {
+    const target = new URL(`../${file}`, import.meta.url);
+    assert.ok(fs.existsSync(target), `缺少文件 ${file}`);
     check(read(file));
     console.log('  ✓ ' + name);
   } catch (e) {

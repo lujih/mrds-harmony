@@ -2,17 +2,26 @@
 
 > 从 1.7.0 起按版本记录净变化。仓库自 1.7.0 起全量开源（GPL-3.0），此前内部迭代历史不再随公开源码树分发。
 
+## [1.8.0] - 2026-12-16
+
+- **全新自研播放器**：新增 `player/PlayerEngine.ets`（AVPlayer 状态机、事件归属校验、surface 先到/后到/重建、缓冲、seekDone 恢复、音频焦点、错误重试重建、释放幂等）与 `player/PlayerOptions.ets`（倍速/缩放枚举、时间/手势/进度纯函数），重写 `pages/PlayerPage.ets`，新增 `view/player/PlayerHud.ets`、`view/player/PlayerSettingsSheet.ets`。
+- **播控 UI/UX**：黑底沉浸画布、上下渐隐遮罩、顶栏标题/返回、中央玻璃暂停/朱砂播放/重播/加载/错误卡；底部自绘缓冲+已播双轨进度条、发光拇指、时间预览气泡；单击显隐与 3.5 秒自动隐藏、350ms 播放防抖、双击左右 ±10 秒与中央切换、横滑时间 HUD、左侧亮度/右侧音量百分数 HUD、8 档倍速、适应/铺满/拉伸、静音、锁定、横屏抽屉自适应、安全区。
+- **交互修复**：进度条/横滑时先暂停冻结画面，`seekDone` 后按拖动前状态恢复；自绘进度条以 `HitTestMode.Block` 防止全屏手势层抢占；横屏返回依次关闭面板→退出全屏→退出页面；退后台暂停不自动续播；退出恢复方向/系统栏/亮度/常亮并保存毫秒断点；完播重置1.0×并清断点。
+- **移除旧组件**：删除 `MrdsApp/ui_video`、`MrdsApp/ui_base` 与 `@hw-agconnect/ui-video` 依赖，本地/模板 build-profile 仅保留 `entry`；入口 `oh-package-lock` 空依赖。`THIRD-PARTY-NOTICES.md`、README、DESIGN 同步为自研口径；历史 tag v1.7.1 保持不变。
+- **测试**：新增 `tests/player-options.test.mjs` 6 项转译执行测试；更新 `source_contracts.test.mjs` 为新播放器 18 项守卫；`release_guards`/`version_consistency` 更新 1.8.0/1000025。`npm run check` exit 0；`devecocli check arkts` 0 error / 71 warning；真机验收矩阵见 [docs/PLAYER-1.8.0.md](docs/PLAYER-1.8.0.md)。
+- **发布与单资产策略**：release 模式 clean build 成功（33s 753ms，982,649 bytes，SHA-256 `9ab5f1122c63c3e9aea00e83e997177a6bd801f93ffe482f71f786398a5f5b99`，`hap-sign-tool verify-app` 通过，调试证书签名）；已安装 Mate 60 Pro 完成 release 包起播/续播冒烟并推送 `main` / tag `v1.8.0`。参考 Bika HarmonyOS v1.5.4，Release 页面只上传**唯一版本化 HAP** `Mrds-HarmonyOS-1.8.0.hap`；`scripts/gen_dist.mjs` 默认生成 `dist/Mrds-HarmonyOS-<version>.hap` 与实际 tag 下载 URL，不再生成/上传 `mrds-latest.hap` 别名。`version.json`/`SHA256SUMS`/`release-notes.txt`/`download.html` 仅本地校验，不作 Release 附件。v1.7.0/v1.7.1 发布页同步清理为各保留原归档 `mrds-1.7.x.hap` 一个附件。
+
 ## [1.7.1] - 2026-12-15
 
 - 修复发布后真机发现的问题：「关于 → 检查更新」的 Toast 正确显示最新版，但结果副标题与右侧动作仍是初始值。原因是 `@Builder linkRow` 按值接收字符串；改为 `subOf()/actionOf()` 响应式回调读取 `@State updateHint/checkingUpdate`，检查中/已是最新/发现新版本/失败重试会即时刷新。问题由 v1.7.0 公开 release HAP 在 HUAWEI Mate 60 Pro 实测 GitHub API 成功时暴露，v1.7.0 tag/资产保持不变。
-- 发布 `v1.7.1`：versionCode `1000024`，release 模式，0.97 MB（1,016,697 bytes），SHA-256 `abf85dbd3df43e62e09dfa6f8e42237a938e69aaa40364c9ad04d8155f3a41d8`；`hap-sign-tool verify-app` 通过。GitHub Release 资产为 HAP 归档名/`mrds-latest.hap`/`version.json`/`SHA256SUMS`/`release-notes.txt`/`LICENSE`/`THIRD-PARTY-NOTICES.md`。
+- 发布 `v1.7.1`：versionCode `1000024`，release 模式，0.97 MB（1,016,697 bytes），SHA-256 `abf85dbd3df43e62e09dfa6f8e42237a938e69aaa40364c9ad04d8155f3a41d8`；`hap-sign-tool verify-app` 通过。首发时 GitHub Release 有 7 个附件；v1.8.0 发布时清理为仅保留原归档 `mrds-1.7.1.hap`（见 1.8.0 单资产策略）。
 - 真机端到端：v1.7.0 公开包检查更新提示“当前已是最新版本 v1.7.0”；发布 v1.7.1 后再次检查弹出“发现新版本 1.7.1”，展示更新说明、`mrds-1.7.1.hap` 大小与 SHA-256 摘要；点击「查看发布页」打开对应 GitHub Release。
 
 ## [1.7.0] - 2026-12-15
 
 ### 开源与发布
 - 项目源码、默认解析规则、测试、构建配置模板与发布脚本在 [lujih/mrds-harmony](https://github.com/lujih/mrds-harmony) 全量公开，采用 **GPL-3.0**；第三方声明见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
-- 发布 `v1.7.0` Release：`mrds-1.7.0.hap`、`mrds-latest.hap`、`version.json`、`SHA256SUMS`、`release-notes.txt`、`LICENSE`、`THIRD-PARTY-NOTICES.md`。
+- 发布 `v1.7.0` Release：首发 7 个附件（`mrds-1.7.0.hap`、`mrds-latest.hap`、`version.json`、`SHA256SUMS`、`release-notes.txt`、`LICENSE`、`THIRD-PARTY-NOTICES.md`）；v1.8.0 发布时清理为仅保留原归档 `mrds-1.7.0.hap`。
 - HAP：versionCode `1000023`，`debug=false / buildMode=release`，0.97 MB，SHA-256 `6d26f04cbd0879438ff0be9cd7985a752c1a31678fb1a392921c719fdbc736bf`；由维护者本地调试证书签名并通过 `hap-sign-tool verify-app` 验签。仅适用于已注册调试设备或用户自行重签；仓库不含私钥。
 - `scripts/gen_dist.mjs` 默认生成 GitHub Releases 固定下载地址，读取 HAP manifest 校验 release 模式与版本，回写根 `version.json`，生成 `sourceTag`、API/SDK 与 asset 摘要；新增 `.gitattributes`、完整 `build-profile.example.json5`、第三方声明。
 

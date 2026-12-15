@@ -16,32 +16,36 @@ devecocli build clean
 devecocli build
 ```
 
-- `npm test`：Node 合成 fixtures 解析回归、release 元数据、parser rules、comments contract、version consistency、**UpdateService 22 项行为测试**、**来源契约守卫**、**发布门禁守卫**。
+- `npm test`：Node 合成 fixtures 解析回归、release 元数据、parser rules、comments contract、version consistency、**UpdateService 22 项行为测试**、**PlayerOptions 6 项行为测试**、**来源契约守卫**、**发布门禁守卫**。
 - `npm run check`：`tools/lint_ui.mjs` + `npm test`。
 - `tools/lint_ui.mjs`：扫描 entry 的 `pages/`、`view/`、`common/Theme.ets`。历史令牌债登记在 `tools/lint_ui_baseline.json`；门禁阻断**新增**违规，输出历史债数量。基线不是“零违规”宣传，清理旧债后应收缩基线；新增/修改 UI 不应增加基线条目。`--write-baseline` 仅在明确评审后使用。
 - `scripts/ci.sh`：缺 `devecocli` 直接失败；跑 Node 守卫 + ArkTS 检查 + UI 门禁 + `devecocli build`，不自动修改源码；本地 Node fixtures 使用确定性合成数据（`tests/fixture_factory.mjs`）。
 - 解析 fixtures 仍在 Node 里保留一份 JS 实现用于历史回归，不能证明 ArkTS 生产解析逻辑已逐分支通过；后续应把纯解析算法抽成共享包或补 Hypium/真机测试（见审查报告 R-15）。
 - `tests/update-check.test.mjs`：通过 `DevEco SDK TypeScript` 转译**实际** `UpdateService.ets`，mock `bundleManager`、RCP、HTTP 后执行。覆盖 SemVer 比较/非法版本、latest/new、HAP 资产与摘要、draft/prerelease/缺资产拒绝、RCP→HTTP 兜底、自定义代理不绕过、RCP/HTTP 资源释放、超时、限流冷却、404/403/500/畸形响应；设置 `DEVECO_SDK_HOME`/`DEVECO_TS_PATH` 可定位 SDK。
-- `source_contracts.test.mjs` 是静态结构守卫（如 onSurfaceCreated、Store 先 await、NetImage 复用/监听、毫秒进度、发布守卫），不等于运行时行为测试。
+- `tests/player-options.test.mjs`：经 DevEco SDK TypeScript 转译**实际** `PlayerOptions.ets`，仅替换 MediaKit 枚举，执行 6 项测试：时间格式化边界（00:00/分钟/小时）、clamp 与 seek ± 边界、进度/轨比换算、横向手势窗口 30–120s 与非法几何、8 档 `PlaybackSpeed` 映射、3 种 `VideoScaleType` 映射。
+- `source_contracts.test.mjs` 是静态结构守卫（18 项：AVPlayer/XComponent SURFACE、完整事件回调、seekDone 恢复、归属释放、无旧 vendor、自绘 onTouch 进度条/Block 命中、防抖、手势/倍速/比例/锁/横屏/返回/续播、Store 先 await、NetImage 复用/监听等），不等于运行时行为测试。自研播放器架构、真机矩阵与未独立覆盖项见 [PLAYER-1.8.0.md](PLAYER-1.8.0.md)。
 
-## 当前已知基线（2026-12-15 修复后以实际输出为准）
+## 当前已知基线（v1.8.0 已发布，2026-12-16 实际输出）
 
-- `devecocli check arkts`：当前 0 error / 90 warning（63 条异常处理提示、18 条 deprecated、8 条 INTERNET 权限提示、1 条 VIBRATE 提示）。修复前为 153 warning；新增更新检查代码引入少量异常提示，未新增 deprecated。
+- `devecocli check arkts`：当前 0 error / **71 warning**（59 条异常处理提示、3 条 deprecated、8 条 INTERNET 权限提示、1 条 VIBRATE 提示）；v1.7.1 为 0 error / 90 warning（63/18/8/1），删除旧 vendor 后下降。新播放器 `PlayerPage/PlayerEngine/PlayerOptions/PlayerHud/PlayerSettingsSheet` 无新增 warning。
 - `devecocli check lint`：历史版本 0 error / 26 warning / 4 suggestion（19 files 被检查）。warning 是债务不是通过证明。
-- Node 测试含 `source_contracts.test.mjs`、`release_guards.test.mjs`、`update-check.test.mjs`；`version_consistency` 对未发布版本不强制比对旧 dist，当前 v1.7.1 已发布，会严格校验同名/latest HAP 与 dist 元数据。
+- `npm run check`：**exit 0**；`tools/lint_ui.mjs` 扫描 51 个 `.ets`，新增违规 0，历史令牌债 167 条已登记；Node 全通过（UpdateService 22/22、PlayerOptions 6/6、source contracts 18 项、release guards PASS）。
+- Node 测试含 `source_contracts.test.mjs`、`release_guards.test.mjs`、`update-check.test.mjs`、`player-options.test.mjs`；`version_consistency` 对已发布版本严格校验根 `version.json`、`dist/version.json`、`dist/Mrds-HarmonyOS-1.8.0.hap` 的 SHA-256 与版本化下载 URL。当前 **1.8.0 (1000025) 9ab5f1122c63 — released PASS**。
 - **公开发布验证**：v1.7.1 release 模式 clean build + `devecocli build --build-mode release` 成功（23s 116ms，49 tasks / 49 executed）；HAP 1,016,697 bytes，sha256 `abf85dbd…a41d8`，`debug=false/buildMode=release`，`hap-sign-tool verify-app` 成功。v1.7.0 首次 release 构建 47s 150ms / 1,017,229 bytes / `6d26f04c…736bf`。`scripts/gen_dist.mjs` 校验 manifest 并生成 dist/根 version.json。签名 profile 为调试类型，实机安装范围有限，见 RELEASE.md。
-- 任何 `dist/` 旧文件都属于历史快照（被 `.gitignore` 忽略）；不能作为当前源码验证证据。
+- **v1.8.0 公开发布构建**：debug 多次增量/全量成功；最终包重新 `devecocli build clean` + `devecocli build --build-mode release` 成功（33s 753ms，33 tasks），HAP manifest `1.8.0 / 1000025 / debug=false / buildMode=release`，982,649 bytes，SHA-256 `9ab5f1122c63c3e9aea00e83e997177a6bd801f93ffe482f71f786398a5f5b99`，`hap-sign-tool verify-app` 通过，debug 证书签名。已安装到 Mate 60 Pro 完成 release 包冒烟（日志起播/续播/playing），并推送 tag `v1.8.0` / GitHub Release。`scripts/gen_dist.mjs` 生成 `dist/Mrds-HarmonyOS-1.8.0.hap` 与根 `version.json`；Release 参考 Bika v1.5.4 **只上传这一个 HAP**，`version.json`/`SHA256SUMS`/`release-notes.txt`/`download.html` 留在本地校验，不上传为附件。v1.7.0/v1.7.1 历史页面清理后各只保留原归档 `mrds-1.7.x.hap`。当前 `devecocli check arkts` 0 error / 71 warning。
+- `dist/` 中其他历史 HAP/旧下载页属于被 `.gitignore` 忽略的本地历史文件，不是当前源码验证或公开 Release 证据；当前公开发行资产为 `dist/Mrds-HarmonyOS-1.8.0.hap` 且 GitHub Release 页面只有同名一个附件。
 
 ## 必跑真机/模拟器回归（首轮部分完成，完整矩阵仍需执行）
 
-> 已执行：HUAWEI Mate 60 Pro / API 26 Release 的升级安装、保留数据冷启动、首页与长列表滚动、详情、播放器续播/实际画面、横屏全屏、返回退全屏、退页沉浸基线、后台系统暂停、我的与设置页检查；证据与未覆盖清单见 [deep-review-2026-12-14/DEVICE-TEST-1.7.0.md](deep-review-2026-12-14/DEVICE-TEST-1.7.0.md)。以下清单中其余项仍需继续执行。
+> 已执行：HUAWEI Mate 60 Pro / API 26 Release 的升级安装、保留数据冷启动、首页与长列表滚动、详情、播放器续播/实际画面、横屏全屏、返回退全屏、退页沉浸基线、后台系统暂停、我的与设置页检查；证据与未覆盖清单见 [deep-review-2026-12-14/DEVICE-TEST-1.7.0.md](deep-review-2026-12-14/DEVICE-TEST-1.7.0.md)。
+> **v1.8.0 自研播放器追加实测**：同一设备 debug HAP 覆盖安装，实测新引擎起播/续播、加载/暂停/重播、双击±10s/防抖、横滑 seek HUD、音量/亮度 HUD、自绘进度条点击/拖动时间气泡、8档倍速面板、适应/铺满/拉伸、锁定、横竖屏设置面板、返回优先级、后台暂停、完播重播；详细日志/布局与未独立覆盖项见 [PLAYER-1.8.0.md](PLAYER-1.8.0.md)。以下旧清单中 `onSurfaceCreated → firstPlay` 等 vendor 专有事件已不适用，当前等价检查为 `surface attached/source assigned/prepare requested/prepared/seekDone/state=playing`。
 
 ### 播放器（重点）
-- 进入播放页：日志出现 `onSurfaceCreated` → `firstPlay` → `initialized/prepared/playing`；画面与控件可见；无状态卡死。
+- 进入播放页：日志出现 `surface attached changed=1` → `source assigned` → `prepare requested` → `prepared duration=… size=…` → `scale=…` → `speed=…` →（续播）`resume seek to …ms` → `seekDone` → `state=playing`；画面与控件可见；无状态卡死。
 - 竖屏/横屏切换、退出全屏、系统返回/手势返回；退出后首页/详情仍保持沉浸全屏（状态栏透明、不重新占位），方向恢复进入前策略。
 - 快速进入/返回 10–20 次、旋转/分屏（声明支持 tablet）无窗口错乱、无残留音频/黑屏/崩溃。
 - 来电/其他媒体抢占音频/退后台/回前台：按 `audioInterrupt` 暂停；不后台意外出声；返回后可手动继续。
-- 网络断开/错误/重试；`error` 只自动 reset 一次，再失败保持停止态。
+- 网络断开/错误/重试；当前为手动“重试”按钮触发 reset/recreate，不自动循环重试，失败保持错误卡可返回。
 - 续播：看到 20s 退出→重进从约 20s 继续；播放中 5s 节流落盘；暂停/退出立即交接；看完→重进从头而非 99%。
 
 ### 数据/UI

@@ -1,6 +1,6 @@
 # 文档索引
 
-> 公开仓库现行文档以源码与 `v1.7.1` 发布事实为准。`docs/deep-review-2026-12-14/` 保留修复前审查基线与修复/测试记录；历史内部日志、抓取截图和过时调研不随公开仓库分发。
+> 公开 Releases 最新为 **`v1.8.0`（自研播放器，已发布）**；每个 Release 参考 Bika HarmonyOS 只上传一个版本化 HAP。`docs/deep-review-2026-12-14/` 保留修复前审查基线与 1.7.0/1.7.1 修复记录；v1.8.0 播放器单独记录在 [PLAYER-1.8.0.md](PLAYER-1.8.0.md)。历史内部日志、抓取截图和过时调研不随公开仓库分发。
 
 ## 当前文档（改代码时同步维护）
 
@@ -9,9 +9,10 @@
 | [../README.md](../README.md) | 项目入口：开源声明、版本与下载、应用内检查更新、功能、限制、源码运行、隐私、致谢、许可 |
 | [../DESIGN.md](../DESIGN.md) | 当前设计规范（令牌、组件、状态、可访问、多设备）与待办边界 |
 | [../ROADMAP.md](../ROADMAP.md) | 仅未完成事项与验收标准 |
-| [../CHANGELOG.md](../CHANGELOG.md) | 版本变化（当前 1.7.1；1.7.0 为首个开源版本） |
-| [../THIRD-PARTY-NOTICES.md](../THIRD-PARTY-NOTICES.md) | 第三方/vendor 许可与参考项目致谢 |
-| [TESTING.md](TESTING.md) | 测试入口、真实基线、更新检查行为测试、必跑真机清单 |
+| [../CHANGELOG.md](../CHANGELOG.md) | 版本变化（公开最新 1.8.0；1.7.1 更新检查状态修复；1.7.0 首个开源版本） |
+| [../THIRD-PARTY-NOTICES.md](../THIRD-PARTY-NOTICES.md) | 第三方许可、系统能力与参考项目致谢（v1.8.0 已移除旧 vendor） |
+| [PLAYER-1.8.0.md](PLAYER-1.8.0.md) | **v1.8.0 自研 AVPlayer+XComponent 播放器（已发布）**：架构、交互、测试与 Mate 60 Pro 真机验收矩阵 |
+| [TESTING.md](TESTING.md) | 测试入口、真实基线、更新检查/播放器行为测试、必跑真机清单 |
 | [RELEASE.md](RELEASE.md) | 版本不可变、release 构建/签名、GitHub Release 发包步骤 |
 | [distribution.md](distribution.md) | 发布流程已迁移到 RELEASE.md 的入口说明 |
 | [ui-lint.md](ui-lint.md) | UI 令牌门禁与历史债基线说明 |
@@ -27,4 +28,4 @@
 
 ## 许可
 
-根 [LICENSE](../LICENSE) 为 GNU GPL-3.0；vendored `MrdsApp/ui_video/LICENSE` 与 `MrdsApp/ui_base/LICENSE` 为随附 ISC 声明（原文保留）。
+根 [LICENSE](../LICENSE) 为 GNU GPL-3.0。v1.8.0 工作树已删除旧 vendored `ui_video`/`ui_base` 与对应 ISC 文件；历史 tag `v1.7.1` 内仍保留当时签发的 ISC 声明。

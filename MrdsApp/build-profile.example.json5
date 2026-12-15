@@ -37,14 +37,6 @@
           applyToProducts: ['default']
         }
       ]
-    },
-    {
-      name: 'ui_base',
-      srcPath: './ui_base'
-    },
-    {
-      name: 'ui_video',
-      srcPath: './ui_video'
     }
   ]
 }
