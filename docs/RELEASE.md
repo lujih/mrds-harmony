@@ -64,6 +64,8 @@ SIGNING_CONFIG=<YOUR_RELEASE_CERT_CONFIG> bash scripts/release.sh
 4. 校验 GitHub API `releases/latest` 返回：`tag_name=v1.7.1`、`draft=false`、`prerelease=false`、assets 含完整上传的 `.hap`（`digest` 的 `sha256:` 与本地一致）、`version.json`/SHA256SUMS 一致。
 5. 用带 release 模式包和旧版的客户端分别验证“已是最新/发现新版本/打开 Release 页面”。应用不直接下载或静默安装，只打开规范化的 `https://github.com/lujih/mrds-harmony/releases/tag/v1.7.1`。
 
+> **Release 正文格式**：应用内「检查更新」弹窗直接显示 GitHub Release 的 `body` 为系统纯文本对话框（不渲染 Markdown）。正文请使用简短中文纯文本/• 列表，不要使用 `##`、反引号、粗体、Markdown 表格或超长段落；下载文件名、大小与 SHA-256 会自动附加在弹窗末尾，无需在正文重复。真实测试中 v1.7.1 的正文曾因包含 Markdown 标记显示不佳，随后改为纯文本。
+
 `gh` 未安装时可用 GitHub REST API（`POST /repos/lujih/mrds-harmony/releases` 与上传资产 `uploads.github.com/.../releases/{id}/assets?name=...`）；凭据从 `GITHUB_TOKEN`/本地凭据管理器注入，**不要写入仓库或日志**。
 
 ## 5. 当前与上一个公开发行版本

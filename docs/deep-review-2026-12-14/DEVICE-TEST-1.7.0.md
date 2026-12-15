@@ -55,4 +55,24 @@
 1. 继续执行上述未覆盖场景；对可复现 UI/播放器缺陷修复后重新构建并回归。
 2. 在 `PlayPlayer`/`VideoController` 补充脱敏的 `onSurfaceCreated/firstPlay/prepared/seekDone/error` hilog 点（不打印内容标题/URL），方便后续自动化判定。
 3. 针对 NETSTACK 超时与图片解码失败各做一次最小复现/统计，确认用户影响后再决定是否调整镜像探测或图片解码兼容。
-4. 当前设备保持安装 1.7.0 (1000023) 调试包；旧数据保留。无正式发布包生成。
+4. 截至首轮测试结束时设备保持安装 1.7.0 (1000023) 调试包；旧数据保留。后续公开发布与更新检查实测见第 6 节追记。
+
+## 6. 追记：GitHub Releases 应用内检查更新真机端到端（2026-12-15 23:00–23:14）
+
+环境不变：HUAWEI Mate 60 Pro / API 26 (Release)。公开 release HAP 位于 `dist/mrds-1.7.0.hap`、`dist/mrds-1.7.1.hap`；本地设备截图 `tmp/audit-2026-12-14/device/20…32…png`（含设备状态栏/账号头像等，不随公开仓库发布）。
+
+| 步骤 | 结果 | 证据 |
+| --- | --- | --- |
+| 在已安装 1.7.0 调试包的设备上 `devecocli device app install dist/mrds-1.7.0.hap --replace` | **PASS**：保留本地数据的 release 模式 HAP 覆盖安装成功；设备包版本 `1.7.0 / 1000023` | 设置→关于显示 v1.7.0 / 1000023；应用启动后首页正常 |
+| 我的→设置→滚动到底→关于；检查更新入口副标题 | **PASS**：显示“从 GitHub Releases 检查新版本”，不再是手动分发/版本文件提示 | `find` 返回该文案；截图 23-release-about |
+| 点击检查更新（GitHub API 上只有 v1.7.0） | **PASS（接口）**：真实设备连接 GitHub API 成功，弹出“当前已是最新版本 v1.7.0” | `24-update-checking.png` 捕捉 Toast；`25-update-result.png` 显示副标题仍停留在初始值——发现 v1.7.0 的响应式提示 bug |
+| 修复 `@Builder` 响应式并发布 v1.7.1 后，用仍安装 v1.7.0 的旧包再次检查 | **PASS**：弹出“发现新版本 1.7.1”对话框，显示更新说明、`mrds-1.7.1.hap · 0.97 MB · SHA-256 abf85dbd…` | `27` 最初 release 正文含 Markdown 标记，系统弹窗纯文本显示效果差；随后将 Release 正文改为简短纯文本（不改 tag/资产），重新检查 `29-v171-dialog-refreshed.png` 展示纯文本正常、无遮挡；说明文案后续保持纯文本 |
+| 点击「查看发布页」 | **PASS**：`device app foreground` 变为 `com.huawei.hmos.browser / MainAbility`；截图 `30-open-release-browser.png` 显示手机浏览器访问 github.com，仓库 `lujih/mrds-harmony`，Releases / v1.7.1，绿色 Latest 标记，tag v1.7.1 / commit 6ea47af | 系统浏览器打开规范化的 Release 页面；不是静默下载/安装 |
+| 安装公开 `dist/mrds-1.7.1.hap --replace`，重开→关于→检查更新 | **PASS**：设备应用信息为 `1.7.1 / 1000024`；关于页显示 v1.7.1 / 1000024；点击检查更新后 Toast 成功且副标题刷新为“当前 v1.7.1 · 已是最新” | `31-v171-release-home.png`、`32-v171-latest-hint.png`；`ui find 'text=当前 v1.7.1 · 已是最新'` 命中 bounds [126,1335,533,1383]。验证 v1.7.1 的响应式修复实际生效 |
+
+补充说明：
+
+- v1.7.0 Release 的 HAP 实际显示过“已是最新”和“发现新版本”两种 Toast/弹窗；其副标题未刷新是界面绑定问题，已在 v1.7.1 修复并实测。v1.7.0 的 tag/资产保持不可变，没有替换旧包。
+- Release 正文改为纯文本后，v1.7.1 应用弹窗还会在正文末尾附带“安装包/资产摘要”信息；GitHub Release 的资产列表与 digest 已独立校验，SHA-256 `abf85dbd…a41d8` 与本地 HAP 一致。
+- 本轮真机实际命中了 GitHub 公共 API 正常 200 路径；“新版本”和“已是最新”均通过真实 API 返回。限流/超时/自定义代理/系统网络不可用等异常分支未在真机制造，由 `tests/update-check.test.mjs` 的 mock 覆盖。
+- 安装 v1.7.1 后，该设备保持安装公开 release HAP（1000024）；用户本地收藏/历史/数据库保留。
