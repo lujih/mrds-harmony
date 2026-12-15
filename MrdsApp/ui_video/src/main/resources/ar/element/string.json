@@ -1,0 +1,25 @@
+{
+    "string":[
+        {
+            "name":"volume",
+            "value":"مستوى الصوت",
+            "attr":{
+                "priority":"translate"
+            }
+        },
+        {
+            "name":"play_error",
+            "value":"مشكلة في التشغيل.",
+            "attr":{
+                "priority":"translate"
+            }
+        },
+        {
+            "name":"brightness",
+            "value":"السطوع",
+            "attr":{
+                "priority":"translate"
+            }
+        }
+    ]
+}

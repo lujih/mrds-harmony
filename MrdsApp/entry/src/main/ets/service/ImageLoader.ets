@@ -1,0 +1,604 @@
+import { connection, http } from '@kit.NetworkKit';
+import { image } from '@kit.ImageKit';
+import { cryptoFramework } from '@kit.CryptoArchitectureKit';
+import { fileIo as fs } from '@kit.CoreFileKit';
+import { common } from '@kit.AbilityKit';
+import { BusinessError } from '@kit.BasicServicesKit';
+import { SiteConfig } from '../common/SiteConfig';
+import { Store } from './Store';
+
+const MRDS_IMAGE_MAX_DOWNLOAD_BYTES: number = 16 * 1024 * 1024;
+const MRDS_IMAGE_MAX_DISK_BYTES: number = 128 * 1024 * 1024;
+
+interface MrdsImageDiskEntry {
+  path: string;
+  size: number;
+  mtime: number;
+}
+
+/**
+ * 图片加载器：
+ * 站点图床（pic.sugfew.cn）返回的是 AES-128-CBC 加密后的图片字节（站点前端用 CryptoJS 解密），
+ * 因此这里做 下载 -> AES 解密 -> ImageKit 解码 -> LRU 内存 + 磁盘缓存。
+ * 密钥/IV 与站点 /usr/plugins/tbxw/js/zzz.js 中 decryptImage 保持一致。
+ */
+export class ImageLoader {
+  private static readonly MAX_MEM: number = 36;
+  private static readonly MAX_BYTES: number = 64 * 1024 * 1024;
+  private static bytes: number = 0;
+  private static mem: Map<string, image.PixelMap> = new Map<string, image.PixelMap>();
+  /** 已解码图片的宽高比（h/w），用于占位阶段就按真实比例排版，避免加载后跳动 */
+  private static ratios: Map<string, number> = new Map<string, number>();
+  private static lru: string[] = [];
+  private static diskDir: string = '';
+  private static tmpSeq: number = 0;
+  private static inflight: Map<string, Promise<image.PixelMap | undefined>> =
+    new Map<string, Promise<image.PixelMap | undefined>>();
+
+  private static readonly KEY: Uint8Array = SiteConfig.IMAGE_KEY;
+  private static readonly IV: Uint8Array = SiteConfig.IMAGE_IV;
+
+  static init(ctx: common.UIAbilityContext): void {
+    try {
+      const dir: string = ctx.cacheDir + '/img';
+      if (!fs.accessSync(dir)) {
+        fs.mkdirSync(dir);
+      }
+      ImageLoader.diskDir = dir;
+      ImageLoader.enforceDiskLimit('');
+    } catch (e) {
+      console.warn('ImageLoader disk cache off: ' + JSON.stringify(e));
+    }
+  }
+
+  static ratioOf(url: string): number {
+    const r: number | undefined = ImageLoader.ratios.get(url);
+    return r === undefined ? 0 : r;
+  }
+
+  static rememberRatio(url: string, width: number, height: number): void {
+    if (width > 0 && height > 0) {
+      ImageLoader.ratios.set(url, height / width);
+    }
+  }
+
+  private static bucketWidth(width: number): number {
+    if (width <= 0) {
+      return 0;
+    }
+    if (width <= 200) {
+      return 160;
+    }
+    if (width <= 360) {
+      return 320;
+    }
+    if (width <= 520) {
+      return 480;
+    }
+    if (width <= 800) {
+      return 720;
+    }
+    return 1080;
+  }
+
+  private static keyOf(url: string, targetWidth: number): string {
+    const w: number = ImageLoader.bucketWidth(targetWidth);
+    return w > 0 ? url + '@' + w.toString() : url;
+  }
+
+  static cached(url: string, targetWidth: number = 0): image.PixelMap | undefined {
+    const key: string = ImageLoader.keyOf(url, targetWidth);
+    const hit: image.PixelMap | undefined = ImageLoader.mem.get(key);
+    if (hit !== undefined) {
+      ImageLoader.touch(key);
+    }
+    return hit;
+  }
+
+  static async load(url: string, targetWidth: number): Promise<image.PixelMap | undefined> {
+    const key: string = ImageLoader.keyOf(url, targetWidth);
+    const hit: image.PixelMap | undefined = ImageLoader.cached(url, targetWidth);
+    if (hit !== undefined) {
+      return hit;
+    }
+    const running: Promise<image.PixelMap | undefined> | undefined = ImageLoader.inflight.get(key);
+    if (running !== undefined) {
+      return running;
+    }
+    const task: Promise<image.PixelMap | undefined> = ImageLoader.loadInternal(url, targetWidth);
+    ImageLoader.inflight.set(key, task);
+    try {
+      return await task;
+    } finally {
+      ImageLoader.inflight.delete(key);
+    }
+  }
+
+  /** 离线缓存用：只下载/解密/落盘，不解码 */
+  static async preload(url: string): Promise<boolean> {
+    if (url.length === 0) {
+      return false;
+    }
+    try {
+      const cached: ArrayBuffer | undefined = ImageLoader.readDisk(url);
+      if (cached !== undefined && ImageLoader.isImage(cached)) {
+        return true;
+      }
+      const raw: ArrayBuffer | undefined = await ImageLoader.download(url);
+      if (raw === undefined) {
+        return false;
+      }
+      const plain: ArrayBuffer | undefined = await ImageLoader.normalize(raw);
+      if (plain === undefined) {
+        return false;
+      }
+      ImageLoader.writeDisk(url, plain);
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  /** 离线缓存：把解密后的原图写到指定文件（原子写） */
+  static async saveTo(url: string, destPath: string): Promise<boolean> {
+    try {
+      let buf: ArrayBuffer | undefined = ImageLoader.readDisk(url);
+      if (buf !== undefined && !ImageLoader.isImage(buf)) {
+        buf = undefined;
+      }
+      if (buf === undefined) {
+        const raw: ArrayBuffer | undefined = await ImageLoader.download(url);
+        if (raw === undefined) {
+          return false;
+        }
+        const plain: ArrayBuffer | undefined = await ImageLoader.normalize(raw);
+        if (plain === undefined) {
+          return false;
+        }
+        buf = plain;
+        ImageLoader.writeDisk(url, plain);
+      }
+      return ImageLoader.writeFileAtomic(destPath, buf);
+    } catch (e) {
+      return false;
+    }
+  }
+
+  /** 离线读取本地图片（file:// 路径） */
+  static async loadLocal(path: string, targetWidth: number): Promise<image.PixelMap | undefined> {
+    const key: string = ImageLoader.keyOf('file://' + path, targetWidth);
+    const hit: image.PixelMap | undefined = ImageLoader.mem.get(key);
+    if (hit !== undefined) {
+      ImageLoader.touch(key);
+      return hit;
+    }
+    let file: fs.File | undefined = undefined;
+    try {
+      if (!fs.accessSync(path)) {
+        return undefined;
+      }
+      const size: number = fs.statSync(path).size;
+      if (size <= 600) {
+        return undefined;
+      }
+      const buf: ArrayBuffer = new ArrayBuffer(size);
+      file = fs.openSync(path, fs.OpenMode.READ_ONLY);
+      fs.readSync(file.fd, buf);
+      fs.closeSync(file);
+      file = undefined;
+      return await ImageLoader.decode(buf, key, path, targetWidth);
+    } catch (e) {
+      return undefined;
+    } finally {
+      if (file !== undefined) {
+        try {
+          fs.closeSync(file);
+        } catch (e) {
+        }
+      }
+    }
+  }
+
+  private static async loadInternal(url: string, targetWidth: number): Promise<image.PixelMap | undefined> {
+    const key: string = ImageLoader.keyOf(url, targetWidth);
+    try {
+      let buffer: ArrayBuffer | undefined = ImageLoader.readDisk(url);
+      if (buffer !== undefined && !ImageLoader.isImage(buffer)) {
+        buffer = undefined;
+      }
+      if (buffer === undefined) {
+        const raw: ArrayBuffer | undefined = await ImageLoader.download(url);
+        if (raw === undefined) {
+          return undefined;
+        }
+        const plain: ArrayBuffer | undefined = await ImageLoader.normalize(raw);
+        if (plain === undefined) {
+          return undefined;
+        }
+        buffer = plain;
+        ImageLoader.writeDisk(url, plain);
+      }
+      return ImageLoader.decode(buffer, key, url, targetWidth);
+    } catch (e) {
+      return undefined;
+    }
+  }
+
+  /** 站点图床返回 AES-128-CBC 密文，先识别文件头，非图片则解密 */
+  private static async normalize(raw: ArrayBuffer): Promise<ArrayBuffer | undefined> {
+    if (ImageLoader.isImage(raw)) {
+      return raw;
+    }
+    try {
+      const generator: cryptoFramework.SymKeyGenerator = cryptoFramework.createSymKeyGenerator('AES128');
+      const keyBlob: cryptoFramework.DataBlob = { data: ImageLoader.KEY };
+      const symKey: cryptoFramework.SymKey = await generator.convertKey(keyBlob);
+      const cipher: cryptoFramework.Cipher = cryptoFramework.createCipher('AES128|CBC|PKCS7');
+      const ivBlob: cryptoFramework.DataBlob = { data: ImageLoader.IV };
+      const spec: cryptoFramework.IvParamsSpec = { algName: 'IvParamsSpec', iv: ivBlob };
+      await cipher.init(cryptoFramework.CryptoMode.DECRYPT_MODE, symKey, spec);
+      const input: cryptoFramework.DataBlob = { data: new Uint8Array(raw) };
+      const output: cryptoFramework.DataBlob = await cipher.doFinal(input);
+      if (output.data !== undefined && output.data.length > 600) {
+        return output.data.buffer as ArrayBuffer;
+      }
+    } catch (e) {
+      const err = e as BusinessError;
+      console.warn('aes fail: ' + err.message);
+    }
+    return undefined;
+  }
+
+  private static isImage(buf: ArrayBuffer): boolean {
+    if (buf.byteLength < 12) {
+      return false;
+    }
+    const b: Uint8Array = new Uint8Array(buf);
+    if (b[0] === 0xFF && b[1] === 0xD8) {
+      return true;
+    }
+    if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4E && b[3] === 0x47) {
+      return true;
+    }
+    if (b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46) {
+      return true;
+    }
+    if (b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46) {
+      return true;
+    }
+    return false;
+  }
+
+  private static async decode(buffer: ArrayBuffer, key: string, diskUrl: string, targetWidth: number): Promise<image.PixelMap | undefined> {
+    let src: image.ImageSource | null = null;
+    try {
+      src = image.createImageSource(buffer);
+      const info: image.ImageInfo = await src.getImageInfo();
+      const ratio: number = info.size.height / info.size.width;
+      const w: number = Math.min(ImageLoader.bucketWidth(targetWidth), info.size.width);
+      const h: number = Math.max(1, Math.round(w * ratio));
+      const opts: image.DecodingOptions = { desiredSize: { width: w, height: h } };
+      const pm: image.PixelMap = await src.createPixelMap(opts);
+      return ImageLoader.putMem(key, pm);
+    } catch (e) {
+      const err = e as BusinessError;
+      console.warn('decode fail ' + diskUrl + ': ' + err.message);
+      ImageLoader.deleteDisk(diskUrl);
+      return undefined;
+    } finally {
+      if (src !== null) {
+        src.release().catch(() => {
+        });
+      }
+    }
+  }
+
+  private static async download(url: string): Promise<ArrayBuffer | undefined> {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const req: http.HttpRequest = http.createHttp();
+      try {
+        const header: Record<string, string> = {
+          'User-Agent': 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/124.0 Mobile Safari/537.36',
+          'Referer': Store.baseUrl() + '/',
+          'Accept': 'image/avif,image/webp,image/jpeg,image/png,*/*'
+        };
+        const opts: http.HttpRequestOptions = {
+          method: http.RequestMethod.GET,
+          header: header,
+          expectDataType: http.HttpDataType.ARRAY_BUFFER,
+          connectTimeout: 10000,
+          readTimeout: 20000,
+          usingCache: false,
+          usingProxy: false,
+          maxLimit: MRDS_IMAGE_MAX_DOWNLOAD_BYTES,
+          addressFamily: http.AddressFamily.ONLY_V4
+        };
+        if (Store.proxyEnabled()) {
+          const proxy: connection.HttpProxy = {
+            host: Store.proxyHost(),
+            port: Store.proxyPort(),
+            exclusionList: []
+          };
+          opts.usingProxy = proxy;
+        }
+        const res: http.HttpResponse = await req.request(url, opts);
+        if (res.responseCode >= 200 && res.responseCode < 300 && res.result instanceof ArrayBuffer) {
+          const buf: ArrayBuffer = res.result as ArrayBuffer;
+          if (buf.byteLength > MRDS_IMAGE_MAX_DOWNLOAD_BYTES) {
+            return undefined;
+          }
+          if (buf.byteLength > 600) {
+            return buf;
+          }
+        }
+      } catch (e) {
+        const err = e as BusinessError;
+        console.info('image retry ' + attempt + ' ' + url + ' code=' + (err.code ?? -1).toString());
+      } finally {
+        req.destroy();
+      }
+      if (attempt < 2) {
+        await ImageLoader.sleep(150 + attempt * 250);
+      }
+    }
+    return undefined;
+  }
+
+  private static sleep(ms: number): Promise<void> {
+    const p: Promise<void> = new Promise<void>((resolve: () => void) => {
+      setTimeout(() => {
+        resolve();
+      }, ms);
+    });
+    return p;
+  }
+
+  // ---------- 内存 LRU ----------
+  private static putMem(key: string, pm: image.PixelMap): image.PixelMap {
+    const existing: image.PixelMap | undefined = ImageLoader.mem.get(key);
+    if (existing !== undefined) {
+      ImageLoader.touch(key);
+      // 保留缓存中的原始实例，新解码的重复对象不再被任何地方引用，交给 GC。
+      return existing;
+    }
+    ImageLoader.mem.set(key, pm);
+    ImageLoader.lru.push(key);
+    ImageLoader.bytes += ImageLoader.sizeOf(pm);
+    ImageLoader.trim();
+    const kept: image.PixelMap | undefined = ImageLoader.mem.get(key);
+    return kept !== undefined ? kept : pm;
+  }
+
+  private static sizeOf(pm: image.PixelMap): number {
+    try {
+      return pm.getPixelBytesNumber();
+    } catch (e) {
+      return 0;
+    }
+  }
+
+  /**
+   * 共享 PixelMap 所有权约定：同一实例可能同时被 Image 组件或加载调用方持有。
+   * 淘汰、低内存裁剪与整体清空都只撤销缓存强引用并同步账本，不主动 release，
+   * 让 GC/引用计数在最后一个使用者释放后回收，避免可见图被释放后出现空白或 use-after-release。
+   */
+  private static evictOldest(): boolean {
+    if (ImageLoader.lru.length <= 1) {
+      return false;
+    }
+    const old: string | undefined = ImageLoader.lru.shift();
+    if (old === undefined) {
+      return false;
+    }
+    const pm: image.PixelMap | undefined = ImageLoader.mem.get(old);
+    ImageLoader.mem.delete(old);
+    if (pm !== undefined) {
+      ImageLoader.bytes -= ImageLoader.sizeOf(pm);
+      if (ImageLoader.bytes < 0) {
+        ImageLoader.bytes = 0;
+      }
+    }
+    return true;
+  }
+
+  /** 按条数 + 字节双预算淘汰；只移除缓存引用，不强制释放可能仍在显示的共享 PixelMap */
+  static trim(): void {
+    while (ImageLoader.lru.length > 1 &&
+      (ImageLoader.lru.length > ImageLoader.MAX_MEM || ImageLoader.bytes > ImageLoader.MAX_BYTES)) {
+      if (!ImageLoader.evictOldest()) {
+        break;
+      }
+    }
+  }
+
+  /** 内存告警时把缓存压到指定字节上限（保留最近使用的一半左右） */
+  static trimToBytes(limit: number): void {
+    const cap: number = limit > 0 ? limit : 0;
+    while (ImageLoader.lru.length > 1 && ImageLoader.bytes > cap) {
+      if (!ImageLoader.evictOldest()) {
+        break;
+      }
+    }
+  }
+
+  /** 页面退出 / 低内存时整体移除缓存引用；账本归零，共享 PixelMap 由引用持有方与 GC 回收 */
+  static releaseAll(): void {
+    ImageLoader.mem.clear();
+    ImageLoader.lru = [];
+    ImageLoader.bytes = 0;
+  }
+
+  private static touch(url: string): void {
+    const idx: number = ImageLoader.lru.indexOf(url);
+    if (idx >= 0) {
+      ImageLoader.lru.splice(idx, 1);
+      ImageLoader.lru.push(url);
+    }
+  }
+
+  // ---------- 磁盘缓存 ----------
+  /** 两个独立种子/乘子的 32 位哈希拼成 64 位文件名，降低 FNV32 碰撞概率 */
+  private static hash64(url: string): string {
+    let h1: number = 0x811c9dc5;
+    let h2: number = 0x9e3779b9;
+    for (let i = 0; i < url.length; i++) {
+      const c: number = url.charCodeAt(i);
+      h1 = Math.imul(h1 ^ c, 0x01000193) >>> 0;
+      h2 = Math.imul(h2 ^ c, 0x85ebca6b) >>> 0;
+    }
+    h2 = (h2 ^ (url.length >>> 0)) >>> 0;
+    return h1.toString(16).padStart(8, '0') + h2.toString(16).padStart(8, '0');
+  }
+
+  private static diskPath(url: string): string {
+    return ImageLoader.diskDir + '/' + ImageLoader.hash64(url) + '.img';
+  }
+
+  private static readDisk(url: string): ArrayBuffer | undefined {
+    if (ImageLoader.diskDir.length === 0) {
+      return undefined;
+    }
+    let file: fs.File | undefined = undefined;
+    try {
+      const path: string = ImageLoader.diskPath(url);
+      if (!fs.accessSync(path)) {
+        return undefined;
+      }
+      const size: number = fs.statSync(path).size;
+      if (size <= 600 || size > MRDS_IMAGE_MAX_DOWNLOAD_BYTES) {
+        return undefined;
+      }
+      const buf: ArrayBuffer = new ArrayBuffer(size);
+      file = fs.openSync(path, fs.OpenMode.READ_ONLY);
+      fs.readSync(file.fd, buf);
+      fs.closeSync(file);
+      file = undefined;
+      return buf;
+    } catch (e) {
+      return undefined;
+    } finally {
+      if (file !== undefined) {
+        try {
+          fs.closeSync(file);
+        } catch (e) {
+        }
+      }
+    }
+  }
+
+  private static deleteDisk(url: string): void {
+    try {
+      const path: string = ImageLoader.diskPath(url);
+      if (fs.accessSync(path)) {
+        fs.unlinkSync(path);
+      }
+    } catch (e) {
+    }
+  }
+
+  private static nextTmpPath(target: string): string {
+    ImageLoader.tmpSeq++;
+    return target + '.tmp.' + Date.now().toString() + '.' + ImageLoader.tmpSeq.toString();
+  }
+
+  /** 同目录唯一临时文件写完并关闭后再 rename 原子替换；失败清理临时文件，不留下半写目标 */
+  private static writeFileAtomic(target: string, buf: ArrayBuffer): boolean {
+    const tmp: string = ImageLoader.nextTmpPath(target);
+    let file: fs.File | undefined = undefined;
+    let renamed: boolean = false;
+    try {
+      file = fs.openSync(tmp, fs.OpenMode.READ_WRITE | fs.OpenMode.CREATE | fs.OpenMode.TRUNC);
+      fs.writeSync(file.fd, buf);
+      fs.closeSync(file);
+      file = undefined;
+      fs.renameSync(tmp, target);
+      renamed = true;
+      return true;
+    } catch (e) {
+      return false;
+    } finally {
+      if (file !== undefined) {
+        try {
+          fs.closeSync(file);
+        } catch (e) {
+        }
+      }
+      if (!renamed) {
+        try {
+          if (fs.accessSync(tmp)) {
+            fs.unlinkSync(tmp);
+          }
+        } catch (e) {
+        }
+      }
+    }
+  }
+
+  private static writeDisk(url: string, buf: ArrayBuffer): void {
+    if (ImageLoader.diskDir.length === 0) {
+      return;
+    }
+    const target: string = ImageLoader.diskPath(url);
+    if (!ImageLoader.writeFileAtomic(target, buf)) {
+      console.warn('disk write fail: ' + target);
+      return;
+    }
+    ImageLoader.enforceDiskLimit(target);
+  }
+
+  /** 磁盘目录总量上限：只统计正式 .img 文件（跳过写入中的 tmp），按 mtime 从旧到新淘汰 */
+  private static enforceDiskLimit(protectedPath: string): void {
+    if (ImageLoader.diskDir.length === 0) {
+      return;
+    }
+    try {
+      const names: string[] = fs.listFileSync(ImageLoader.diskDir);
+      const entries: MrdsImageDiskEntry[] = [];
+      let total: number = 0;
+      for (let i = 0; i < names.length; i++) {
+        const name: string = names[i];
+        if (!name.endsWith('.img')) {
+          continue;
+        }
+        const path: string = ImageLoader.diskDir + '/' + name;
+        try {
+          const stat = fs.statSync(path);
+          if (!stat.isFile()) {
+            continue;
+          }
+          const entry: MrdsImageDiskEntry = { path: path, size: stat.size, mtime: stat.mtime };
+          entries.push(entry);
+          total += stat.size;
+        } catch (e) {
+        }
+      }
+      if (total <= MRDS_IMAGE_MAX_DISK_BYTES) {
+        return;
+      }
+      entries.sort((a: MrdsImageDiskEntry, b: MrdsImageDiskEntry): number => {
+        if (a.mtime !== b.mtime) {
+          return a.mtime - b.mtime;
+        }
+        if (a.path < b.path) {
+          return -1;
+        }
+        if (a.path > b.path) {
+          return 1;
+        }
+        return 0;
+      });
+      for (let i = 0; i < entries.length && total > MRDS_IMAGE_MAX_DISK_BYTES; i++) {
+        const entry: MrdsImageDiskEntry = entries[i];
+        if (entry.path === protectedPath) {
+          continue;
+        }
+        try {
+          fs.unlinkSync(entry.path);
+          total -= entry.size;
+        } catch (e) {
+        }
+      }
+    } catch (e) {
+    }
+  }
+}

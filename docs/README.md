@@ -1,0 +1,30 @@
+# 文档索引
+
+> 公开仓库现行文档以源码与 `v1.7.0` 发布事实为准。`docs/deep-review-2026-12-14/` 保留修复前审查基线与修复/测试记录；历史内部日志、抓取截图和过时调研不随公开仓库分发。
+
+## 当前文档（改代码时同步维护）
+
+| 文档 | 内容 |
+| --- | --- |
+| [../README.md](../README.md) | 项目入口：开源声明、版本与下载、应用内检查更新、功能、限制、源码运行、隐私、致谢、许可 |
+| [../DESIGN.md](../DESIGN.md) | 当前设计规范（令牌、组件、状态、可访问、多设备）与待办边界 |
+| [../ROADMAP.md](../ROADMAP.md) | 仅未完成事项与验收标准 |
+| [../CHANGELOG.md](../CHANGELOG.md) | 版本变化（当前 1.7.0） |
+| [../THIRD-PARTY-NOTICES.md](../THIRD-PARTY-NOTICES.md) | 第三方/vendor 许可与参考项目致谢 |
+| [TESTING.md](TESTING.md) | 测试入口、真实基线、更新检查行为测试、必跑真机清单 |
+| [RELEASE.md](RELEASE.md) | 版本不可变、release 构建/签名、GitHub Release 发包步骤 |
+| [distribution.md](distribution.md) | 发布流程已迁移到 RELEASE.md 的入口说明 |
+| [ui-lint.md](ui-lint.md) | UI 令牌门禁与历史债基线说明 |
+| [deep-review-2026-12-14/README.md](deep-review-2026-12-14/README.md) | 全量工程审查（修复前问题基线） |
+| [deep-review-2026-12-14/FIXES-1.7.0.md](deep-review-2026-12-14/FIXES-1.7.0.md) | 1.7.0 已落地修复、验证结果、残余风险 |
+| [deep-review-2026-12-14/DEVICE-TEST-1.7.0.md](deep-review-2026-12-14/DEVICE-TEST-1.7.0.md) | 1.7.0 Mate 60 Pro 真机记录与未覆盖清单 |
+| [deep-review-2026-12-14/REFACTOR-player.md](deep-review-2026-12-14/REFACTOR-player.md) | 播放器/窗口/vendor 重构设计 |
+| [deep-review-2026-12-14/REFACTOR-architecture.md](deep-review-2026-12-14/REFACTOR-architecture.md) | 启动/会话/HTTP/缓存/Store/离线重构设计 |
+| [deep-review-2026-12-14/REFACTOR-ui-shell.md](deep-review-2026-12-14/REFACTOR-ui-shell.md) | UI 壳/图片/评论/可访问/响应式重构设计 |
+| [deep-review-2026-12-14/REFACTOR-docs-and-quality.md](deep-review-2026-12-14/REFACTOR-docs-and-quality.md) | 文档真源/测试/发布门禁重构设计 |
+
+> 审查/重构文档中的“待修复”条目是修复前基线；已在 1.7.0 落地且有验证的见 FIXES/CHANGELOG，未完成项见 ROADMAP。它们不是当前操作手册。
+
+## 许可
+
+根 [LICENSE](../LICENSE) 为 GNU GPL-3.0；vendored `MrdsApp/ui_video/LICENSE` 与 `MrdsApp/ui_base/LICENSE` 为随附 ISC 声明（原文保留）。

@@ -1,0 +1,50 @@
+{
+  // 复制为 MrdsApp/build-profile.json5（已被 .gitignore 忽略）后，
+  // 在 DevEco Studio 中为本机配置签名；不要把证书、私钥或口令提交到仓库。
+  app: {
+    signingConfigs: [],
+    products: [
+      {
+        name: 'default',
+        // 公开产品没有绑定签名配置；本地调试/正式发布在 DevEco Studio 中配置自己的证书。
+        targetSdkVersion: '26.0.0',
+        compatibleSdkVersion: '26.0.0',
+        runtimeOS: 'HarmonyOS',
+        buildOption: {
+          strictMode: {
+            caseSensitiveCheck: true,
+            useNormalizedOHMUrl: true
+          }
+        }
+      }
+    ],
+    buildModeSet: [
+      {
+        name: 'debug'
+      },
+      {
+        name: 'release'
+      }
+    ]
+  },
+  modules: [
+    {
+      name: 'entry',
+      srcPath: './entry',
+      targets: [
+        {
+          name: 'default',
+          applyToProducts: ['default']
+        }
+      ]
+    },
+    {
+      name: 'ui_base',
+      srcPath: './ui_base'
+    },
+    {
+      name: 'ui_video',
+      srcPath: './ui_video'
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "每日大赛原生客户端"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "每日大赛 · 实时吃瓜爆料"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "每日大赛"
+    },
+    {
+      "name": "app_slogan",
+      "value": "DAILY ARENA"
+    }
+    ,{ "name": "dialog_play_speed", "value": "播放速度" }
+    ,{ "name": "dialog_cancel", "value": "取消" }
+    ,{ "name": "language_switch", "value": "字幕" }
+    ,{ "name": "Chinese", "value": "中文" }
+    ,{ "name": "English", "value": "English" }
+    ,{ "name": "video_speed_1_0X", "value": "1.0x" }
+    ,{ "name": "video_speed_1_25X", "value": "1.25x" }
+    ,{ "name": "video_speed_1_75X", "value": "1.75x" }
+    ,{ "name": "video_speed_2_0X", "value": "2.0x" }
+  ]
+}

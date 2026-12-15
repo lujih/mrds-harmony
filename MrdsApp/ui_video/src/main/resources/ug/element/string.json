@@ -1,0 +1,25 @@
+{
+    "string":[
+        {
+            "name":"volume",
+            "value":"ئۈن",
+            "attr":{
+                "priority":"LT"
+            }
+        },
+        {
+            "name":"play_error",
+            "value":"قويۇلمىدى.",
+            "attr":{
+                "priority":"translate"
+            }
+        },
+        {
+            "name":"brightness",
+            "value":"يورۇقلۇق",
+            "attr":{
+                "priority":"LT"
+            }
+        }
+    ]
+}

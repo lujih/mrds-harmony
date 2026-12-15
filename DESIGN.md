@@ -1,0 +1,72 @@
+# MrdsApp 当前设计规范（ARENA v5 + 沉浸光感）
+
+> 版本基线：1.7.0 / HarmonyOS 7 / API 26.0.0。唯一视觉真源为源码 `common/Theme.ets`、`view/` 共享组件与当前页面。本文件是**设计规范/验收基线**：已经落地的见 README/FIXES-1.7.0；使用“必须/应/验收”表述而尚未落地的内容（如系统 Toggle 语义、48vp 热区、条件模糊、全页响应式）属于 ROADMAP 待办，不应当作已实现证明。旧播放器/已撤回实验只保留在审查报告的历史背景中，不属当前实现。
+
+## 1. 原则
+
+- 夜间赛场：近黑底色、暖白文字、单一朱砂强调色；层级靠字重、留白与面色，不靠多色装饰。
+- 原生能力优先：系统 SymbolGlyph、官方 HdsNavigation/HdsTabs、系统开关语义、原生播放能力；不套 WebView。
+- 所有可交互区域必须可识别、可聚焦、可朗读；视觉尺寸可小于 48vp，但热区扩展至至少 48×48vp。
+- 所有颜色/字号/圆角/间距由 `Theme.ets` 的语义令牌提供；组件不散落十六进制色值（历史硬编码债务见 `tools/lint_ui_baseline.json`，新增必须走令牌）。
+
+## 2. 令牌（`common/Theme.ets`）
+
+### 2.1 颜色 `C`
+
+| 令牌 | 值 | 用途 |
+| --- | --- | --- |
+| `ground` | `#0A0A0C` | 页面底、窗口底色 |
+| `surface` / `surfaceHigh` | `#141418` / 提亮变体 | 卡片、面板、占位 |
+| `raised` | `#1C1C21` | 输入框、辅助按钮底 |
+| `line` / `ruleSoft` | `#2A2A30` / 弱化线 | 描边、分隔 |
+| `paper` / `paperSoft` | `#F4F0E8` / `#E7E3DA` | 主文字 / 次级暖白 |
+| `muted` / `faint` | `#A8A196` / `#827C72`（含相应 token 名） | 辅助 / 三级文字 |
+| `flame` / `flameSoft` / `onFlame` | `#F4502F` / `#FF8A6E` / `#160B08` | 唯一强调色 / 浅强调 / 其上的墨色字 |
+| `ok` / `warn` | `#57B98A` / `#E0A23F` | 真实健康状态 / 警示 |
+
+`Light` 类提供沉浸光感专用 rgba 令牌：glass/glassStrong/glassInput/glassLine/specLine、pressed、hairline、okTint*、flameTint*、warnInk、cardShadow、chipBg、tabFloatClearance。环境光晕 `AmbientGlow` 用暖色大圆 blur 推至屏外，底部渐隐回 ground；不拦截触摸。
+
+### 2.2 字体与动效
+
+- 字阶名沿用 `C.fs*`（Kicker/Sub/Body/BodySm/Title/Hero/Masthead/Stat/Micro 等），行高由 `T.*Line` 提供。
+- 正文/说明/操作文字必须允许系统字号放大到至少 1.5–2×或完整跟随系统；只允许装饰性 masthead 等做有限放大。固定高度行必须改为 `constraintSize({minHeight})` 或保证可换行/两行 ellipsis。
+- 动效：按压 120ms、退场 140ms、进场 200ms、页面切换 300ms（`C.durPress/fast` 等）；尊重系统减弱动效设置，不使用无限循环装饰动画。
+- 形状：卡片/浮层/缩略图/胶囊使用 `C.radius*`、`C.pill`；仅 0 与显式圆形几何可裸数字，历史债务由基线管理。
+
+### 2.3 图标与材质
+
+- 图标统一 `SymIcon`（`sys.symbol.*`），颜色/重量来自令牌；供应商自带媒体播放图标仅作为 vendor 内部资源，不扩散到主应用。
+- 顶栏/底栏：滚动后才有 `backgroundBlurStyle`（静止透明时用 `BlurStyle.NONE` 或条件材质）；HdsTabs 悬浮栏采用官方 `barOverlap(true)+barFloatingStyle`，边距/栏宽依据实际窗口宽度与左右避让动态计算。低端设备按 `immersiveLevel()` 降级为纯色/半透明面。
+- 系统栏：EntryAbility 设定透明栏与全屏沉浸；所有页面用 `topAvoid/bottomAvoid/leftAvoid/rightAvoid` 做安全区 padding。**页面不得擅自关闭全局沉浸**；播放器的临时横屏/系统栏变化由宿主恢复基线。
+
+## 3. 页面与组件（当前）
+
+- **底栏**：四个 HdsTabs（首页/频道/搜索/我的），跟随悬浮光感栏；选中项用朱砂色 + 语义 selected 状态。`screenW` 随根容器 `onAreaChange` 更新。
+- **首页/频道/搜索**：统一 `FeedList`（LazyForEach + 跨页 id 去重 + 请求代次）；首条在非搜索模式为头条卡，其余行卡；空/错/加载三态均保留安全区；宽屏以实际组件宽度计算最大阅读宽（680vp 居中，`onAreaChange` 响应）。
+- **我的**：MineTab 三枚事实数字用独立 `MineFactCell`（`@Prop count`）渲染，收藏/历史/稍后再看增删后随 Store 版本通知即时刷新；线路 pill 只显示“已配置线路/未配置线路”等真实信息，不伪造“线路正常”。设置入口唯一。
+- **详情**：`HdsNavDestination` 隐藏系统标题栏 + 自绘安全区顶栏（滚动阈值后显示模糊底）；全幅 Hero、播放入口、元信息、按原顺序渲染的正文图文（图片预算分批加载）、图集、相关推荐、评论。**不内联视频**。取消收藏不删除离线缓存文件；离线由独立动作与设置页管理。加载/错误/内容共用顶部安全区，错误态可重试/浏览器打开。评论失败保留草稿，加载用请求代次隔离。
+- **播放器页**：单一宿主 `PlayerPage` + vendored `UIVideo`（AVPlayer 内核）。当前提供播放/暂停、进度条点击/拖动、锁定、上下滑亮度/音量、横屏全屏/退出全屏、断点续播；**不宣称**倍速、画中画、播控中心、自动隐藏、双击快进等未实现能力。窗口/方向/亮度/常亮由宿主 `PlayerPage` 统一读写，组件通过 `onWindowModeChange` 请求；续播毫秒级、完播清断点。
+- **设置**：当前用 `GlassPanel` 玻璃分组卡；每行固定“标题+副标+动作/值”，分隔线统一由行前内缩语义绘制，不允许 `width('100%')+margin` 溢出；已移除无功能的自动播放开关。代理/线路/缓存/诊断状态来自真实 Store/服务结果，不能静默假成功；更进一步的 `SettingsRow/ToggleRow` 组件化与系统开关语义属于 ROADMAP。
+- **关于 / 隐私**：独立页面，版本/构建号读取 bundleManager；隐私章节索引随手动滚动更新（阈值相对顶栏下沿），权限披露与 module.json5 一致。
+
+## 4. 状态与异步约定
+
+- 页面/ViewModel 只消费 Repository 或返回 Result 的服务接口；异步请求带 generation/requestId，过期响应丢弃；页面销毁后不再改状态/弹 Toast。
+- 所有持久化经 Store 串行写队列；收藏/历史/搜索/离线状态变更即时通知 UI，磁盘失败要可见可重试。
+- 图片：NetImage 响应 src 变化、组件复用（`@Reusable`）与回收，旧异步结果不能覆盖新图；共享 PixelMap 不在可见期被强制 release。
+- 组件复用必须实现 `aboutToReuse` 并重置旧实例状态；`@Builder` 多参数按值不会驱动动态刷新，动态数据改用 `@Component + @Prop` 或单对象引用参数。
+- V1 与 V2 状态管理不混用；同一组件内只选一套装饰器；跨代通信通过显式回调/共享 Controller，不依赖进程全局单例。
+
+## 5. 可访问与多设备验收
+
+| 维度 | 要求 |
+| --- | --- |
+| 控件语义 | 按钮/开关/选中/展开/禁用使用系统 Button/Toggle 或对应 accessibilityRole/State；装饰图标不朗读 |
+| 触控 | 主要操作热区 ≥48×48vp；返回/更多/续播关闭/播放/搜索清空/频道芯片均覆盖 |
+| 字号 | 系统字号 1.3×/1.6×/2.0× 下标题/副标/操作/说明可读；装饰 masthead 例外集中管理 |
+| 响应式 | 320vp 小屏、常见手机横竖、≥720vp 平板、分屏/折叠开合；窗口尺寸/避让变化实时更新；平板最长阅读宽约 680vp |
+| 播放器窗口 | 竖/横/退全屏/返回后应用仍全局沉浸；来电/其他媒体抢占暂停；退后台无残留音频 |
+
+## 6. 不包含/已归档
+
+旧版 v4/v5 实验中的 `IjkVideo/IjkPlayerController`、`AvPlayerController/NativeVideo`、`AvSessionPlayerService`、`PlayerControlAutoHide/PlayerGestureLayer/PlayerHud`、`VideoTab`、`AuthorPage`、本地视频下载 UI、旧 `PlayerEngine/mpv` 研究均为历史归档，不属当前实现；历史截图/打磨日志只作追溯，不作为当前验收证据。

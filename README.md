@@ -1,0 +1,186 @@
+# 每日大赛 · HarmonyOS 原生客户端（Mrds HarmonyOS）
+
+<p align="center">
+  <img src="https://img.shields.io/badge/HarmonyOS-API%2026-0D8BFF?logo=harmonyos&logoColor=white" alt="HarmonyOS API 26">
+  <img src="https://img.shields.io/badge/ArkTS-Native-0D8BFF" alt="ArkTS">
+  <img src="https://img.shields.io/badge/ArkUI-Native-0D8BFF" alt="ArkUI">
+  <img src="https://img.shields.io/badge/license-GPL--3.0-FF7CA2" alt="GPL-3.0">
+</p>
+
+<p align="center"><b>简体中文</b> · <a href="https://github.com/lujih/mrds-harmony/releases/tag/v1.7.0">GitHub Releases</a> · <a href="#源码运行">源码运行</a> · <a href="#license">License</a></p>
+
+## 声明
+
+- 本项目为个人学习 ArkTS / ArkUI / HarmonyOS 原生开发的第三方客户端，与内容站点及其运营方无隶属或合作关系；客户端不提供、不托管任何站点内容。
+- 仓库仅包含工程源码、合成测试数据与发布脚本，**不包含**站点抓取快照、用户截图或个人签名材料。应用运行时访问的第三方站点内容、商标与版权归各自权利人所有。
+- 应用面向 18 周岁以上成年人，包含成人向内容的浏览入口；请遵守所在地法律法规。如认为仓库中的代码或名称侵犯了你的权益，请通过 [Issues](https://github.com/lujih/mrds-harmony/issues) 联系处理。
+
+## 简介
+
+使用 **ArkTS / ArkUI** 原生构建的 HarmonyOS 7 客户端（`com.mrds.app`），目标 **API 26.0.0**，支持 `phone` / `tablet`。界面不套 WebView：列表与详情解析站点服务端渲染的 HTML，图床通过 ImageKit 解密解码，播放页使用本地 vendored `@hw-agconnect/ui-video`（AVPlayer 内核）并修复了 API 26 下的 Surface 接入、窗口所有权与生命周期问题。
+
+仓库自 **v1.7.0** 起全量开源（GPL-3.0），同时作为安装包发布仓库。历史分发仅包含发布说明与安装包；新的 `main` 是干净的源码起点。
+
+## 版本说明
+
+### v1.7.0 · 首个公开开源版本
+
+- 全量公开 ArkTS / ArkUI 源码、构建配置模板、测试与发布脚本；采用 GPL-3.0。
+- **应用内检查更新接入 GitHub Releases**：独立访问 `api.github.com/repos/lujih/mrds-harmony/releases/latest`，数字比较 SemVer，忽略草稿/预发布，读取 HAP 资产名/大小/SHA-256 摘要，提示后打开规范化的 Release 页面；不会静默下载或安装。
+- API 26 播放器修复：`XComponentController.onSurfaceCreated` 起播、宿主统一接管窗口/横竖屏/沉浸基线恢复、AVPlayer 幂等释放、`audioInterrupt`、错误恢复、毫秒续播与节流落盘。
+- 数据与 UI 修复：启动先水合本地存储、Store 串行写、NetImage 复用防串图、图片/页面缓存、离线重试/取消、评论草稿、跨页去重、设置与隐私页状态。
+
+**下载**：[mrds-1.7.0.hap](https://github.com/lujih/mrds-harmony/releases/download/v1.7.0/mrds-1.7.0.hap)（0.97 MB，SHA-256 `6d26f04cbd0879438ff0be9cd7985a752c1a31678fb1a392921c719fdbc736bf`）· [GitHub 发布页](https://github.com/lujih/mrds-harmony/releases/tag/v1.7.0)
+
+| 资产 | 说明 |
+| --- | --- |
+| `mrds-1.7.0.hap` | 当前版本安装包（归档名） |
+| `mrds-latest.hap` | 同一文件，固定名，供 `/releases/latest/download/mrds-latest.hap` 使用 |
+| `version.json` | 版本、HAP SHA-256、大小、API/编译 SDK 等元数据（也供旧客户端/工具读取） |
+| `SHA256SUMS` | 与 release 内 HAP 对应的 `sha256sum` 校验行 |
+| `release-notes.txt` | 发布说明摘要 |
+| `LICENSE` / `THIRD-PARTY-NOTICES.md` | GPL-3.0 与第三方许可声明 |
+
+> **签名说明**：公开 HAP 是 `debug=false / buildMode=release` 的 release 模式构建，由维护者本地**调试证书**签名（与参考项目类似的公开侧载形态）。它只适用于 UDID 已注册的调试设备；其他设备请在 DevEco Studio 中用自己的证书签名，或对本包重签后再安装。升级时需保持相同签名；签名不同请先备份并卸载旧版。仓库不保存私钥/密码。
+
+## 应用内检查更新
+
+入口：**我的 → 设置 → 关于 → 检查更新**（`pages/AboutPage.ets` → `service/UpdateService.ets`）。
+
+- 更新源是公开仓库的 GitHub Releases API，不依赖站点域名、镜像线路或 `version.json` 托管地址。
+- 版本比较只接受严格 `vMAJOR.MINOR.PATCH` 数字版本；`1.7.10 > 1.7.9`、旧版本不会误报更新，无效版本/数组/HTML/非正式发布（draft/prerelease）均拒绝。
+- 必须存在可用的 `.hap` 资产才提示更新；优先展示 GitHub API 返回的资产大小与 `sha256:` digest 摘要。
+- 网络：优先 `@kit.RemoteCommunicationKit`（8s 连接/10s 传输，不跟随重定向），失败后改用独立 `@kit.NetworkKit` HTTP 兜底并正确释放请求/会话；默认显式不走系统代理，启用自定义代理时只经该代理，不绕过用户设置。
+- 限流：429 或带 `x-ratelimit-remaining: 0` 的 403 会进入冷却期并提示稍后再试；普通 403、404、500、超时、断网分别给出明确错误。
+- 用户点「查看发布页」后在系统浏览器打开 `https://github.com/lujih/mrds-harmony/releases/tag/vX.Y.Z`；应用不直接下载、不静默安装 HAP。
+
+行为测试：`tests/update-check.test.mjs` 将实际 `UpdateService.ets` 经 DevEco SDK TypeScript 转译后运行，模拟 RCP/HTTP/系统版本，共 22 项（SemVer、草稿拒绝、HAP 资产、代理、限流、超时、资源释放等）。详见 [docs/TESTING.md](docs/TESTING.md)。
+
+## 当前功能（与实际 UI 入口一致）
+
+| 模块 | 现状 |
+| --- | --- |
+| 首页 / 频道 / 搜索 | 分页信息流、下拉刷新、搜索历史、频道切换；Feed 使用 LazyForEach + 请求代次 + 跨页去重；搜索仍只支持提交关键词后的列表，无自动补全接口 |
+| 详情 | 标题/元信息/正文图文按原顺序渲染、图集全屏、相关推荐、站点评论（拉取/提交/楼中楼，提交需站点审核）；视频不在详情内联播放 |
+| 播放 | 全屏播放页 `PlayerPage` + vendored `@hw-agconnect/ui-video` 1.0.2（AVPlayer 内核）；播放/暂停、进度点击拖动、锁定、上下滑音量/亮度、横屏全屏/退出、毫秒断点续播、来电/被抢占暂停、退后台由系统暂停。**没有倍速 UI、画中画、播控中心会话、自动隐藏/双击快进**；单条视频时“下一集”无实际对象 |
+| 收藏 / 稍后再看 / 历史 | preferences 持久化 + 串行写队列；收藏会自动加入图文离线队列；取消收藏不再删除已离线文件 |
+| 离线缓存 | 封面+正文图片本机落盘；部分失败会有限重试并在未完整时不标完成；仅图文离线，视频下载入口保持关闭（`SiteConfig.DOWNLOAD_ENABLED=false`，旧 `VideoDownloadService` 仍未启用且需要重写） |
+| 设置 | 线路切换/自定义线路/自动同步/健康检查、HTTP 代理、封面隐私模糊、离线/缓存/历史/搜索清理、诊断信息；无“自动播放”开关、无伪造线路正常状态 |
+| 关于 / 隐私 | 版本/构建号取 bundleManager；检查更新对接 GitHub Releases；首次 18+ 确认；封面隐私模糊；备份关闭；清单权限仅 `INTERNET` 和 `VIBRATE`（收藏/复制 12ms 触感） |
+| 主题 / 语言 | ARENA v5 夜间赛场 + 沉浸光感，强制深色；界面仅简体中文，不随系统语言切换 |
+
+### 已知限制
+
+- 真机首轮测试仅在 HUAWEI Mate 60 Pro（API 26 Release）覆盖安装升级、保留数据冷启动、首页/列表、详情、播放/续播、全屏旋转、退页沉浸恢复、后台暂停、我的/设置；完整矩阵与未覆盖项见 [DEVICE-TEST-1.7.0.md](docs/deep-review-2026-12-14/DEVICE-TEST-1.7.0.md)。新 GitHub 更新检查的实机验证结果见该文档追记。
+- 公开 HAP 使用开发者调试证书签名，不是应用市场正式发布证书；`entry`、`ui_video`、`ui_base` 的 release 混淆开关仍关闭（详见 [docs/RELEASE.md](docs/RELEASE.md)）。
+- Node 解析 fixtures 是**合成数据**，测试通过不替代真机站点/播放器行为测试；生产 ArkTS 解析器的直接单测仍待补。
+- UI 仍有历史令牌硬编码债务（`tools/lint_ui_baseline.json` 登记，门禁只阻断新增）。
+- 远端解析规则（`CHANNEL_PARSER_URL`）默认关闭；下载服务未启用；权限/隐私与第三方来源详见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
+
+## 源码运行
+
+### 环境
+
+- DevEco Studio 26（HarmonyOS SDK API 26）；目标/最低兼容均为 `26.0.0`，`phone`/`tablet`。
+- 命令行工具：`devecocli`（本次构建环境为 1.3.14-alpha）；实际 release HAP 由 `compileSdkVersion 26.0.1.120` 工具链构建。
+- Node.js ≥ 18（跑 Node 测试；解析/发布守卫不需要安装 npm 依赖）。
+
+### 首次准备
+
+```powershell
+git clone https://github.com/lujih/mrds-harmony.git
+cd mrds-harmony/MrdsApp
+Copy-Item build-profile.example.json5 build-profile.json5
+# 用 DevEco Studio 打开 MrdsApp，按提示配置你自己的调试/发布签名；
+# build-profile.json5 已被 .gitignore 忽略，不要把签名材料提交进仓库。
+```
+
+模块级 `entry/build-profile.json5`、`ui_base`、`ui_video` 已随仓库提供；工程根 `MrdsApp/build-profile.json5` 仅包含非敏感产品与模块结构模板，签名证书/口令由本地或受保护发布环境注入。
+
+### 构建与运行
+
+```powershell
+# 仓库根：全部 Node 测试（含更新检查行为测试）
+npm test
+npm run check          # UI 令牌基线与全部 Node 测试
+
+cd MrdsApp
+devecocli check arkts  # 0 error
+devecocli build        # 调试构建
+# 或：devecocli build --build-mode release --signing-config <你的签名配置>
+devecocli run          # 连接调试设备/模拟器后安装运行
+devecocli ui screenshot --device <serial> --path shot.png
+```
+
+Windows PowerShell 直接调用 `hdc` 安装：
+
+```powershell
+hdc install -r dist\mrds-latest.hap
+hdc shell aa start -a EntryAbility -b com.mrds.app
+```
+
+### 发布
+
+- 当前公开发行包：v1.7.0 / versionCode 1000023；SHA-256 `6d26f04cbd0879438ff0be9cd7985a752c1a31678fb1a392921c719fdbc736bf`；大小 0.97 MB。
+- 正式发布步骤、版本不可变策略、签名/混淆边界与 Release 资产清单见 [docs/RELEASE.md](docs/RELEASE.md)；门禁见 [docs/TESTING.md](docs/TESTING.md)。
+
+## 隐私与数据
+
+- 无账号、无第三方统计/埋点；收藏、历史、搜索词、线路/代理设置、续播进度、诊断计数保存在本机应用沙箱（Preferences / cacheDir / filesDir）。
+- `ohos.permission.INTERNET` 用于站点、图床、视频流与 GitHub 更新检查；`ohos.permission.VIBRATE` 用于收藏/复制时轻触感。不申请通讯录、相册、位置、麦克风、摄像头等权限。
+- 应用备份关闭（`allowToBackupRestore=false`）；卸载或清除应用数据会移除本机记录。
+- 网络代理由用户主动填写并保存在本机；默认不使用系统代理（站点请求与更新检查均遵循设置）。
+- 图床 AES key/IV 是站点前端已公开的兼容协议参数，不是用户机密；不要复用为本地隐私加密密钥。
+
+## 项目结构
+
+```text
+.
+├── MrdsApp/
+│   ├── AppScope/                 应用级配置与图标
+│   ├── entry/src/main/ets/
+│   │   ├── common/               Theme 设计令牌、SiteConfig、HtmlUtil
+│   │   ├── entryability/         启动初始化、窗口基线与避让区
+│   │   ├── model/                Post/Detail/Comment/路由参数模型
+│   │   ├── net/                  HttpClient（缓存预算/代理/重定向）
+│   │   ├── pages/                Index、Detail、Player、Settings、About 等
+│   │   ├── service/              解析、线路、缓存、图片、离线、Store、UpdateService
+│   │   └── view/                 FeedList、PostCard、NetImage、播放器宿主 UI 等
+│   ├── entry/src/main/resources/ 资源、路由表、权限/备份配置
+│   ├── ui_video/                 vendored UIVideo 源码模块（含 LICENSE）
+│   ├── ui_base/                  vendored 基础库（播放链路仅用 Logger）
+│   ├── hvigor/                   构建配置
+│   └── build-profile.example.json5
+├── scripts/                      release/gen_dist、CI 辅助
+├── tests/                        Node 解析/发布/更新检查测试 + 合成 fixtures
+├── tools/                        lint_ui 与基线
+├── docs/                         设计/测试/发布/审查记录
+├── LICENSE                       GPL-3.0
+├── THIRD-PARTY-NOTICES.md
+├── parser.json                   默认解析规则（与源码常量对齐）
+├── version.json                  当前发行元数据
+└── package.json
+```
+
+## 质量基线
+
+- `npm test`：Node 回归 + 版本一致性 + **22 项 UpdateService 行为测试** + 来源契约/发布守卫。
+- `npm run check`：UI 令牌门禁（新增违规 0；历史债务登记在基线）+ 全部 Node 测试。
+- `devecocli check arkts`：0 error；warning 基线与剩余情况见 [docs/TESTING.md](docs/TESTING.md)。
+- `devecocli build --build-mode release`：当前发布 HAP 的构建方式；manifest `debug=false, buildMode=release`，签名验签通过（`hap-sign-tool verify-app`）。
+
+## 致谢
+
+- [LoMoCatAp/Bika-HarmonyOS](https://github.com/LoMoCatAp/Bika-HarmonyOS)：应用内检查更新的 GitHub Release 口径、RCP/HTTP 兜底与发布仓库呈现方式参考；同为 GPL-3.0 开源项目。
+- `@hw-agconnect/ui-video` / `@hw-agconnect/ui-base` 及其贡献者：本地 vendored 源码模块（ISC）；来源与本地修改记录见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
+- HarmonyOS / ArkTS / ArkUI 社区与官方文档。
+
+## 反馈与贡献
+
+- 问题与建议：[GitHub Issues](https://github.com/lujih/mrds-harmony/issues)
+- 提交代码前请先跑 `npm run check` 与 `devecocli check arkts`；更新设计/行为时同步 README、CHANGELOG 与对应文档；不要提交签名材料、真实抓取快照或个人截图。
+- 过程与审查记录：见 [docs/README.md](docs/README.md)；主审查报告 [docs/deep-review-2026-12-14/README.md](docs/deep-review-2026-12-14/README.md)、修复清单 [FIXES-1.7.0.md](docs/deep-review-2026-12-14/FIXES-1.7.0.md)、真机记录 [DEVICE-TEST-1.7.0.md](docs/deep-review-2026-12-14/DEVICE-TEST-1.7.0.md)。
+
+## License
+
+本项目基于 **[GNU General Public License v3.0](LICENSE)** 开源。你可以在 GPL-3.0 条款下使用、研究、修改与再分发；分发二进制时须随附许可文本并提供对应源码。第三方组件许可见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。

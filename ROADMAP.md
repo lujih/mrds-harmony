@@ -1,0 +1,33 @@
+# MrdsApp 路线图（2026-12-15 起）
+
+> 仅记录未完成事项与验收标准。已完成版本见 [CHANGELOG.md](CHANGELOG.md)；历史上的 AVPlayer/ijk/GSY/mpv 调研已归档，不再作为当前计划。
+
+## P0：发布前必须完成
+
+1. **真机/模拟器回归（API 26）**：按 [docs/TESTING.md](docs/TESTING.md) 的播放器、窗口、音频焦点、冷启动、离线、图片复用、评论草稿、可访问用例执行并留存设备/系统构建号/日志/截图。
+   - 验收：XComponent 日志出现 `onSurfaceCreated → firstPlay → prepared/playing`；离开播放页后详情/首页仍为沉浸全屏；无后台音频残留；完播重进从头播放。
+2. **正式商店/发布证书签名**：v1.7.0 已以 release 模式构建并发布到 GitHub Releases，但公开包使用维护者调试证书签名（仅已注册调试设备）。取得受保护的正式发布证书后按 [docs/RELEASE.md](docs/RELEASE.md) 签名并发布新 versionCode；旧 `1.6.11/1000022` 不再重打，新 `1.7.0/1000023` 开始不可变版本规则。
+   - 验收：Release 构建 `debug=false/buildMode=release`；新签名 HAP 验签成功；资产 SHA 与本地/SHA256SUMS/version.json 一致；旧版可升级识别；debug 构建被 `gen_dist` 拒绝。
+3. **真机验证异步资源策略**：PixelMap 仅撤销缓存引用后低内存回收时机/可见图不空白；`renameSync` 原子替换在目标已存在时的行为；如设备行为不符按文档调整为关闭后替换或采用平台推荐方式。
+4. **补齐自动化**：把解析/缓存 key/Store 队列/离线 job/播放状态机抽为可测纯模块或 Hypium 测试；Node fixtures 不再作为 ArkTS 生产解析的唯一验证。
+
+## P1：质量补全
+
+- **HTTP/线路可观测与取消**：验证超时 destroy 的实际行为、3xx/304/网关在真机与代理开/关下的表现；`SiteSession` 单真源/epoch 彻底替换 Store+activeBase+DomainResolver 多源（本轮已改 canonical 优先与缓存/代理基础修复，多源重构仍待做）。
+- **详情/设置组件拆分**：DetailPage/SettingsPage 仍是千行级页面；按审查文档 `REFACTOR-ui-shell.md` 抽 DetailViewModel/DetailCommentsSection/SettingsRow/ToggleRow，清死状态/空回调。
+- **可访问性**：Text/Row/Stack 伪按钮迁移到 Button/Toggle 或明确语义；开关暴露 checked；最小 48vp 热区；系统字号 1.3/1.6/2.0 回归；顶栏模糊改为条件材质。
+- **图片/网络预算**：真机测 128MB 磁盘缓存与 64MB/36 张内存账本；`ImageLoader` 同步文件 API 后续迁移异步/后台线程；`NetImage` 在低内存与快速滚动下验证。
+- **下载服务**：`VideoDownloadService` 仍为关闭状态；要么从主包/详情移除，要么以独立 feature 模块重写（HLS 分片排序/密钥/合并/状态机/系统下载器对账）并配真机测试，不直接开启旧实现。
+
+## P2：产品能力（需明确评审）
+
+- 倍速 UI（用 `media.PlaybackSpeed` 合法值 + 真机验收）或继续不提供；多条视频 playlist 语义统一（当前单条时隐藏无意义 next）。
+- 画中画/AVSession 播控/后台音频：需要独立权限、会话与生命周期设计，不在当前版本承诺。
+- 平板/折叠/分屏下的完整最大阅读宽、左右挖孔避让、横竖屏播放器安全区布局；当前仅修复 Index 栏宽/FeedList 宽度响应，其余页面仍待统一容器。
+- 国际化：当前仅简体中文硬编码文案；若要支持多语言，先迁移到资源文件并更新支持的 locale 声明。
+- 第三方 vendor 治理：补上游 URL/版本/原制品哈希/SHA/许可证 NOTICE/SBOM，决定继续薄适配或改自有 Media Kit 播放层。
+- 远端解析规则通道：GitHub Releases 应用内检查更新已接入；`CHANNEL_PARSER_URL` 仍为空，启用远程解析规则前需补版本单调/域名白名单/规则复杂度限制/HTTPS 与签名信任。
+
+## 已完成但需持续回归
+
+- 1.7.0 的修复清单与验证记录见 [docs/deep-review-2026-12-14/FIXES-1.7.0.md](docs/deep-review-2026-12-14/FIXES-1.7.0.md)；首个公开开源版本与 GitHub Releases 应用内检查更新已交付。每个 PR 改代码同时更新对应文档/测试；历史审查快照不直接修改，只追加复审引用。

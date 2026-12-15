@@ -1,0 +1,31 @@
+{
+  "color": [
+    {
+      "name": "start_window_background",
+      "value": "#08080C"
+    },
+    {
+      "name": "page_bg",
+      "value": "#08080C"
+    },
+    {
+      "name": "brand",
+      "value": "#FF3D6E"
+    },
+    {
+      "name": "color_white",
+      "value": "#FFFFFF"
+    },
+    {
+      "name": "bottom_controls_color",
+      "value": "#99000000"
+    }
+    ,{ "name": "white_opacity_1_color", "value": "#1AFFFFFF" }
+    ,{ "name": "default_select_color_show", "value": "#0A59F7" }
+    ,{ "name": "speed_dialog", "value": "#33bab4b4" }
+    ,{ "name": "dialog_title_color", "value": "#e5ffffff" }
+    ,{ "name": "dialog_text_color", "value": "#99ffffff" }
+    ,{ "name": "dialog_cancel_color", "value": "#ff317af7" }
+    ,{ "name": "dialog_background_color", "value": "#ff202224" }
+  ]
+}

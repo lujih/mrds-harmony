@@ -1,0 +1,16 @@
+{
+  "string": [
+    {
+      "name": "play_error",
+      "value": "play error"
+    },
+    {
+      "name": "volume",
+      "value": "volume"
+    },
+    {
+      "name": "brightness",
+      "value": "brightness"
+    }
+  ]
+}

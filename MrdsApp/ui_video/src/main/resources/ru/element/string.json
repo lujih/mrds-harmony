@@ -1,0 +1,25 @@
+{
+    "string":[
+        {
+            "name":"volume",
+            "value":"Громкость",
+            "attr":{
+                "priority":"translate"
+            }
+        },
+        {
+            "name":"play_error",
+            "value":"Ошибка воспроизведения.",
+            "attr":{
+                "priority":"translate"
+            }
+        },
+        {
+            "name":"brightness",
+            "value":"Яркость",
+            "attr":{
+                "priority":"translate"
+            }
+        }
+    ]
+}

@@ -1,0 +1,60 @@
+{
+  "routerMap": [
+    {
+      "name": "detail",
+      "pageSourceFile": "src/main/ets/pages/DetailPage.ets",
+      "buildFunction": "DetailBuilder",
+      "data": {
+        "description": "内容详情页"
+      }
+    },
+    {
+      "name": "category",
+      "pageSourceFile": "src/main/ets/pages/CategoryPage.ets",
+      "buildFunction": "CategoryBuilder",
+      "data": {
+        "description": "频道列表页"
+      }
+    },
+    {
+      "name": "list",
+      "pageSourceFile": "src/main/ets/pages/ListPage.ets",
+      "buildFunction": "ListBuilder",
+      "data": {
+        "description": "收藏 / 历史列表页"
+      }
+    },
+    {
+      "name": "settings",
+      "pageSourceFile": "src/main/ets/pages/SettingsPage.ets",
+      "buildFunction": "SettingsBuilder",
+      "data": {
+        "description": "设置页"
+      }
+    },
+    {
+      "name": "player",
+      "pageSourceFile": "src/main/ets/pages/PlayerPage.ets",
+      "buildFunction": "PlayerBuilder",
+      "data": {
+        "description": "全屏播放器"
+      }
+    },
+    {
+      "name": "about",
+      "pageSourceFile": "src/main/ets/pages/AboutPage.ets",
+      "buildFunction": "AboutBuilder",
+      "data": {
+        "description": "关于每日大赛"
+      }
+    },
+    {
+      "name": "privacy",
+      "pageSourceFile": "src/main/ets/pages/PrivacyPage.ets",
+      "buildFunction": "PrivacyBuilder",
+      "data": {
+        "description": "隐私与合规说明"
+      }
+    }
+  ]
+}

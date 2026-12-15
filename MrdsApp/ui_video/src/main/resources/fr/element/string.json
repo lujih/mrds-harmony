@@ -1,0 +1,25 @@
+{
+    "string":[
+        {
+            "name":"volume",
+            "value":"Volume",
+            "attr":{
+                "priority":"translate"
+            }
+        },
+        {
+            "name":"play_error",
+            "value":"Une erreur de lecture est survenue.",
+            "attr":{
+                "priority":"translate"
+            }
+        },
+        {
+            "name":"brightness",
+            "value":"Luminosité",
+            "attr":{
+                "priority":"translate"
+            }
+        }
+    ]
+}

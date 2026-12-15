@@ -1,0 +1,40 @@
+# Changelog
+
+> 从 1.7.0 起按版本记录净变化。仓库自 1.7.0 起全量开源（GPL-3.0），此前内部迭代历史不再随公开源码树分发。
+
+## [1.7.0] - 2026-12-15
+
+### 开源与发布
+- 项目源码、默认解析规则、测试、构建配置模板与发布脚本在 [lujih/mrds-harmony](https://github.com/lujih/mrds-harmony) 全量公开，采用 **GPL-3.0**；第三方声明见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
+- 发布 `v1.7.0` Release：`mrds-1.7.0.hap`、`mrds-latest.hap`、`version.json`、`SHA256SUMS`、`release-notes.txt`、`LICENSE`、`THIRD-PARTY-NOTICES.md`。
+- HAP：versionCode `1000023`，`debug=false / buildMode=release`，0.97 MB，SHA-256 `6d26f04cbd0879438ff0be9cd7985a752c1a31678fb1a392921c719fdbc736bf`；由维护者本地调试证书签名并通过 `hap-sign-tool verify-app` 验签。仅适用于已注册调试设备或用户自行重签；仓库不含私钥。
+- `scripts/gen_dist.mjs` 默认生成 GitHub Releases 固定下载地址，读取 HAP manifest 校验 release 模式与版本，回写根 `version.json`，生成 `sourceTag`、API/SDK 与 asset 摘要；新增 `.gitattributes`、完整 `build-profile.example.json5`、第三方声明。
+
+### 应用内检查更新（GitHub Releases）
+- `UpdateService` 重写为独立访问 `https://api.github.com/repos/lujih/mrds-harmony/releases/latest`；RCP（no-proxy、无自动重定向、8s/10s 超时）失败后使用独立 HTTP 兜底；会话/请求均在 `finally` 关闭。
+- 严格数字 SemVer 比较（支持 `v`/`V` 前缀，无效版本拒绝）；仅正式发布（非 draft/prerelease）且包含可用 `.hap` 资产时提示更新，读取资产名/大小与 GitHub `sha256:` digest。
+- 429/限流 403 进入冷却期；普通 403、404、500、超时、断网、非法 JSON/HTML、缺资产分别处理；自定义代理启用时只走该代理、不绕过；请求头仅公开 GitHub 头，不带用户凭据。
+- `AboutPage` 的检查更新入口显示“从 GitHub Releases 检查新版本/检查中/已是最新/发现新版本/失败重试”，弹窗展示版本说明、HAP 资产与摘要前缀；点击“查看发布页”仅打开浏览器到规范化的 Release 页面，不静默下载或安装。
+- 新增 `tests/update-check.test.mjs`：经 DevEco SDK TypeScript 转译后执行真实 ArkTS 服务源码，22 项行为测试全部通过。
+
+### API 26 播放器与窗口
+- `XComponentType.SURFACE` + `XComponentController.onSurfaceCreated/onSurfaceDestroyed` 获取/释放 surfaceId；不再依赖未设置 `libraryname` 时不会触发的 `onLoad`。
+- `PlayerPage` 捕获/恢复应用沉浸基线（全屏、透明栏、方向、亮度、常亮），成为窗口唯一所有者；`UIVideo` 仅通过 `onWindowModeChange` 请求；移除 120ms 延时清理与 `GlobalContext` 播放依赖。
+- `VideoController` 懒创建 AVPlayer、generation 守卫、幂等释放、监听解绑、`audioInterrupt` 暂停、错误只自动 reset 一次、异步异常处理；画面按扣除外层 32vp 的可用区 contain。
+- 续播使用毫秒进度，暂停/约 5s 节流/退页时持久化；退出先更新内存真源再通知详情；完播清断点。
+
+### 启动、存储、图片与 UI
+- `EntryAbility.bootstrap` 在 `loadContent` 前等待 Store/Diag/ParserConfig/OfflineService/DomainResolver 水合；发布 `storeReady/storeRev`。
+- Store 所有 Preferences 写入串行队列；内存续播真源；crash watcher 的条数/字节单位修正。
+- NetImage `@Watch('src')` + `aboutToReuse/aboutToRecycle` + generation；ImageLoader LRU 完整键、共享 PixelMap 只撤销缓存引用、64 位哈希、原子临时文件、128MB 磁盘上限、16MB 单图上限、fd 安全关闭。
+- MineTab 统计数字使用独立 `MineFactCell`；移除“线路正常”伪状态与无消费者的自动播放开关；修复设置分隔线、隐私页滚动章节、Feed 跨页去重、Index/FeedList 宽度响应、评论失败草稿与陈旧响应覆盖；取消收藏不删除离线文件。
+
+### 网络、缓存、解析与离线
+- HTTP 预算保留条件头与真实截止时间，到期 destroy 当前请求并停止重试；响应头兼容对象/JSON；网关解析、代理统一、POST 2xx 检查、canonical/og:url 真实内容域。
+- HttpCache 写入串行、唯一临时文件、fd 安全关闭、最旧条目淘汰；OfflineService 任务 token、单图失败重试、部分成功不标完成、取消后重入队有效、半成品清理。
+- ParserConfig 不再以魔法地址重置远程 routes 并加强校验；HtmlUtil 属性边界/实体/相对 URL；SiteService 删除重复解析与 40K 预截断；Feed 保留搜索词语义、真实 next 判定；CommentService/Update 输入校验加强。
+
+### 测试与文档
+- Node 回归 fixtures 改为确定性**合成数据**（不含真实抓取成人内容）；新增 `fixture_factory.mjs`、来源契约与发布守卫测试；版本一致性按发布状态校验实际 HAP 摘要与 dist/latest 同一性。
+- README/DESIGN/ROADMAP/TESTING/RELEASE/ui-lint 重写为公开仓库当前口径；审查报告与修复/真机记录见 `docs/deep-review-2026-12-14/`。
+- 首轮真机（HUAWEI Mate 60 Pro API 26 Release）：播放器实际出画/续播 16:56/横屏 2720×1260/返回退全屏/退页沉浸恢复/后台系统暂停/我的/设置等通过；完整矩阵仍见 ROADMAP/TESTING。

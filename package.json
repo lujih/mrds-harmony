@@ -1,0 +1,16 @@
+{
+  "name": "mrds-app-workspace",
+  "private": true,
+  "version": "1.7.0",
+  "description": "MrdsApp HarmonyOS 7 (API 26) native client - parser, release and update-check tests",
+  "license": "GPL-3.0-only",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/lujih/mrds-harmony.git"
+  },
+  "scripts": {
+    "test": "node tests/parse.test.mjs && node tests/release.test.mjs && node tests/parser_rules.test.mjs && node tests/comments_contract.test.mjs && node tests/version_consistency.test.mjs && node tests/update-check.test.mjs && node tests/source_contracts.test.mjs && node tests/release_guards.test.mjs",
+    "lint:ui": "node tools/lint_ui.mjs",
+    "check": "node tools/lint_ui.mjs && npm test"
+  }
+}

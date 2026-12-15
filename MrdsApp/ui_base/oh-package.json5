@@ -1,0 +1,9 @@
+{
+  "name": "@hw-agconnect/ui-base",
+  "version": "1.0.2",
+  "description": "AppGalleryConnectSDK ui component base for OpenHarmony.",
+  "main": "Index.ets",
+  "author": "hms",
+  "license": "ISC",
+  "dependencies": {}
+}

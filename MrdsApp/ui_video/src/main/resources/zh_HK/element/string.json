@@ -1,0 +1,25 @@
+{
+    "string":[
+        {
+            "name":"volume",
+            "value":"音量",
+            "attr":{
+                "priority":"LT"
+            }
+        },
+        {
+            "name":"play_error",
+            "value":"無法播放",
+            "attr":{
+                "priority":"LT"
+            }
+        },
+        {
+            "name":"brightness",
+            "value":"亮度",
+            "attr":{
+                "priority":"LT"
+            }
+        }
+    ]
+}

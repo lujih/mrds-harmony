@@ -1,0 +1,14 @@
+{
+  "versionCode": 1000023,
+  "versionName": "1.7.0",
+  "url": "https://github.com/lujih/mrds-harmony/releases/latest/download/mrds-latest.hap",
+  "notes": "首个公开开源版本（GPL-3.0）。修复 API 26 播放器起播/窗口恢复/毫秒续播与 AVPlayer 生命周期；冷启动先水合本地数据；修复 NetImage 复用串图、图片与页面缓存、离线重试、评论草稿、搜索分页与设置状态；应用内检查更新接入 GitHub Releases。公开 HAP 为 release 模式构建，使用调试证书签名，仅适用于已注册设备或自行重签；不包含倍速 UI、画中画与后台播放。",
+  "sha256": "6d26f04cbd0879438ff0be9cd7985a752c1a31678fb1a392921c719fdbc736bf",
+  "sizeMb": "0.97 MB",
+  "releasedAt": "2026-12-15",
+  "sourceTag": "v1.7.0",
+  "buildMode": "release",
+  "minAPIVersion": 260000026,
+  "targetAPIVersion": 260000026,
+  "compileSdkVersion": "26.0.1.120"
+}

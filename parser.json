@@ -1,0 +1,61 @@
+{
+  "version": 2,
+  "updatedAt": "2026-11-08",
+  "list": {
+    "title": [
+      "<h2[^>]*class=\"[^\"]*post-card-title[^\"]*\"[^>]*>([\\s\\S]*?)</h2>",
+      "<h2[^>]*>([\\s\\S]*?)</h2>",
+      "<img[^>]*alt=\"([^\"]+)\"[^>]*>"
+    ],
+    "cover": [
+      "loadBannerDirect\\('([^']+)'",
+      "loadBannerDirect\\(\"([^\"]+)\"",
+      "data-bg=\"([^\"]+)\"",
+      "data-original=\"([^\"]+)\"",
+      "data-src=\"([^\"]+)\"",
+      "<img[^>]*src=\"([^\"]+)\""
+    ],
+    "infoBlock": "<div[^>]*class=\"?post-card-info\"?[^>]*>([\\s\\S]*?)</div>",
+    "author": "itemprop=\"author\"[^>]*>([\\s\\S]*?)</span>",
+    "dateMeta": "itemprop=\"datePublished\" content=\"([^\"]+)\"",
+    "dateText": "itemprop=\"datePublished\"[^>]*>([\\s\\S]*?)</span>",
+    "badge": "<span class=\"wraps\">([^<]*)</span>"
+  },
+  "detail": {
+    "title": [
+      "<h1[^>]*>([\\s\\S]*?)</h1>",
+      "<meta property=\"og:title\" content=\"([^\"]+)\""
+    ],
+    "bodyStart": "itemprop=\"articleBody\"",
+    "bodyEnd": [
+      "<div class=\"tags\"",
+      "<footer"
+    ],
+    "imageAttrs": [
+      "data-xkrkllgl",
+      "data-src",
+      "data-original",
+      "src"
+    ],
+    "videoConfig": "data-config='([\\s\\S]*?)'",
+    "videoUrl": "\"url\"\\s*:\\s*\"(https?:[^\"]+\\.m3u8[^\"]*)\""
+  },
+  "search": {
+    "next": "class=\"next\"[\\s\\S]{0,120}?href=\"([^\"]+)\""
+  },
+  "routes": {
+    "homeway": [
+      "https://breast.txapgzcyw.cc/ybml.html",
+      "https://www.mrds66.com/ybml.html"
+    ],
+    "canonical": [
+      "https://www.mrds66.com",
+      "https://mrds.com"
+    ],
+    "suffixes": [
+      "baabfkmxe.cc",
+      "txapgzcyw.cc",
+      "kgkwmqvvs.cc"
+    ]
+  }
+}

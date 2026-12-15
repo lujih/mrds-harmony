@@ -1,0 +1,25 @@
+{
+    "string":[
+        {
+            "name":"play_error",
+            "value":"播放失败",
+            "attr":{
+                "priority":"translate"
+            }
+        },
+        {
+            "name":"volume",
+            "value":"音量",
+            "attr":{
+                "priority":"translate"
+            }
+        },
+        {
+            "name":"brightness",
+            "value":"亮度",
+            "attr":{
+                "priority":"translate"
+            }
+        }
+    ]
+}
