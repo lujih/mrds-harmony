@@ -2,6 +2,12 @@
 
 > 从 1.7.0 起按版本记录净变化。仓库自 1.7.0 起全量开源（GPL-3.0），此前内部迭代历史不再随公开源码树分发。
 
+## [1.7.1] - 2026-12-15
+
+- 修复发布后真机发现的问题：「关于 → 检查更新」的 Toast 正确显示最新版，但结果副标题与右侧动作仍是初始值。原因是 `@Builder linkRow` 按值接收字符串；改为 `subOf()/actionOf()` 响应式回调读取 `@State updateHint/checkingUpdate`，检查中/已是最新/发现新版本/失败重试会即时刷新。问题由 v1.7.0 公开 release HAP 在 HUAWEI Mate 60 Pro 实测 GitHub API 成功时暴露，v1.7.0 tag/资产保持不变。
+- 发布 `v1.7.1`：versionCode `1000024`，release 模式，0.97 MB（1,016,697 bytes），SHA-256 `abf85dbd3df43e62e09dfa6f8e42237a938e69aaa40364c9ad04d8155f3a41d8`；`hap-sign-tool verify-app` 通过。GitHub Release 资产为 HAP 归档名/`mrds-latest.hap`/`version.json`/`SHA256SUMS`/`release-notes.txt`/`LICENSE`/`THIRD-PARTY-NOTICES.md`。
+- 真机端到端：v1.7.0 公开包检查更新提示“当前已是最新版本 v1.7.0”；发布 v1.7.1 后再次检查弹出“发现新版本 1.7.1”，展示更新说明、`mrds-1.7.1.hap` 大小与 SHA-256 摘要；点击「查看发布页」打开对应 GitHub Release。
+
 ## [1.7.0] - 2026-12-15
 
 ### 开源与发布

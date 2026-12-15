@@ -6,7 +6,7 @@
 
 1. **真机/模拟器回归（API 26）**：按 [docs/TESTING.md](docs/TESTING.md) 的播放器、窗口、音频焦点、冷启动、离线、图片复用、评论草稿、可访问用例执行并留存设备/系统构建号/日志/截图。
    - 验收：XComponent 日志出现 `onSurfaceCreated → firstPlay → prepared/playing`；离开播放页后详情/首页仍为沉浸全屏；无后台音频残留；完播重进从头播放。
-2. **正式商店/发布证书签名**：v1.7.0 已以 release 模式构建并发布到 GitHub Releases，但公开包使用维护者调试证书签名（仅已注册调试设备）。取得受保护的正式发布证书后按 [docs/RELEASE.md](docs/RELEASE.md) 签名并发布新 versionCode；旧 `1.6.11/1000022` 不再重打，新 `1.7.0/1000023` 开始不可变版本规则。
+2. **正式商店/发布证书签名**：v1.7.1（及历史 v1.7.0）已以 release 模式构建并发布到 GitHub Releases，但公开包使用维护者调试证书签名（仅已注册调试设备）。取得受保护的正式发布证书后按 [docs/RELEASE.md](docs/RELEASE.md) 签名并发布新 versionCode；旧 `1.6.11/1000022` 不再重打，从 `1.7.0/1000023`、`1.7.1/1000024` 开始不可变版本规则。
    - 验收：Release 构建 `debug=false/buildMode=release`；新签名 HAP 验签成功；资产 SHA 与本地/SHA256SUMS/version.json 一致；旧版可升级识别；debug 构建被 `gen_dist` 拒绝。
 3. **真机验证异步资源策略**：PixelMap 仅撤销缓存引用后低内存回收时机/可见图不空白；`renameSync` 原子替换在目标已存在时的行为；如设备行为不符按文档调整为关闭后替换或采用平台推荐方式。
 4. **补齐自动化**：把解析/缓存 key/Store 队列/离线 job/播放状态机抽为可测纯模块或 Hypium 测试；Node fixtures 不再作为 ArkTS 生产解析的唯一验证。

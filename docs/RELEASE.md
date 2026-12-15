@@ -5,10 +5,10 @@
 ## 1. 版本身份
 
 - 版本真源是 `MrdsApp/AppScope/app.json5` 的 `versionName` / `versionCode`；`SiteConfig.APP_VERSION`、`package.json.version` 与根 `version.json` 必须同步。
-- **每个对外交付的新 HAP 必须递增 `versionCode`**；GitHub Release tag 使用 `v` + 语义化 `versionName`（如 `v1.7.0`），与 API 更新检查的严格 `vMAJOR.MINOR.PATCH` 一致。草稿/预发布不会被应用提示为更新。
+- **每个对外交付的新 HAP 必须递增 `versionCode`**；GitHub Release tag 使用 `v` + 语义化 `versionName`（如 `v1.7.1`），与 API 更新检查的严格 `vMAJOR.MINOR.PATCH` 一致。草稿/预发布不会被应用提示为更新。
 - 同一 versionCode/versionName 不得对应不同摘要的产物；已发布 tag/资产不再替换。破坏性变化需在 CHANGELOG/Release Notes 说明。
 
-当前公开版本：**v1.7.0 / versionCode 1000023**。
+当前公开版本：**v1.7.1 / versionCode 1000024**（v1.7.0 / 1000023 是首个公开开源版本，资产保持不可变）。
 
 ## 2. 准备签名配置
 
@@ -47,13 +47,13 @@ SIGNING_CONFIG=<YOUR_RELEASE_CERT_CONFIG> bash scripts/release.sh
 
 当前版本手工发布（可重复）：
 
-1. 确认干净源码树、测试通过，提交并打不可变 tag：`git tag -a v1.7.0 -m "v1.7.0"`，推送 `main` 与 tag。
-2. 在 GitHub 创建同 tag 的正式、非草稿、非预发布 Release，标题 `v1.7.0 · 首个公开开源版本`，正文与 `CHANGELOG.md` 对应当前版本（更新说明会由 API 返回并在应用内展示）。
+1. 确认干净源码树、测试通过，提交并打不可变 tag：`git tag -a v1.7.1 -m "v1.7.1"`，推送 `main` 与 tag。
+2. 在 GitHub 创建同 tag 的正式、非草稿、非预发布 Release，标题 `v1.7.1 · 更新检查状态刷新修复`，正文与 `CHANGELOG.md` 对应当前版本（更新说明会由 API 返回并在应用内展示）。
 3. 上传固定资产：
 
 | 资产 | 来源 |
 | --- | --- |
-| `mrds-1.7.0.hap` | `dist/mrds-1.7.0.hap`（release 模式、开发者证书签名） |
+| `mrds-1.7.1.hap` | `dist/mrds-1.7.1.hap`（release 模式、开发者证书签名） |
 | `mrds-latest.hap` | `dist/mrds-latest.hap`（同一文件） |
 | `version.json` | `dist/version.json` |
 | `SHA256SUMS` | `dist/SHA256SUMS` |
@@ -61,16 +61,19 @@ SIGNING_CONFIG=<YOUR_RELEASE_CERT_CONFIG> bash scripts/release.sh
 | `LICENSE` | 仓库根 GPL-3.0 原文 |
 | `THIRD-PARTY-NOTICES.md` | 第三方 ISC/参考声明 |
 
-4. 校验 GitHub API `releases/latest` 返回：`tag_name=v1.7.0`、`draft=false`、`prerelease=false`、assets 含完整上传的 `.hap`（`digest` 的 `sha256:` 与本地一致）、`version.json`/SHA256SUMS 一致。
-5. 用带 release 模式包和旧版的客户端分别验证“已是最新/发现新版本/打开 Release 页面”。应用不直接下载或静默安装，只打开规范化的 `https://github.com/lujih/mrds-harmony/releases/tag/v1.7.0`。
+4. 校验 GitHub API `releases/latest` 返回：`tag_name=v1.7.1`、`draft=false`、`prerelease=false`、assets 含完整上传的 `.hap`（`digest` 的 `sha256:` 与本地一致）、`version.json`/SHA256SUMS 一致。
+5. 用带 release 模式包和旧版的客户端分别验证“已是最新/发现新版本/打开 Release 页面”。应用不直接下载或静默安装，只打开规范化的 `https://github.com/lujih/mrds-harmony/releases/tag/v1.7.1`。
 
 `gh` 未安装时可用 GitHub REST API（`POST /repos/lujih/mrds-harmony/releases` 与上传资产 `uploads.github.com/.../releases/{id}/assets?name=...`）；凭据从 `GITHUB_TOKEN`/本地凭据管理器注入，**不要写入仓库或日志**。
 
-## 5. 当前 v1.7.0 发布事实
+## 5. 当前与上一个公开发行版本
 
-- HAP：`mrds-1.7.0.hap`，1,017,229 bytes（0.97 MB）
-- SHA-256：`6d26f04cbd0879438ff0be9cd7985a752c1a31678fb1a392921c719fdbc736bf`
-- manifest：`versionName=1.7.0, versionCode=1000023, debug=false, buildMode=release, minAPIVersion=targetAPIVersion=260000026, compileSdkVersion=26.0.1.120, apiReleaseType=Beta1`
+| 版本 | versionCode | HAP 大小/字节 | SHA-256 |
+| --- | --- | --- | --- |
+| **v1.7.1（最新）** | 1000024 | 0.97 MB / 1,016,697 | `abf85dbd3df43e62e09dfa6f8e42237a938e69aaa40364c9ad04d8155f3a41d8` |
+| v1.7.0（首个开源版本） | 1000023 | 0.97 MB / 1,017,229 | `6d26f04cbd0879438ff0be9cd7985a752c1a31678fb1a392921c719fdbc736bf` |
+
+- 当前 manifest：`versionName=1.7.1, versionCode=1000024, debug=false, buildMode=release, minAPIVersion=targetAPIVersion=260000026, compileSdkVersion=26.0.1.120, apiReleaseType=Beta1`；v1.7.0 同工具链。
 - 权限：`ohos.permission.INTERNET`、`ohos.permission.VIBRATE`
 - 签名配置：本地 `debugKey` 证书，验签成功；profile 为 debug 类型（仅已注册调试设备）。公开包不声称是正式应用市场签名。
 

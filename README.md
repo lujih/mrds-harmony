@@ -7,7 +7,7 @@
   <img src="https://img.shields.io/badge/license-GPL--3.0-FF7CA2" alt="GPL-3.0">
 </p>
 
-<p align="center"><b>简体中文</b> · <a href="https://github.com/lujih/mrds-harmony/releases/tag/v1.7.0">GitHub Releases</a> · <a href="#源码运行">源码运行</a> · <a href="#license">License</a></p>
+<p align="center"><b>简体中文</b> · <a href="https://github.com/lujih/mrds-harmony/releases/tag/v1.7.1">GitHub Releases</a> · <a href="#源码运行">源码运行</a> · <a href="#license">License</a></p>
 
 ## 声明
 
@@ -23,6 +23,14 @@
 
 ## 版本说明
 
+### v1.7.1 · 当前版本（更新检查状态刷新修复）
+
+- 修复「关于 → 检查更新」的结果副标题/右侧动作文案不随检查状态实时刷新（`@Builder` 改为读取响应式状态的回调）。
+- 真机验证：v1.7.0 公开包检查 GitHub API 返回“当前已是最新版本 v1.7.0”；随后发布 v1.7.1，旧包再次检查成功弹出“发现新版本 1.7.1”，展示发布说明、HAP 名称/大小与 SHA-256 摘要，点击「查看发布页」打开 GitHub Release 页面。
+- 包含 v1.7.0 的全部功能与修复；HAP versionCode `1000024`，release 模式，0.97 MB，SHA-256 `abf85dbd3df43e62e09dfa6f8e42237a938e69aaa40364c9ad04d8155f3a41d8`。
+
+**下载 v1.7.1**：[mrds-1.7.1.hap](https://github.com/lujih/mrds-harmony/releases/download/v1.7.1/mrds-1.7.1.hap) · [GitHub 发布页](https://github.com/lujih/mrds-harmony/releases/tag/v1.7.1)
+
 ### v1.7.0 · 首个公开开源版本
 
 - 全量公开 ArkTS / ArkUI 源码、构建配置模板、测试与发布脚本；采用 GPL-3.0。
@@ -30,11 +38,11 @@
 - API 26 播放器修复：`XComponentController.onSurfaceCreated` 起播、宿主统一接管窗口/横竖屏/沉浸基线恢复、AVPlayer 幂等释放、`audioInterrupt`、错误恢复、毫秒续播与节流落盘。
 - 数据与 UI 修复：启动先水合本地存储、Store 串行写、NetImage 复用防串图、图片/页面缓存、离线重试/取消、评论草稿、跨页去重、设置与隐私页状态。
 
-**下载**：[mrds-1.7.0.hap](https://github.com/lujih/mrds-harmony/releases/download/v1.7.0/mrds-1.7.0.hap)（0.97 MB，SHA-256 `6d26f04cbd0879438ff0be9cd7985a752c1a31678fb1a392921c719fdbc736bf`）· [GitHub 发布页](https://github.com/lujih/mrds-harmony/releases/tag/v1.7.0)
+**历史下载**：[mrds-1.7.0.hap](https://github.com/lujih/mrds-harmony/releases/download/v1.7.0/mrds-1.7.0.hap)（0.97 MB，SHA-256 `6d26f04cbd0879438ff0be9cd7985a752c1a31678fb1a392921c719fdbc736bf`）· [GitHub 发布页](https://github.com/lujih/mrds-harmony/releases/tag/v1.7.0)
 
 | 资产 | 说明 |
 | --- | --- |
-| `mrds-1.7.0.hap` | 当前版本安装包（归档名） |
+| `mrds-1.7.1.hap` | 当前版本安装包（归档名） |
 | `mrds-latest.hap` | 同一文件，固定名，供 `/releases/latest/download/mrds-latest.hap` 使用 |
 | `version.json` | 版本、HAP SHA-256、大小、API/编译 SDK 等元数据（也供旧客户端/工具读取） |
 | `SHA256SUMS` | 与 release 内 HAP 对应的 `sha256sum` 校验行 |
@@ -71,7 +79,7 @@
 
 ### 已知限制
 
-- 真机首轮测试仅在 HUAWEI Mate 60 Pro（API 26 Release）覆盖安装升级、保留数据冷启动、首页/列表、详情、播放/续播、全屏旋转、退页沉浸恢复、后台暂停、我的/设置；完整矩阵与未覆盖项见 [DEVICE-TEST-1.7.0.md](docs/deep-review-2026-12-14/DEVICE-TEST-1.7.0.md)。新 GitHub 更新检查的实机验证结果见该文档追记。
+- 真机首轮测试在 HUAWEI Mate 60 Pro（API 26 Release）覆盖安装升级、保留数据冷启动、首页/列表、详情、播放/续播、全屏旋转、退页沉浸恢复、后台暂停、我的/设置；另在 v1.7.0 公开 release HAP 实测 GitHub 更新检查（最新版提示），发布 v1.7.1 后实测“发现新版本”、HAP 摘要展示与打开 Release 页面。完整矩阵与未覆盖项见 [DEVICE-TEST-1.7.0.md](docs/deep-review-2026-12-14/DEVICE-TEST-1.7.0.md)。
 - 公开 HAP 使用开发者调试证书签名，不是应用市场正式发布证书；`entry`、`ui_video`、`ui_base` 的 release 混淆开关仍关闭（详见 [docs/RELEASE.md](docs/RELEASE.md)）。
 - Node 解析 fixtures 是**合成数据**，测试通过不替代真机站点/播放器行为测试；生产 ArkTS 解析器的直接单测仍待补。
 - UI 仍有历史令牌硬编码债务（`tools/lint_ui_baseline.json` 登记，门禁只阻断新增）。
@@ -121,7 +129,7 @@ hdc shell aa start -a EntryAbility -b com.mrds.app
 
 ### 发布
 
-- 当前公开发行包：v1.7.0 / versionCode 1000023；SHA-256 `6d26f04cbd0879438ff0be9cd7985a752c1a31678fb1a392921c719fdbc736bf`；大小 0.97 MB。
+- 当前公开发行包：v1.7.1 / versionCode 1000024；SHA-256 `abf85dbd3df43e62e09dfa6f8e42237a938e69aaa40364c9ad04d8155f3a41d8`；大小 0.97 MB。
 - 正式发布步骤、版本不可变策略、签名/混淆边界与 Release 资产清单见 [docs/RELEASE.md](docs/RELEASE.md)；门禁见 [docs/TESTING.md](docs/TESTING.md)。
 
 ## 隐私与数据

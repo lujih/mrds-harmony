@@ -28,8 +28,8 @@ devecocli build
 
 - `devecocli check arkts`：当前 0 error / 90 warning（63 条异常处理提示、18 条 deprecated、8 条 INTERNET 权限提示、1 条 VIBRATE 提示）。修复前为 153 warning；新增更新检查代码引入少量异常提示，未新增 deprecated。
 - `devecocli check lint`：历史版本 0 error / 26 warning / 4 suggestion（19 files 被检查）。warning 是债务不是通过证明。
-- Node 测试含 `source_contracts.test.mjs`、`release_guards.test.mjs`、`update-check.test.mjs`；`version_consistency` 对未发布版本不强制比对旧 dist，当前 v1.7.0 已发布，会严格校验同名/latest HAP 与 dist 元数据。
-- **公开发布验证**：`devecocli build --build-mode release` 成功（47s 150ms），HAP 1,017,229 bytes，sha256 `6d26f04c…736bf`，`debug=false/buildMode=release`，`hap-sign-tool verify-app` 成功；`scripts/gen_dist.mjs` 校验 manifest 并生成 dist。签名 profile 为调试类型，实机安装范围有限，见 RELEASE.md。
+- Node 测试含 `source_contracts.test.mjs`、`release_guards.test.mjs`、`update-check.test.mjs`；`version_consistency` 对未发布版本不强制比对旧 dist，当前 v1.7.1 已发布，会严格校验同名/latest HAP 与 dist 元数据。
+- **公开发布验证**：v1.7.1 release 模式 clean build + `devecocli build --build-mode release` 成功（23s 116ms，49 tasks / 49 executed）；HAP 1,016,697 bytes，sha256 `abf85dbd…a41d8`，`debug=false/buildMode=release`，`hap-sign-tool verify-app` 成功。v1.7.0 首次 release 构建 47s 150ms / 1,017,229 bytes / `6d26f04c…736bf`。`scripts/gen_dist.mjs` 校验 manifest 并生成 dist/根 version.json。签名 profile 为调试类型，实机安装范围有限，见 RELEASE.md。
 - 任何 `dist/` 旧文件都属于历史快照（被 `.gitignore` 忽略）；不能作为当前源码验证证据。
 
 ## 必跑真机/模拟器回归（首轮部分完成，完整矩阵仍需执行）
@@ -50,7 +50,7 @@ devecocli build
 - 评论发表失败保留草稿；断网加载显示错误/空态区分；退出页面后不弹旧错误 Toast。
 - 离线缓存断网/取消/立即重选/清空并发/磁盘满：部分失败不被标完整；重新入队可执行。
 - 系统字号 1.3/1.6/2.0、320vp 窄屏、横屏/平板/分屏；顶栏模糊只在滚动后出现；隐私页章节随手动滚动变化。
-- **应用内更新实机**：安装 v1.7.0 公开 release HAP → 我的/设置/关于/检查更新；确认显示“已是最新 v1.7.0”且无错误；联网抓包或日志确认访问 GitHub API 成功。新版本提示由 22 项 mock 行为测试覆盖；若发布临时预发布 tag 验证，不得移动/替换 v1.7.0。
+- **应用内更新实机（已执行）**：Mate 60 Pro 安装 v1.7.0 公开 release HAP → 关于 → 检查更新，实际弹出“当前已是最新版本 v1.7.0”。随后发布不可变 v1.7.1，同机再次检查弹出“发现新版本 1.7.1”，显示更新说明、HAP 名称/大小/摘要；点击「查看发布页」由系统浏览器打开对应 GitHub Release 页面；结果副标题与右侧动作随状态刷新（v1.7.0 初始版副标题不刷新，已在 v1.7.1 修正）。证据截图/布局在本地 `tmp/audit-2026-12-14/device/`，不随公开仓库分发。限流/超时/代理等分支仍由 22 项 mock 行为测试覆盖。
 
 ## 新增后仍需补的自动化
 

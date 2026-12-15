@@ -147,10 +147,10 @@ export struct AboutPage {
               Column() {
                 GlassPanel({ radius: 24 }) {
                   Column() {
-                    this.linkRow('检查更新', this.updateHint, this.checkingUpdate ? '检查中' : '查看', false, true, () => {
+                    this.linkRow('检查更新', () => this.updateHint, () => this.checkingUpdate ? '检查中' : '查看', false, true, () => {
                       this.checkUpdate();
                     })
-                    this.linkRow('隐私与合规', '内容声明与使用条款', '', true, true, () => {
+                    this.linkRow('隐私与合规', () => '内容声明与使用条款', () => '', true, true, () => {
                       Nav.push('privacy', new Object());
                     })
                     this.techRow()
@@ -349,7 +349,8 @@ export struct AboutPage {
    * topLine 为真时在行尾压一条内缩分割线（左右各 18）。
    */
   @Builder
-  linkRow(title: string, sub: string, action: string, showChevron: boolean, topLine: boolean, onTap: () => void) {
+  linkRow(title: string, subOf: () => string, actionOf: () => string, showChevron: boolean, topLine: boolean,
+    onTap: () => void) {
     Column() {
       Row({ space: 12 }) {
         Column({ space: 4 }) {
@@ -360,7 +361,7 @@ export struct AboutPage {
             .fontColor(C.paper)
             .maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
-          Text(sub)
+          Text(subOf())
             .fontSize(12.5)
             .fontColor(C.muted)
             .maxLines(1)
@@ -372,7 +373,7 @@ export struct AboutPage {
         if (showChevron) {
           SymIcon({ glyph: $r('sys.symbol.chevron_right'), glyphSize: 16, glyphColor: '#5B5B63', glyphWeight: 500 })
         } else {
-          Text(action)
+          Text(actionOf())
             .fontSize(13)
             .fontWeight(600)
             .fontColor(C.paper)
@@ -387,7 +388,7 @@ export struct AboutPage {
           .backgroundColor(Light.pressed)
         }
       })
-      .accessibilityText(title + '：' + sub)
+      .accessibilityText(title + '：' + subOf())
       .onClick(onTap)
 
       if (topLine) {

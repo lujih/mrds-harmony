@@ -75,3 +75,9 @@
 7. **测试缺口**：Node 解析测试仍是 JS 副本，没有直接执行 ArkTS Parser；没有 Hypium/真机自动化；`source_contracts` 是防回退静态守卫，不是行为测试。
 8. **依赖/供应链**：vendor 上游 SHA/原始 zip/清单仍需补齐；`ui_base` 播放链只用 Logger；全局 `getContext/vp2px` 等 18 条 deprecated warning 部分仍在 vendor/未用工具文件里（如 ScreenUtil/GlobalContext、UIVideo 初始化默认 window），后续清理时同步回归。
 9. **GitHub Releases 更新检查**：`UpdateService` 已按参考项目接入公开仓库 API，22 项 mock 行为测试通过；真实设备上网验证结果见 DEVICE-TEST 追记。若 GitHub 网络不可达会明确报错，不绕过用户代理或静默安装。
+
+## 4. 1.7.1 发布后补丁（真机发现）
+
+- v1.7.0 发布后在 Mate 60 Pro 上安装公开 release HAP 并点击「关于 → 检查更新」：GitHub API 实际返回成功，Toast 显示“当前已是最新版本 v1.7.0”；但结果副标题仍为初始值、动作仍“查看”，因为 `@Builder linkRow` 按值接收 `this.updateHint`/`this.checkingUpdate ? ...` 字符串，状态变化不刷新 Builder 内节点。
+- 修复：`linkRow(title, subOf, actionOf, ...)` 改为在组件内调用 `subOf()/actionOf()` 读取 `@State`，检查更新入口传响应式箭头函数。重新 release 构建并发布 **v1.7.1 / 1000024**（HAP 1,016,697 bytes，sha256 `abf85dbd3df43e62e09dfa6f8e42237a938e69aaa40364c9ad04d8155f3a41d8`，验签成功）；v1.7.0 tag/Release 资产不再改动。
+- 真机端到端：v1.7.0 安装版再次点击检查更新 → 弹出“发现新版本 1.7.1”对话框（说明、HAP 大小、SHA-256 摘要），确认提示“查看发布页”；点击后系统浏览器打开 GitHub Release 页面，返回应用；结果副标题/动作已随状态更新。
