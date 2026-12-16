@@ -32,4 +32,5 @@
 
 - 1.7.0 的修复清单与验证记录见 [docs/deep-review-2026-12-14/FIXES-1.7.0.md](docs/deep-review-2026-12-14/FIXES-1.7.0.md)；首个公开开源版本与 GitHub Releases 应用内检查更新已交付。每个 PR 改代码同时更新对应文档/测试；历史审查快照不直接修改，只追加复审引用。
 - v1.8.0 自研 AVPlayer + XComponent 播放器与播控已完成实现、Mate 60 Pro 真机主要路径验收、release 构建、`main`/tag 推送与 GitHub Release 发布（[docs/PLAYER-1.8.0.md](docs/PLAYER-1.8.0.md)）；Release 参考 Bika 单资产风格仅上传 `Mrds-HarmonyOS-1.8.0.hap`，v1.7.0/v1.7.1 页面同步精简为单个归档 HAP。
-- v1.8.1 已修复用户真机反馈三项（上下遮罩收紧、系统媒体音量桥接、播放/提示控件紧凑化），完成真机 debug/release 验证并发布 `Mrds-HarmonyOS-1.8.1.hap` 单资产 Release，详见 [docs/PLAYER-1.8.1.md](docs/PLAYER-1.8.1.md)。后续 SDK 若移除旧式 `AudioManager.setVolume`，需迁移系统音量 setter 并重验。
+- v1.8.1 已收紧上下遮罩、缩小播放/提示控件并发布 `Mrds-HarmonyOS-1.8.1.hap`（[docs/PLAYER-1.8.1.md](docs/PLAYER-1.8.1.md)）；其系统媒体音量整数档位方案已被 v1.8.2 取代。
+- v1.8.2 已按用户纠正恢复 AVPlayer `[0,1]` 连续浮点应用内音量（不再写系统整数音量、不再依赖 deprecated `AudioManager.setVolume`），修复亮度跟随系统时以真实 `brightnessPosition` 为起点、窗口接管后尾值必达与回读确认；保留 v1.8.1 轻遮罩/紧凑 HUD。已完成 Mate 60 Pro debug/release 验证并发布 `Mrds-HarmonyOS-1.8.2.hap`，详见 [docs/PLAYER-1.8.2.md](docs/PLAYER-1.8.2.md)。

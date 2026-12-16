@@ -1,12 +1,11 @@
 import { HdsNavDestination } from '@kit.UIDesignKit';
-import { window } from '@kit.ArkUI';
+import { window, display } from '@kit.ArkUI';
 import { common } from '@kit.AbilityKit';
 import { PlayerParams } from '../model/Nav';
 import { Store } from '../service/Store';
 import { C } from '../common/Theme';
 import { SymIcon } from '../view/SymIcon';
 import { PlayerEngine, PlayerPhase } from '../player/PlayerEngine';
-import { PlayerSystemVolume } from '../player/PlayerSystemVolume';
 import { PlayerHud } from '../view/player/PlayerHud';
 import { PlayerSettingsSheet } from '../view/player/PlayerSettingsSheet';
 import {
@@ -99,7 +98,6 @@ export struct PlayerPage {
 
   private uiContext: UIContext | null = null;
   private engine: PlayerEngine | null = null;
-  private systemVolume: PlayerSystemVolume | null = null;
   private surfaceController: PlayerSurfaceController = new PlayerSurfaceController();
   private title: string = '';
   private url: string = '';
@@ -116,7 +114,15 @@ export struct PlayerPage {
   private baselineKeepScreenOn: boolean = false;
   private baselineOrientation: window.Orientation = window.Orientation.UNSPECIFIED;
   private brightnessLevel: number = 0.5;
+  private brightnessTarget: number = 0.5;
   private brightnessAppliedAt: number = 0;
+  private brightnessThrottleTimer: number = -1;
+  private brightnessInFlight: boolean = false;
+  private brightnessPending: boolean = false;
+  private brightnessApplyPromise: Promise<void> | null = null;
+  private brightnessFollowsSystem: boolean = true;
+  private displayBrightnessCallback: ((displayId: number, info: display.BrightnessInfo) => void) | null = null;
+  private defaultDisplayId: number = -1;
   private lastKeepScreenOn: boolean = false;
 
   private hideTimer: number = -1;
@@ -175,12 +181,6 @@ export struct PlayerPage {
     this.engine = new PlayerEngine((): void => {
       this.syncFromEngine();
     });
-    this.volumeValue = 1;
-    this.muted = false;
-    this.systemVolume = new PlayerSystemVolume((percent: number): void => {
-      this.onSystemVolumeChanged(percent);
-    });
-    this.systemVolume.initialize();
     this.windowReady = this.prepareWindow();
     this.startSaveTicker();
     this.engine.start(this.url, this.startMs);
@@ -194,16 +194,13 @@ export struct PlayerPage {
     this.disposed = true;
     this.clearHideTimer();
     this.clearHudTimer();
+    this.clearBrightnessTimer();
     if (this.tickTimer >= 0) {
       clearInterval(this.tickTimer);
       this.tickTimer = -1;
     }
     this.saveFinalResume();
-    const volume: PlayerSystemVolume | null = this.systemVolume;
-    this.systemVolume = null;
-    if (volume !== null) {
-      volume.release();
-    }
+    this.unregisterDisplayBrightnessListener();
     const e: PlayerEngine | null = this.engine;
     if (e !== null) {
       e.release();
@@ -247,14 +244,11 @@ export struct PlayerPage {
     if (this.scaleIndex !== e.getScaleIndex()) {
       this.scaleIndex = e.getScaleIndex();
     }
-    const systemVolumeActive: boolean = this.systemVolume !== null && this.systemVolume.isReady();
-    if (!systemVolumeActive) {
-      if (this.volumeValue !== e.getVolume()) {
-        this.volumeValue = e.getVolume();
-      }
-      if (this.muted !== e.isMuted()) {
-        this.muted = e.isMuted();
-      }
+    if (this.volumeValue !== e.getVolume()) {
+      this.volumeValue = e.getVolume();
+    }
+    if (this.muted !== e.isMuted()) {
+      this.muted = e.isMuted();
     }
     if (this.videoWidth !== e.getVideoWidth() || this.videoHeight !== e.getVideoHeight()) {
       this.videoWidth = e.getVideoWidth();
@@ -425,7 +419,17 @@ export struct PlayerPage {
       this.baselineLayoutFullScreen = props.isLayoutFullScreen;
       this.baselineBrightness = props.brightness;
       this.baselineKeepScreenOn = props.isKeepScreenOn;
-      this.brightnessLevel = this.baselineBrightness >= 0 ? this.baselineBrightness : 0.5;
+      this.brightnessFollowsSystem = this.baselineBrightness < 0 || this.baselineBrightness > 1;
+      if (this.brightnessFollowsSystem) {
+        const actual: number | null = this.readDisplayBrightnessPosition();
+        this.brightnessLevel = actual !== null ? clampNumber(actual, 0.01, 1) : 0.5;
+        console.info('[MrdsPlayerUi] brightness init window=-1 display=' + this.brightnessLevel.toFixed(4));
+      } else {
+        this.brightnessLevel = clampNumber(this.baselineBrightness, 0.01, 1);
+        console.info('[MrdsPlayerUi] brightness init window=' + this.brightnessLevel.toFixed(4));
+      }
+      this.brightnessTarget = this.brightnessLevel;
+      this.registerDisplayBrightnessListener();
       try {
         this.baselineOrientation = win.getPreferredOrientation();
       } catch (e) {
@@ -481,6 +485,11 @@ export struct PlayerPage {
     await this.windowReady;
     await this.windowOp.catch((): void => {
     });
+    const pendingBrightness: Promise<void> | null = this.brightnessApplyPromise;
+    if (pendingBrightness !== null) {
+      await pendingBrightness.catch((): void => {
+      });
+    }
     const win: window.Window | null = this.win;
     if (win === null) {
       return;
@@ -514,17 +523,165 @@ export struct PlayerPage {
     });
   }
 
-  private applyBrightness(level: number): void {
-    this.brightnessLevel = clampNumber(level, 0.01, 1);
-    const now: number = Date.now();
-    if (this.win === null || now - this.brightnessAppliedAt < 80) {
+  private readDisplayBrightnessPosition(): number | null {
+    try {
+      const defaultDisplay: display.Display = display.getDefaultDisplaySync();
+      this.defaultDisplayId = defaultDisplay.id;
+      const info: display.BrightnessInfo = display.getBrightnessInfo(defaultDisplay.id);
+      if (info !== undefined && info !== null && typeof info.brightnessPosition === 'number' &&
+        Number.isFinite(info.brightnessPosition)) {
+        return clampNumber(info.brightnessPosition, 0, 1);
+      }
+    } catch (e) {
+      console.warn('[MrdsPlayerUi] display brightness info unavailable');
+    }
+    return null;
+  }
+
+  private registerDisplayBrightnessListener(): void {
+    if (this.displayBrightnessCallback !== null) {
       return;
     }
-    this.brightnessAppliedAt = now;
+    this.displayBrightnessCallback = (displayId: number, info: display.BrightnessInfo): void => {
+      // 仅在窗口仍跟随系统亮度时接受显示亮度事件。一旦本页调用 setWindowBrightness，
+      // 音频/显示服务的实际亮度事件可能滞后于连续写入；此时以窗口 promise 的最终目标为准，
+      // 避免旧事件把 HUD/手势基线回写成较早的中间亮度。
+      if (this.disposed || !this.brightnessFollowsSystem || this.panMode === 'brightness') {
+        return;
+      }
+      if (this.defaultDisplayId >= 0 && displayId !== this.defaultDisplayId) {
+        return;
+      }
+      if (info !== undefined && info !== null && typeof info.brightnessPosition === 'number' &&
+        Number.isFinite(info.brightnessPosition)) {
+        const actual: number = clampNumber(info.brightnessPosition, 0, 1);
+        if (Math.abs(actual - this.brightnessLevel) >= 0.001) {
+          this.brightnessLevel = actual;
+          this.brightnessTarget = actual;
+          console.info('[MrdsPlayerUi] brightness actual=' + actual.toFixed(4));
+        }
+      }
+    };
     try {
-      this.win.setWindowBrightness(this.brightnessLevel).catch((): void => {
+      display.on('brightnessInfoChange', this.displayBrightnessCallback);
+    } catch (e) {
+      console.warn('[MrdsPlayerUi] display brightness listener unavailable');
+    }
+  }
+
+  private unregisterDisplayBrightnessListener(): void {
+    const callback: ((displayId: number, info: display.BrightnessInfo) => void) | null = this.displayBrightnessCallback;
+    this.displayBrightnessCallback = null;
+    if (callback !== null) {
+      try {
+        display.off('brightnessInfoChange', callback);
+      } catch (e) {
+      }
+    }
+  }
+
+  private clearBrightnessTimer(): void {
+    if (this.brightnessThrottleTimer >= 0) {
+      clearTimeout(this.brightnessThrottleTimer);
+      this.brightnessThrottleTimer = -1;
+    }
+  }
+
+  private applyBrightness(level: number): void {
+    this.brightnessTarget = clampNumber(level, 0.01, 1);
+    this.brightnessLevel = this.brightnessTarget;
+    this.requestBrightnessApply(false);
+  }
+
+  /** 亮度手势结束：立即补齐最后一个值，保证显示值与窗口实际生效值一致。 */
+  private flushBrightness(): void {
+    this.requestBrightnessApply(true);
+  }
+
+  private requestBrightnessApply(immediate: boolean): void {
+    if (this.disposed || this.win === null) {
+      return;
+    }
+    if (this.brightnessThrottleTimer >= 0) {
+      if (!immediate) {
+        return;
+      }
+      this.clearBrightnessTimer();
+    }
+    if (this.brightnessInFlight) {
+      this.brightnessPending = true;
+      return;
+    }
+    const elapsed: number = Date.now() - this.brightnessAppliedAt;
+    const delay: number = immediate ? 0 : Math.max(0, 70 - elapsed);
+    if (delay > 0) {
+      this.brightnessThrottleTimer = setTimeout((): void => {
+        this.brightnessThrottleTimer = -1;
+        this.dispatchBrightness();
+      }, delay);
+      return;
+    }
+    this.dispatchBrightness();
+  }
+
+  private dispatchBrightness(): void {
+    const win: window.Window | null = this.win;
+    if (this.disposed || win === null) {
+      return;
+    }
+    if (this.brightnessInFlight) {
+      this.brightnessPending = true;
+      return;
+    }
+    this.brightnessInFlight = true;
+    this.brightnessPending = false;
+    this.brightnessAppliedAt = Date.now();
+    this.brightnessFollowsSystem = false;
+    const target: number = this.brightnessTarget;
+    try {
+      const operation: Promise<void> = win.setWindowBrightness(target);
+      this.brightnessApplyPromise = operation;
+      operation.then((): void => {
+        this.brightnessInFlight = false;
+        if (this.brightnessApplyPromise === operation) {
+          this.brightnessApplyPromise = null;
+        }
+        if (this.disposed) {
+          return;
+        }
+        if (this.brightnessPending || Math.abs(this.brightnessTarget - target) >= 0.0001) {
+          this.brightnessPending = false;
+          this.dispatchBrightness();
+        } else {
+          this.brightnessLevel = target;
+          let windowValue: number = -1;
+          try {
+            windowValue = win.getWindowProperties().brightness;
+          } catch (e) {
+          }
+          console.info('[MrdsPlayerUi] brightness applied=' + target.toFixed(4) +
+            ' window=' + windowValue.toFixed(4));
+        }
+      }).catch((): void => {
+        this.brightnessInFlight = false;
+        this.brightnessPending = false;
+        if (this.brightnessApplyPromise === operation) {
+          this.brightnessApplyPromise = null;
+        }
+        this.brightnessFollowsSystem = true;
+        if (!this.disposed && this.panMode !== 'brightness') {
+          const actual: number | null = this.readDisplayBrightnessPosition();
+          if (actual !== null) {
+            this.brightnessLevel = actual;
+            this.brightnessTarget = actual;
+          }
+        }
       });
     } catch (e) {
+      this.brightnessInFlight = false;
+      this.brightnessPending = false;
+      this.brightnessApplyPromise = null;
+      this.brightnessFollowsSystem = true;
     }
   }
 
@@ -706,46 +863,10 @@ export struct PlayerPage {
     if (this.engine === null) {
       return;
     }
-    const volume: PlayerSystemVolume | null = this.systemVolume;
-    if (volume !== null && volume.isReady()) {
-      volume.toggleMute();
-    } else {
-      this.engine.toggleMute();
-      this.syncFromEngine();
-    }
+    this.engine.toggleMute();
+    this.syncFromEngine();
     this.showHud('volume', '', this.muted ? '已静音' : '音量', this.volumeValue * 100, HUD_HIDE_MS);
     this.bumpControls();
-  }
-
-  /** 系统媒体音量回调（含硬件按键/控制中心变化）：同步静音图标与百分比。 */
-  private onSystemVolumeChanged(percent: number): void {
-    if (this.disposed) {
-      return;
-    }
-    const next: number = clampNumber(percent, 0, 1);
-    if (Math.abs(next - this.volumeValue) >= 0.0001) {
-      this.volumeValue = next;
-    }
-    const volume: PlayerSystemVolume | null = this.systemVolume;
-    const nextMuted: boolean = volume !== null && volume.isMuted();
-    if (this.muted !== nextMuted) {
-      this.muted = nextMuted;
-    }
-  }
-
-  private currentVolumePercent(): number {
-    const volume: PlayerSystemVolume | null = this.systemVolume;
-    return volume !== null && volume.isReady() ? volume.getPercent() : this.volumeValue;
-  }
-
-  private applyVolumePercent(targetPercent: number): void {
-    const volume: PlayerSystemVolume | null = this.systemVolume;
-    if (volume !== null && volume.isReady()) {
-      volume.setPercent(targetPercent);
-    } else if (this.engine !== null) {
-      this.engine.setVolume(targetPercent);
-      this.syncFromEngine();
-    }
   }
 
   // ---------------------------------------------------------------------------
@@ -961,7 +1082,7 @@ export struct PlayerPage {
           this.panStartBrightness = this.brightnessLevel;
         } else {
           this.panMode = 'volume';
-          this.panStartVolume = this.currentVolumePercent();
+          this.panStartVolume = this.engine.getVolume();
         }
         this.logPanMode();
       }
@@ -972,8 +1093,11 @@ export struct PlayerPage {
       this.scrubMs = gestureSeekTarget(this.panStartPosition, dx, width, this.durationMs);
       this.showHud('seek', formatPlaybackTime(this.scrubMs), '/ ' + formatPlaybackTime(this.durationMs), 0, HUD_HIDE_MS);
     } else if (this.panMode === 'volume') {
-      const requested: number = clampNumber(this.panStartVolume + dy / (-height * 0.62), 0, 1);
-      this.applyVolumePercent(requested);
+      const next: number = clampNumber(this.panStartVolume + dy / (-height * 0.62), 0, 1);
+      if (Math.abs(next - this.volumeValue) >= 0.0005) {
+        this.engine.setVolume(next);
+        this.syncFromEngine();
+      }
       this.showHud('volume', '', this.muted ? '已静音' : '音量', this.volumeValue * 100, HUD_HIDE_MS);
     } else if (this.panMode === 'brightness') {
       const next: number = clampNumber(this.panStartBrightness + dy / (-height * 0.62), 0.01, 1);
@@ -997,6 +1121,9 @@ export struct PlayerPage {
       this.engine.seekTo(target, resume);
       this.controlsVisible = true;
       this.scheduleHide();
+    } else if (mode === 'brightness') {
+      // PanGesture 已结束，允许系统亮度事件回写实际值；立即应用最后一次连续目标。
+      this.flushBrightness();
     }
   }
 

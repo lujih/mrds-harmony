@@ -2,6 +2,14 @@
 
 > 从 1.7.0 起按版本记录净变化。仓库自 1.7.0 起全量开源（GPL-3.0），此前内部迭代历史不再随公开源码树分发。
 
+## [1.8.2] - 2026-12-16
+
+- **纠正音量方向：恢复 AVPlayer 无级应用内音量**。删除 v1.8.1 的 `PlayerSystemVolume.ets` 及 `AudioManager.setVolume`/系统整数档位方案；右侧上下滑与静音按钮改走 `PlayerEngine.setVolume()` → `AVPlayer.setVolume([0.00,1.00])` 连续浮点，只影响本应用播放增益，不修改系统媒体音量。真机日志逐帧三位小数：debug `volume=0.569,0.568,0.567…0.539`；release `volume=0.607,0.606,0.605,0.604,0.602,0.601,0.600,0.599…`。静音仍保存/恢复当前浮点值。移除 deprecated/ACCESS_NOTIFICATION_POLICY 两条告警，ArkTS warning 71。
+- **亮度显示值与实际显示一致**：v1.8.1 把 `getWindowProperties().brightness == -1`（跟随系统）错误假设成0.5。v1.8.2 跟随系统时读取 `display.getBrightnessInfo(defaultDisplay.id).brightnessPosition` 真实屏幕亮度（真机日志0.2392、0.5216）作为起点，并监听 `brightnessInfoChange` 仅在系统跟随态同步；一旦调用 `setWindowBrightness` 接管窗口，忽略滞后的旧实际事件，避免回写较早值。
+- **窗口亮度连续写入可靠**：手势保持浮点连续目标，约70ms节流合并、在途串行只保留最新 pending、手势结束 `flushBrightness()` 强制尾值落地；每个成功结果回读 `getWindowProperties().brightness`，真机日志 `brightness applied=目标 window=实际` 相等（如 `0.5683/0.5683`、`0.6410/0.6410`，release `0.2090/0.2090…0.1798/0.1798`）。退页先等待在途 Promise 再恢复进入前基线（-1交还系统）。
+- **保留 v1.8.1 视觉改进**：顶部108vp/底部152vp轻遮罩、中央56vp/热区72vp、重播56vp、单行小胶囊 HUD 全部保持。
+- **测试/发布**：`source_contracts` 更新为25项（AVPlayer连续浮点、无系统音量API、真实亮度读取、滞后事件防回写、节流尾值/回读/退页等待）；`npm run check` exit0；`devecocli check arkts` 0 error / 71 warning；release构建21s530ms，HAP 987,100 bytes，SHA-256 `93cfd9f59795bde18db945ec2beb165fd86a3e9162796f57e40c081e911f1330`，验签通过；设备安装release包复测通过。GitHub Release单资产 `Mrds-HarmonyOS-1.8.2.hap`。详见 [docs/PLAYER-1.8.2.md](docs/PLAYER-1.8.2.md)。
+
 ## [1.8.1] - 2026-12-16
 
 - **上下遮罩收紧**：针对真机暂停截图“上下黑色块占屏太多”，顶部渐隐 170vp→108vp、底部 230vp→152vp，峰值透明度降低（顶部 `#CC000000→#A6000000`、底部 `#E6000000→#A6000000`）；控件隐藏时仍全屏无遮罩。XComponent 全屏渲染和适应/铺满/拉伸比例逻辑不变。
@@ -9,6 +17,8 @@
 - **播控显示块紧凑化**：中央播放/暂停视觉76→56vp（热区72vp）、图标32→26；重播72→56vp、图标30→24。`PlayerHud` 从最小宽136vp的上下堆叠大卡片重写为单行小胶囊（图标17/18vp、左右13vp/上下8vp、全圆角）：音量/亮度显示“图标+标签+实际百分比”（如 20%、66%），快进/快退仅“图标+快退/快进10秒”，横滑 seek 显示目标/总时长。
 - **测试**：`source_contracts.test.mjs` 新增5项（系统音量桥接、页面优先系统音量失败回退、遮罩尺寸/颜色、HUD胶囊、中心/重播尺寸），共23项；`npm run check` exit 0；`devecocli check arkts` 0 error / 73 warning（新增2条均来自旧 `AudioManager.setVolume` 的 deprecated 与权限静态提示，应用未申请额外权限，MEDIA 流真机正常）。
 - **发布**：versionName1.8.1 / versionCode1000026；release 模式 clean build 成功，984,931 bytes，SHA-256 `f5b9354d6e73edf4a6db7f9d101d1242b727a7ed477a6ea8fdd15e6d845cd86d`，验签通过；按 Bika 单资产风格 GitHub Release 仅上传 `Mrds-HarmonyOS-1.8.1.hap`。详细记录见 [docs/PLAYER-1.8.1.md](docs/PLAYER-1.8.1.md)。
+
+> 注：v1.8.1 的系统媒体音量整数档位方案已被 v1.8.2 取代；其遮罩/紧凑 HUD 改进保留。已发布归档 HAP 不替换。
 
 ## [1.8.0] - 2026-12-16
 

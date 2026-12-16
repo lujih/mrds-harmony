@@ -856,7 +856,7 @@ export class PlayerEngine {
 
   setVolume(value: number): void {
     const next: number = clampNumber(value, 0, 1);
-    const changed: boolean = Math.abs(next - (this.muted ? 0 : this.volume)) >= 0.01;
+    const changed: boolean = Math.abs(next - (this.muted ? 0 : this.volume)) >= 0.0005;
     this.volume = next;
     this.muted = next <= 0.001;
     const p: media.AVPlayer | null = this.player;
@@ -864,7 +864,8 @@ export class PlayerEngine {
       this.applyVolume(p);
     }
     if (changed) {
-      this.log('volume=' + Math.round(this.getVolume() * 100).toString() + '%');
+      // 保留三位小数，确认 AVPlayer 增益为连续浮点无级调节（非系统整数档位）。
+      this.log('volume=' + this.getVolume().toFixed(3));
     }
     this.notify();
   }

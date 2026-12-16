@@ -1,5 +1,7 @@
 # v1.8.1 播放器体验修复（v1.8.0 用户反馈）
 
+> **历史版本说明**：v1.8.1 的上下遮罩收紧、紧凑 HUD/按钮继续保留；其“系统媒体音量整数档位”方案已被 **v1.8.2** 纠正为 AVPlayer 无级应用内音量，并修复真实亮度值读取。当前实现与验收以 [PLAYER-1.8.2.md](PLAYER-1.8.2.md) 为准；本文保留 v1.8.1 当时记录。
+
 > 版本：v1.8.1 / versionCode 1000026（已发布 GitHub Release，单资产 `Mrds-HarmonyOS-1.8.1.hap`）
 > 环境：HUAWEI Mate 60 Pro / HarmonyOS 7 / API 26 Release；DevEco SDK 26.0.1.120。
 > v1.8.0 的播放器架构、播控矩阵见 [PLAYER-1.8.0.md](PLAYER-1.8.0.md)；本文件记录针对真机截图反馈的三项修复。
