@@ -2,6 +2,12 @@
 
 > 从 1.7.0 起按版本记录净变化。仓库自 1.7.0 起全量开源（GPL-3.0），此前内部迭代历史不再随公开源码树分发。
 
+## [1.8.3] - 2026-12-17
+
+- **音量真正联动系统且整体无级**：新增只读 `PlayerSystemVolumeMonitor.ets`（`getVolumeByStream`/min/max + `streamVolumeChange`，无任何 setter）。右侧手势通过官方 `AVVolumePanel({ volumeLevel })` 让系统组件真实改变媒体音量档位（真机日志 `AVVolumePanel volumechange 9→3`、系统事件 `level=9/15…3/15 updateUi=true`）；同时 `AVPlayer.setVolume(appGain)` 以连续浮点补足系统档位向上取整的余量：`L=ceil(T×range)+min, appGain=T/(L/max)`，使总体输出≈T连续。debug 下滑497次/上滑382次更新，系统档位10→3、3→9；release 382次更新 overall0.584→0.199、系统8→3档，输出误差仅舍入级。绝不调用 `AudioManager.setVolume`/系统 setter。底部扬声器按钮改为呼出系统 AVVolumePanel，由用户直接拖动系统媒体音量。
+- **亮度 HUD 与系统实际亮度一致**：真机诊断证明 `getWindowProperties().brightness` 回读的是窗口请求目标，而 `display.getBrightnessInfo().brightnessPosition` 才是屏幕真实亮度；例如目标0.5046实际0.4118、目标1.0实际0.8078、release目标0.4493实际0.3647。v1.8.3 将 `brightnessTarget`（仅手势队列写入窗口）与 `brightnessLevel`（HUD/手势基线，始终取 `brightnessInfoChange` 实际 observed）分离；亮度 HUD 用 observed*100 实时更新，窗口接管后 observed 只展示不回写目标；保留尾值必达/窗口回读确认/退页等待恢复。截图实测滑动中 HUD 显示“亮度32%”对应实际读数而非更高目标。
+- **测试/发布**：`source_contracts` 更新为26项；`npm run check` exit0；`devecocli check arkts` 0 error/71 warning；release构建21s686ms，HAP 993,384 bytes，SHA-256 `d8f3bf768dd2ef58b8b1bfda9bc1224b9c8d9050e8d754276a56e02161fe39f8`，验签通过；Mate 60 Pro 安装最终release包复测复合音量（系统档位8→3，appGain连续细调）与实际亮度读数。GitHub Release 单资产 `Mrds-HarmonyOS-1.8.3.hap`。详见 [docs/PLAYER-1.8.3.md](docs/PLAYER-1.8.3.md)。
+
 ## [1.8.2] - 2026-12-16
 
 - **纠正音量方向：恢复 AVPlayer 无级应用内音量**。删除 v1.8.1 的 `PlayerSystemVolume.ets` 及 `AudioManager.setVolume`/系统整数档位方案；右侧上下滑与静音按钮改走 `PlayerEngine.setVolume()` → `AVPlayer.setVolume([0.00,1.00])` 连续浮点，只影响本应用播放增益，不修改系统媒体音量。真机日志逐帧三位小数：debug `volume=0.569,0.568,0.567…0.539`；release `volume=0.607,0.606,0.605,0.604,0.602,0.601,0.600,0.599…`。静音仍保存/恢复当前浮点值。移除 deprecated/ACCESS_NOTIFICATION_POLICY 两条告警，ArkTS warning 71。
@@ -9,6 +15,8 @@
 - **窗口亮度连续写入可靠**：手势保持浮点连续目标，约70ms节流合并、在途串行只保留最新 pending、手势结束 `flushBrightness()` 强制尾值落地；每个成功结果回读 `getWindowProperties().brightness`，真机日志 `brightness applied=目标 window=实际` 相等（如 `0.5683/0.5683`、`0.6410/0.6410`，release `0.2090/0.2090…0.1798/0.1798`）。退页先等待在途 Promise 再恢复进入前基线（-1交还系统）。
 - **保留 v1.8.1 视觉改进**：顶部108vp/底部152vp轻遮罩、中央56vp/热区72vp、重播56vp、单行小胶囊 HUD 全部保持。
 - **测试/发布**：`source_contracts` 更新为25项（AVPlayer连续浮点、无系统音量API、真实亮度读取、滞后事件防回写、节流尾值/回读/退页等待）；`npm run check` exit0；`devecocli check arkts` 0 error / 71 warning；release构建21s530ms，HAP 987,100 bytes，SHA-256 `93cfd9f59795bde18db945ec2beb165fd86a3e9162796f57e40c081e911f1330`，验签通过；设备安装release包复测通过。GitHub Release单资产 `Mrds-HarmonyOS-1.8.2.hap`。详见 [docs/PLAYER-1.8.2.md](docs/PLAYER-1.8.2.md)。
+
+> v1.8.2 说明：其“仅应用内音量、HUD显示窗口请求目标”已由 v1.8.3 完善为 AVVolumePanel 复合系统联动与实际屏幕亮度读数；归档 HAP 不替换。
 
 ## [1.8.1] - 2026-12-16
 

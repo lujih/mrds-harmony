@@ -1,5 +1,7 @@
 # v1.8.2 音量无级调节与亮度真实值修复
 
+> **历史版本说明（已被 v1.8.3 完善）**：v1.8.2 的应用内 AVPlayer 连续增益、真实亮度初始读取与尾值写入队列仍保留；但其只改应用内音量没有联动系统媒体音量，且 HUD 显示的是窗口请求目标而非屏幕实际 `brightnessPosition`。当前最终方案为 [AVVolumePanel 复合无级音量 + 实际亮度显示](PLAYER-1.8.3.md)。
+
 > 版本：v1.8.2 / versionCode 1000027（已发布 GitHub Release，单资产 `Mrds-HarmonyOS-1.8.2.hap`）
 > 环境：HUAWEI Mate 60 Pro / HarmonyOS 7 / API 26 Release；DevEco SDK 26.0.1.120。
 > 历史：v1.8.1 首次收紧遮罩/紧凑 HUD 并尝试系统媒体音量；v1.8.2 纠正音量方向并修复亮度显示值与真实亮度不一致。v1.8.0 架构见 [PLAYER-1.8.0.md](PLAYER-1.8.0.md)。
