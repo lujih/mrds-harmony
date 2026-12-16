@@ -87,6 +87,8 @@ export struct MineTab {
   @State histNote: string = '';
   @State verName: string = 'v—';
   @State verCode: number = 0;
+  /** 当前按下的分组行标题；由触摸生命周期显式清零，替代会滞留的 stateStyles.pressed 覆膜。 */
+  @State pressedRow: string = '';
   @StorageProp('storeRev') @Watch('onStoreChanged') storeRev: number = 0;
 
   aboutToAppear(): void {
@@ -118,6 +120,22 @@ export struct MineTab {
     this.favNote = this.favNoteOf(favs);
     this.laterNote = this.laterNoteOf(later);
     this.histNote = this.histNoteOf(hists);
+  }
+
+  private trackRowPress(title: string, event: TouchEvent): void {
+    if (event.type === TouchType.Down) {
+      this.pressedRow = title;
+    } else if (event.type === TouchType.Move || event.type === TouchType.Up || event.type === TouchType.Cancel) {
+      if (this.pressedRow.length > 0) {
+        this.pressedRow = '';
+      }
+    }
+  }
+
+  private releaseRowPress(): void {
+    if (this.pressedRow.length > 0) {
+      this.pressedRow = '';
+    }
   }
 
   /** 收藏副标：条数 + 「最近 …」；条数为 0 时给一句能直接照做的空态文案 */
@@ -481,13 +499,14 @@ export struct MineTab {
       .width('100%')
       .height(66)
       .padding({ left: 18, right: 16 })
-      .stateStyles({
-        pressed: {
-          .backgroundColor(Light.pressed)
-        }
+      .backgroundColor(this.pressedRow === row.title ? Light.pressed : 0x00000000)
+      .onTouch((event: TouchEvent) => {
+        this.trackRowPress(row.title, event);
       })
       .accessibilityText(row.title + '：' + row.sub)
       .onClick(() => {
+        // 跳转/弹层前主动清除按压态，避免导航吞掉 Up 事件后背景一直泛白。
+        this.releaseRowPress();
         row.action();
       })
 

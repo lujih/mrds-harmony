@@ -58,6 +58,8 @@ export struct DetailPage {
   @StorageProp('bottomAvoid') bottomAvoid: number = 0;
   /** 顶栏滚动模糊开关：滚动偏移超过 20vp 后浮现毛玻璃底（等效标题栏 COMMON_BLUR） */
   @State topScrolled: boolean = false;
+  /** 详情滚动/惯性滑动进行中：临时收起底部续播迷你条，滚动停止后重新显示。 */
+  @State detailScrolling: boolean = false;
   /** 正文图片分批渲染，避免一次性创建上百个 NetImage 与并发下载 */
   @State imageBudget: number = 8;
   @State activeVideo: number = 0;
@@ -506,7 +508,8 @@ export struct DetailPage {
   /** 底部续播迷你条：全屏退出/重进详情且有断点时浮现，点按回全屏页从断点续播 */
   @Builder
   miniPlayerBar() {
-    if (this.resumeMs > 3000 && !this.miniDismissed && this.detail.videoUrl.length > 0 && !this.offline) {
+    if (this.resumeMs > 3000 && !this.miniDismissed && !this.detailScrolling &&
+      this.detail.videoUrl.length > 0 && !this.offline) {
       Column() {
         Row({ space: 10 }) {
           Stack() {
@@ -953,6 +956,16 @@ export struct DetailPage {
               const scrolled: boolean = scrollOffsetY > 20;
               if (scrolled !== this.topScrolled) {
                 this.topScrolled = scrolled;
+              }
+            })
+            .onScrollStart(() => {
+              if (!this.detailScrolling) {
+                this.detailScrolling = true;
+              }
+            })
+            .onScrollStop(() => {
+              if (this.detailScrolling) {
+                this.detailScrolling = false;
               }
             })
             .scrollBar(BarState.Off)

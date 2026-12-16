@@ -82,6 +82,8 @@ export struct SettingsPage {
   @State routeCache: string[] = [];
   @State routeAge: string = '';
   @State routeLatency: string = '';
+  /** 当前按下的设置项 key；显式触摸状态机清零，杜绝 pressed 覆膜滞留泛白。 */
+  @State pressedRow: string = '';
 
   aboutToAppear(): void {
     this.offlineList = OfflineService.entries();
@@ -567,6 +569,22 @@ export struct SettingsPage {
     return this.latency[idx];
   }
 
+  private trackRowPress(key: string, event: TouchEvent): void {
+    if (event.type === TouchType.Down) {
+      this.pressedRow = key;
+    } else if (event.type === TouchType.Move || event.type === TouchType.Up || event.type === TouchType.Cancel) {
+      if (this.pressedRow.length > 0) {
+        this.pressedRow = '';
+      }
+    }
+  }
+
+  private releaseRowPress(): void {
+    if (this.pressedRow.length > 0) {
+      this.pressedRow = '';
+    }
+  }
+
   // ======================= 顶栏 =======================
 
   /**
@@ -695,13 +713,15 @@ export struct SettingsPage {
       .width('100%')
       .height(60)
       .padding({ left: 18, right: 18 })
-      .stateStyles({
-        pressed: {
-          .backgroundColor(Light.pressed)
-        }
+      .backgroundColor(this.pressedRow === 'plain:' + title ? Light.pressed : 0x00000000)
+      .onTouch((event: TouchEvent) => {
+        this.trackRowPress('plain:' + title, event);
       })
       .accessibilityText(title + '，' + actionOf())
-      .onClick(onTap)
+      .onClick(() => {
+        this.releaseRowPress();
+        onTap();
+      })
     }
     .width('100%')
   }
@@ -745,13 +765,15 @@ export struct SettingsPage {
       .width('100%')
       .height(60)
       .padding({ left: 18, right: 18 })
-      .stateStyles({
-        pressed: {
-          .backgroundColor(Light.pressed)
-        }
+      .backgroundColor(this.pressedRow === 'switch:' + title ? Light.pressed : 0x00000000)
+      .onTouch((event: TouchEvent) => {
+        this.trackRowPress('switch:' + title, event);
       })
       .accessibilityText(title + '，' + (isOnOf() ? '已开启' : '已关闭'))
-      .onClick(onTap)
+      .onClick(() => {
+        this.releaseRowPress();
+        onTap();
+      })
     }
     .width('100%')
   }
@@ -794,13 +816,13 @@ export struct SettingsPage {
     .width('100%')
     .height(64)
     .padding({ left: 18, right: 16 })
-    .stateStyles({
-      pressed: {
-        .backgroundColor(Light.pressed)
-      }
+    .backgroundColor(this.pressedRow === 'about' ? Light.pressed : 0x00000000)
+    .onTouch((event: TouchEvent) => {
+      this.trackRowPress('about', event);
     })
     .accessibilityText('关于，当前版本 v' + SiteConfig.APP_VERSION)
     .onClick(() => {
+      this.releaseRowPress();
       Nav.push('about', new Object());
     })
   }

@@ -7,7 +7,7 @@
   <img src="https://img.shields.io/badge/license-GPL--3.0-FF7CA2" alt="GPL-3.0">
 </p>
 
-<p align="center"><b>简体中文</b> · <a href="https://github.com/lujih/mrds-harmony/releases/tag/v1.8.3">GitHub Releases</a> · <a href="#源码运行">源码运行</a> · <a href="#license">License</a></p>
+<p align="center"><b>简体中文</b> · <a href="https://github.com/lujih/mrds-harmony/releases/tag/v1.8.4">GitHub Releases</a> · <a href="#源码运行">源码运行</a> · <a href="#license">License</a></p>
 
 ## 声明
 
@@ -25,7 +25,17 @@
 
 ## 版本说明
 
-### v1.8.3 · 当前公开版本（复合音量联动系统 + 真实亮度显示）
+### v1.8.4 · 当前公开版本（两条独立音量路线、窗口生命周期与 UI 修复）
+
+- **右侧手势只调应用内音量**：撤回 v1.8.3 的复合音量/手势程序化驱动 AVVolumePanel。`onPanUpdate` 只更新本地 `volumeValue`/HUD，`onPanEnd → commitGestureVolume → AVPlayer.setVolume([0,1])` 一次性提交；真机 release 滑动手势只有一条 `app volume committed=0.598 systemVolumeUntouched=true` 与一条 `MrdsPlayer: volume=0.598`，无系统音量事件。
+- **系统音量由用户亲自操作**：底部扬声器按钮打开 `AVVolumePanel({})`，不传/不绑定 `volumeLevel`；只读 `PlayerSystemVolumeMonitor` 仅监听状态，不写系统音量也不回写 AVPlayer。亮度 HUD 继续显示真实 `brightnessPosition` actual，目标只由手势队列写入。
+- **窗口生命周期**：挂载立即 `setWindowKeepScreenOn(true)` 保持播放页常亮；退出 `aboutToDisappear` 等待在途写入后固定 `setWindowBrightness(-1)` 交还系统亮度，并恢复宿主常亮基线/方向。release 日志 `keepScreenOn=true mounted`、`brightness init window=-1 target=0.0431 display=0.0431`、`window restored brightness=-1 keepScreenOn=false`。
+- **UI 修复**：详情续播迷你条在拖动/惯性滚动时隐藏、停止后恢复；我的页四行与设置页普通/开关/关于行移除滞留的 `stateStyles.pressed`，改用触摸显式清零，点击导航/展开/开关后不再持续泛白。详见 [UI-1.8.4.md](docs/UI-1.8.4.md)。
+- **发布验证**：ArkTS 0 error / 71 warning（warning 清理另行处理）；source contracts 30项、PlayerOptions6/6、UpdateService22/22；release 构建 37s044ms，HAP **992,638 bytes**，SHA-256 `0b9557b7567cfcc968c7f08639ace44a9c849980e64a13a0bcf9e26cdbe1596e`，验签成功并安装 Mate 60 Pro 复测。详见 [PLAYER-1.8.4.md](docs/PLAYER-1.8.4.md)。
+
+**下载 v1.8.4**：[Mrds-HarmonyOS-1.8.4.hap](https://github.com/lujih/mrds-harmony/releases/download/v1.8.4/Mrds-HarmonyOS-1.8.4.hap) · [GitHub 发布页](https://github.com/lujih/mrds-harmony/releases/tag/v1.8.4)
+
+### v1.8.3 · 上一已发布版本（复合音量联动系统 + 真实亮度显示；音量路线已由 v1.8.4 纠正）
 
 - **系统音量真正联动**：新增只读 `PlayerSystemVolumeMonitor`（仅 `getVolumeByStream`/`streamVolumeChange`），使用官方 `AVVolumePanel` 组件显示并驱动系统媒体音量档位；**不调用任何系统音量 setter**。右侧手势通过 `volumeLevel` 让系统面板真实改变媒体音量档位（真机日志 `AVVolumePanel volumechange 9→3`、系统事件 `level=9/15…3/15 updateUi=true`）。
 - **整体音量仍然无级**：`applyCompositeVolume(T)` 以系统档位向上取整做粗调 `L=ceil(T×15)`，再以 `AVPlayer.setVolume(appGain)` 连续浮点细调补足余量，`appGain×L/15≈T`。release 日志382次更新 `overall 0.584→0.199`，appGain每帧连续变化，跨档时系统4→3、appGain0.751→0.996，整体输出连续无台阶。底部扬声器按钮呼出原生系统音量面板供用户直接拖动。
@@ -83,7 +93,7 @@
 
 | Release 资产 | 说明 |
 | --- | --- |
-| `Mrds-HarmonyOS-1.8.3.hap` | 当前版本唯一附件：release 模式构建的归档 HAP |
+| `Mrds-HarmonyOS-1.8.4.hap` | 当前版本唯一附件：release 模式构建的归档 HAP |
 
 > 从 v1.8.0 起不再上传 `mrds-latest.hap` 别名、`version.json`、`SHA256SUMS`、`release-notes.txt`、`LICENSE`、`THIRD-PARTY-NOTICES.md` 等附件；这些内容保留在源码仓库/tag 或由 `scripts/gen_dist.mjs` 在本地生成校验。v1.7.0/v1.7.1 发布页也已清理为各保留一个归档 `mrds-1.7.x.hap`；旧的 `/releases/latest/download/mrds-latest.hap` 与 release 内 `version.json` 固定 URL 不再提供，请使用本页版本化下载链接或 GitHub Releases API（应用内更新即走 API）。
 
@@ -108,7 +118,7 @@
 | --- | --- |
 | 首页 / 频道 / 搜索 | 分页信息流、下拉刷新、搜索历史、频道切换；Feed 使用 LazyForEach + 请求代次 + 跨页去重；搜索仍只支持提交关键词后的列表，无自动补全接口 |
 | 详情 | 标题/元信息/正文图文按原顺序渲染、图集全屏、相关推荐、站点评论（拉取/提交/楼中楼，提交需站点审核）；视频不在详情内联播放 |
-| 播放 | v1.8.3 自研 `PlayerEngine`（Media Kit AVPlayer）+ `XComponentType.SURFACE` + 现代播控 UI：播放/暂停/重播、缓冲双轨进度条与拖动预览气泡、自动隐藏、单击显隐/双击两侧 ±10s/中央播放暂停、横滑 seek、左亮度（HUD/起点为屏幕真实 `brightnessPosition`）、右侧 **AVVolumePanel 系统档位 + AVPlayer 连续增益的复合无级音量**（系统音量真实联动，不直接调用系统 setter）、底部扬声器呼出系统音量面板、单行紧凑 HUD、0.5×–3.0× 倍速、适应/铺满/拉伸、锁屏、横竖屏/退出全屏、音频焦点、错误重试、毫秒续播；仍**没有**画中画、后台/锁屏播放、播控中心会话、视频离线下载；单条视频无“下一集”实际对象 |
+| 播放 | v1.8.4 自研 `PlayerEngine`（Media Kit AVPlayer）+ `XComponentType.SURFACE` + 现代播控 UI：播放/暂停/重播、缓冲双轨进度条与拖动预览气泡、自动隐藏、单击显隐/双击两侧 ±10s/中央播放暂停、横滑 seek、左亮度（HUD/起点为屏幕真实 `brightnessPosition`）、右侧 **只调 AVPlayer 的连续无级应用内音量**（跟手仅本地 UI、手势结束一次 setVolume）、底部扬声器独立打开 `AVVolumePanel` 由用户调系统音量、单行紧凑 HUD、0.5×–3.0× 倍速、适应/铺满/拉伸、锁屏、横竖屏/退出全屏、音频焦点、错误重试、毫秒续播；页面存续保持常亮、退页固定 `setWindowBrightness(-1)` 交还系统；仍**没有**画中画、后台/锁屏播放、播控中心会话、视频离线下载；单条视频无“下一集”实际对象 |
 | 收藏 / 稍后再看 / 历史 | preferences 持久化 + 串行写队列；收藏会自动加入图文离线队列；取消收藏不再删除已离线文件 |
 | 离线缓存 | 封面+正文图片本机落盘；部分失败会有限重试并在未完整时不标完成；仅图文离线，视频下载入口保持关闭（`SiteConfig.DOWNLOAD_ENABLED=false`，旧 `VideoDownloadService` 仍未启用且需要重写） |
 | 设置 | 线路切换/自定义线路/自动同步/健康检查、HTTP 代理、封面隐私模糊、离线/缓存/历史/搜索清理、诊断信息；无“自动播放”开关、无伪造线路正常状态 |
@@ -161,13 +171,13 @@ devecocli ui screenshot --device <serial> --path shot.png
 Windows PowerShell 直接调用 `hdc` 安装：
 
 ```powershell
-hdc install -r dist\Mrds-HarmonyOS-1.8.3.hap
+hdc install -r dist\Mrds-HarmonyOS-1.8.4.hap
 hdc shell aa start -a EntryAbility -b com.mrds.app
 ```
 
 ### 发布
 
-- 当前公开发行包：v1.8.3 / versionCode 1000028；唯一附件 `Mrds-HarmonyOS-1.8.3.hap`；SHA-256 `d8f3bf768dd2ef58b8b1bfda9bc1224b9c8d9050e8d754276a56e02161fe39f8`；大小 993,384 bytes（0.95 MB）。
+- 当前公开发行包：v1.8.4 / versionCode 1000029；唯一附件 `Mrds-HarmonyOS-1.8.4.hap`；SHA-256 `0b9557b7567cfcc968c7f08639ace44a9c849980e64a13a0bcf9e26cdbe1596e`；大小 992,638 bytes（0.95 MB）。
 - 每个 Release 只上传一个版本化 HAP（Bika 单资产风格）；本地 `dist/version.json`、`SHA256SUMS` 等仅用于校验/存档，不作为 Release 附件。根 `version.json` 的 `url` 指向实际 tag 的版本化 HAP。
 - 正式发布步骤、版本不可变策略、签名/混淆边界与 Release 资产清单见 [docs/RELEASE.md](docs/RELEASE.md)；门禁见 [docs/TESTING.md](docs/TESTING.md)。
 

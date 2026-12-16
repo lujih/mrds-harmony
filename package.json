@@ -1,7 +1,7 @@
 {
   "name": "mrds-app-workspace",
   "private": true,
-  "version": "1.8.3",
+  "version": "1.8.4",
   "description": "MrdsApp HarmonyOS 7 (API 26) native client - parser, release and update-check tests",
   "license": "GPL-3.0-only",
   "repository": {

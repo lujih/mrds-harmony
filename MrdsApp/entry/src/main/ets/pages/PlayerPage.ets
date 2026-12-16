@@ -97,7 +97,6 @@ export struct PlayerPage {
   @State hudTitle: string = '';
   @State hudSubtitle: string = '';
   @State hudPercent: number = 0;
-  @State systemVolumeLevel: number = 0;
   @State systemVolumePercent: number = 0;
   @State systemVolumeMuted: boolean = false;
   @State systemVolumePanelVisible: boolean = false;
@@ -105,11 +104,7 @@ export struct PlayerPage {
   private uiContext: UIContext | null = null;
   private engine: PlayerEngine | null = null;
   private systemVolumeMonitor: PlayerSystemVolumeMonitor | null = null;
-  private systemVolumeMin: number = 0;
-  private systemVolumeMax: number = 15;
   private systemPanelHideTimer: number = -1;
-  private appGain: number = 1.0;
-  private volumeProgrammaticUntil: number = 0;
   private surfaceController: PlayerSurfaceController = new PlayerSurfaceController();
   private title: string = '';
   private url: string = '';
@@ -135,7 +130,6 @@ export struct PlayerPage {
   private brightnessFollowsSystem: boolean = true;
   private displayBrightnessCallback: ((displayId: number, info: display.BrightnessInfo) => void) | null = null;
   private defaultDisplayId: number = -1;
-  private lastKeepScreenOn: boolean = false;
 
   private hideTimer: number = -1;
   private hudTimer: number = -1;
@@ -193,11 +187,6 @@ export struct PlayerPage {
     this.engine = new PlayerEngine((): void => {
       this.syncFromEngine();
     });
-    this.appGain = 1.0;
-    this.volumeProgrammaticUntil = 0;
-    this.systemVolumeMin = 0;
-    this.systemVolumeMax = 15;
-    this.systemVolumeLevel = 0;
     this.systemVolumePercent = 0;
     this.systemVolumeMuted = false;
     this.systemVolumePanelVisible = false;
@@ -275,8 +264,14 @@ export struct PlayerPage {
     if (this.scaleIndex !== e.getScaleIndex()) {
       this.scaleIndex = e.getScaleIndex();
     }
-    if (this.appGain !== e.getVolume()) {
-      this.appGain = e.getVolume();
+    // 音量手势进行中只更新本地 UI 目标；结束才一次性写入 AVPlayer，不能被周期性 sync 覆盖。
+    if (this.panMode !== 'volume') {
+      if (this.volumeValue !== e.getVolume()) {
+        this.volumeValue = e.getVolume();
+      }
+      if (this.muted !== e.isMuted()) {
+        this.muted = e.isMuted();
+      }
     }
     if (this.videoWidth !== e.getVideoWidth() || this.videoHeight !== e.getVideoHeight()) {
       this.videoWidth = e.getVideoWidth();
@@ -294,12 +289,6 @@ export struct PlayerPage {
     if (playing && !this.isScrubbing && !this.locked && !this.panelOpen && this.controlsVisible &&
       this.hideTimer < 0 && nextPhase === PlayerPhase.PLAYING) {
       this.scheduleHide();
-    }
-    if (playing) {
-      this.applyKeepScreenOn(true);
-    } else if (this.wasPlaying || nextPhase === PlayerPhase.PAUSED || nextPhase === PlayerPhase.ENDED ||
-      nextPhase === PlayerPhase.ERROR) {
-      this.applyKeepScreenOn(false);
     }
     if (this.wasPlaying && !playing) {
       if (nextPhase === PlayerPhase.PAUSED) {
@@ -320,7 +309,6 @@ export struct PlayerPage {
       this.isScrubbing = false;
       this.sliderDragging = false;
       this.engine?.setScrubbing(false);
-      this.applyKeepScreenOn(false);
       return;
     }
     if (next === PlayerPhase.ENDED) {
@@ -329,7 +317,6 @@ export struct PlayerPage {
       this.isScrubbing = false;
       this.sliderDragging = false;
       this.engine?.setScrubbing(false);
-      this.applyKeepScreenOn(false);
       if (!this.completionSaved) {
         this.completionSaved = true;
         this.saveResumeValue(0);
@@ -447,6 +434,13 @@ export struct PlayerPage {
       this.baselineLayoutFullScreen = props.isLayoutFullScreen;
       this.baselineBrightness = props.brightness;
       this.baselineKeepScreenOn = props.isKeepScreenOn;
+      // 页面挂载即保持常亮（包括加载、缓冲、暂停与结束态），直到本页销毁恢复宿主基线。
+      try {
+        await win.setWindowKeepScreenOn(true);
+        console.info('[MrdsPlayerUi] keepScreenOn=true mounted');
+      } catch (e) {
+        console.warn('[MrdsPlayerUi] keepScreenOn enable failed');
+      }
       this.brightnessFollowsSystem = this.baselineBrightness < 0 || this.baselineBrightness > 1;
       const displayBrightness: number | null = this.readDisplayBrightnessPosition();
       if (this.brightnessFollowsSystem) {
@@ -531,28 +525,13 @@ export struct PlayerPage {
       await win.setWindowSystemBarEnable(['status', 'navigation']);
       await win.setWindowSystemBarProperties(PlayerPage.transparentBars());
       await win.setWindowLayoutFullScreen(this.baselineLayoutFullScreen);
-      await win.setWindowBrightness(this.baselineBrightness);
+      // 退出播放页必须交还系统亮度；固定写 -1，避免显式窗口亮度残留影响其他页面。
+      await win.setWindowBrightness(-1);
       await win.setWindowKeepScreenOn(this.baselineKeepScreenOn);
+      console.info('[MrdsPlayerUi] window restored brightness=-1 keepScreenOn=' + String(this.baselineKeepScreenOn));
     } catch (e) {
       console.warn('[MrdsPlayer] window restore failed');
     }
-  }
-
-  private applyKeepScreenOn(on: boolean): void {
-    if (this.disposed || this.lastKeepScreenOn === on) {
-      return;
-    }
-    this.lastKeepScreenOn = on;
-    this.windowReady.then((): void => {
-      if (this.disposed || this.win === null) {
-        return;
-      }
-      try {
-        this.win.setWindowKeepScreenOn(on).catch((): void => {
-        });
-      } catch (e) {
-      }
-    });
   }
 
   private readDisplayBrightnessPosition(): number | null {
@@ -896,9 +875,6 @@ export struct PlayerPage {
 
   /** 底部扬声器按钮：呼出系统 AVVolumePanel，由用户直接拖动系统媒体音量；应用不主动写系统档位。 */
   private showSystemVolumePanel(): void {
-    if (!this.systemVolumeMuted) {
-      this.muted = this.volumeValue <= 0.001;
-    }
     this.revealSystemVolumePanel(4000);
     this.bumpControls();
   }
@@ -908,33 +884,15 @@ export struct PlayerPage {
     if (this.disposed) {
       return;
     }
-    this.systemVolumeMin = minLevel;
-    this.systemVolumeMax = maxLevel;
     const nextPercent: number = clampNumber(percent, 0, 1);
     if (Math.abs(nextPercent - this.systemVolumePercent) >= 0.0001) {
       this.systemVolumePercent = nextPercent;
-    }
-    if (this.systemVolumeLevel !== level) {
-      this.systemVolumeLevel = level;
     }
     const nextMuted: boolean = level <= minLevel;
     if (this.systemVolumeMuted !== nextMuted) {
       this.systemVolumeMuted = nextMuted;
     }
-    // 非本应用手势驱动面板期间（硬件按键/用户在面板拖动）：总体音量跟随系统，应用增益回到1。
-    if (!this.disposed && Date.now() >= this.volumeProgrammaticUntil) {
-      if (Math.abs(nextPercent - this.volumeValue) >= 0.0001) {
-        this.volumeValue = nextPercent;
-      }
-      if (Math.abs(this.appGain - 1.0) >= 0.0001) {
-        this.engine?.setVolume(1.0);
-        this.syncFromEngine();
-      }
-      const nextOverallMuted: boolean = nextMuted || nextPercent <= 0.001;
-      if (this.muted !== nextOverallMuted) {
-        this.muted = nextOverallMuted;
-      }
-    }
+    // 只读监视系统音量，绝不回写应用内 AVPlayer 增益；两条音量路线保持独立。
   }
 
   private clearSystemPanelTimer(): void {
@@ -954,39 +912,18 @@ export struct PlayerPage {
   }
 
   /**
-   * 复合音量：系统媒体音量走 AVVolumePanel 的整数档位（粗调），AVPlayer.setVolume 对
-   * 系统档位向上取整的余量做连续浮点衰减（细调）。最终输出约等于连续目标 T：
-   *   L = ceil(T * maxLevel), systemRatio = L / maxLevel, appGain = T / systemRatio
-   * 例如 max=15：T=0.50 -> L=8(53.3%), appGain=0.9375，输出仍为0.50；
-   * T 跨过8/15后系统升到9档，appGain回落，整体输出随手指连续变化，同时真实改变系统媒体音量。
-   * 两者都不改变 T：系统音量是用户主动手势经 AVVolumePanel 调节，应用增益只补足细粒度。
+   * 应用内播放音量：滑动期间只更新 @State volumeValue 与 HUD，不发异步调用；
+   * 手势结束时一次性写 AVPlayer.setVolume([0,1])，保留浮点无级值。
+   * 不修改系统媒体音量，也不驱动 AVVolumePanel 的 volumeLevel。
    */
-  private applyCompositeVolume(target: number): void {
-    const overall: number = clampNumber(target, 0, 1);
-    const maxLevel: number = Math.max(1, this.systemVolumeMax);
-    const minLevel: number = Math.max(0, this.systemVolumeMin);
-    let targetLevel: number = minLevel;
-    if (overall > 0) {
-      targetLevel = Math.min(maxLevel, Math.max(minLevel, minLevel + Math.ceil(overall * (maxLevel - minLevel))));
+  private commitGestureVolume(target: number): void {
+    const clamped: number = clampNumber(target, 0, 1);
+    if (this.engine === null) {
+      return;
     }
-    let gain: number = 1.0;
-    if (overall > 0 && targetLevel > 0) {
-      const systemRatio: number = clampNumber(targetLevel / maxLevel, 0.0001, 1);
-      gain = clampNumber(overall / systemRatio, 0, 1);
-    }
-    this.volumeProgrammaticUntil = Date.now() + 650;
-    this.volumeValue = overall;
-    this.appGain = gain;
-    this.muted = overall <= 0.001;
-    if (this.engine !== null && Math.abs(this.engine.getVolume() - gain) >= 0.0005) {
-      this.engine.setVolume(gain);
-      this.syncFromEngine();
-    }
-    if (targetLevel !== this.systemVolumeLevel) {
-      this.systemVolumeLevel = targetLevel;
-    }
-    console.info('[MrdsPlayerUi] volume overall=' + overall.toFixed(3) + ' appGain=' + gain.toFixed(3) +
-      ' systemLevel=' + targetLevel.toString() + '/' + maxLevel.toString());
+    this.engine.setVolume(clamped);
+    this.syncFromEngine();
+    console.info('[MrdsPlayerUi] app volume committed=' + clamped.toFixed(3) + ' systemVolumeUntouched=true');
   }
 
   // ---------------------------------------------------------------------------
@@ -1203,7 +1140,6 @@ export struct PlayerPage {
         } else {
           this.panMode = 'volume';
           this.panStartVolume = this.volumeValue;
-          this.revealSystemVolumePanel(2600);
         }
         this.logPanMode();
       }
@@ -1216,9 +1152,10 @@ export struct PlayerPage {
     } else if (this.panMode === 'volume') {
       const next: number = clampNumber(this.panStartVolume + dy / (-height * 0.62), 0, 1);
       if (Math.abs(next - this.volumeValue) >= 0.0005) {
-        this.applyCompositeVolume(next);
+        // 跟手阶段只改本地状态与 HUD；AVPlayer.setVolume 在 onPanEnd 一次性提交。
+        this.volumeValue = next;
+        this.muted = next <= 0.001;
       }
-      this.revealSystemVolumePanel(2600);
       this.showHud('volume', '', this.muted ? '已静音' : '音量', this.volumeValue * 100, HUD_HIDE_MS);
     } else if (this.panMode === 'brightness') {
       const next: number = clampNumber(this.panStartBrightness + dy / (-height * 0.62), 0.01, 1);
@@ -1246,8 +1183,7 @@ export struct PlayerPage {
       // PanGesture 已结束，允许系统亮度事件回写实际值；立即应用最后一次连续目标。
       this.flushBrightness();
     } else if (mode === 'volume') {
-      this.volumeProgrammaticUntil = Date.now() + 800;
-      this.revealSystemVolumePanel(1400);
+      this.commitGestureVolume(this.volumeValue);
     }
   }
 
@@ -1648,9 +1584,9 @@ export struct PlayerPage {
 
         Stack() {
           SymIcon({
-            glyph: this.muted ? $r('sys.symbol.speaker_slash_fill') : $r('sys.symbol.speaker_wave_2_fill'),
+            glyph: this.systemVolumeMuted ? $r('sys.symbol.speaker_slash_fill') : $r('sys.symbol.speaker_wave_2_fill'),
             glyphSize: C.iconM,
-            glyphColor: this.muted ? C.flameSoft : C.paper,
+            glyphColor: this.systemVolumeMuted ? C.flameSoft : C.paper,
             glyphWeight: 600
           })
         }
@@ -1822,7 +1758,7 @@ export struct PlayerPage {
 
         if (this.systemVolumePanelVisible && this.systemVolumeMonitor !== null &&
           this.systemVolumeMonitor.isReady()) {
-          AVVolumePanel({ volumeLevel: this.systemVolumeLevel })
+          AVVolumePanel({})
         }
 
         if (this.hudVisible) {

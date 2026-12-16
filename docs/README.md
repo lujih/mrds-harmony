@@ -1,6 +1,6 @@
 # 文档索引
 
-> 公开 Releases 最新为 **`v1.8.3`（AVVolumePanel 复合音量联动系统 + 真实屏幕亮度显示，已发布）**；每个 Release 参考 Bika HarmonyOS 只上传一个版本化 HAP。`docs/deep-review-2026-12-14/` 保留修复前审查基线与 1.7.0/1.7.1 修复记录；播放器架构见 [PLAYER-1.8.0.md](PLAYER-1.8.0.md)，遮罩/紧凑 HUD 见 [PLAYER-1.8.1.md](PLAYER-1.8.1.md)，v1.8.2 真实起点/连续增益记录见 [PLAYER-1.8.2.md](PLAYER-1.8.2.md)，**当前复合音量与 HUD 实际亮度读数的最终方案见 [PLAYER-1.8.3.md](PLAYER-1.8.3.md)**。历史内部日志、抓取截图和过时调研不随公开仓库分发。
+> 公开 Releases 最新为 **`v1.8.4`（两条独立音量路线、实际亮度、常亮/退页恢复、详情续播条与按压态修复，已发布）**；每个 Release 参考 Bika HarmonyOS 只上传一个版本化 HAP。`docs/deep-review-2026-12-14/` 保留修复前审查基线与 1.7.0/1.7.1 修复记录；播放器架构见 [PLAYER-1.8.0.md](PLAYER-1.8.0.md)，遮罩/紧凑 HUD 见 [PLAYER-1.8.1.md](PLAYER-1.8.1.md)，v1.8.2 连续增益/真实起点与 v1.8.3 实际亮度读数历史记录保留；**当前最终方案见 [PLAYER-1.8.4.md](PLAYER-1.8.4.md) 与 [UI-1.8.4.md](UI-1.8.4.md)**。历史内部日志、抓取截图和过时调研不随公开仓库分发。
 
 ## 当前文档（改代码时同步维护）
 
@@ -14,7 +14,9 @@
 | [PLAYER-1.8.0.md](PLAYER-1.8.0.md) | **v1.8.0 自研 AVPlayer+XComponent 播放器（已发布）**：架构、交互、测试与 Mate 60 Pro 真机验收矩阵 |
 | [PLAYER-1.8.1.md](PLAYER-1.8.1.md) | v1.8.1 播放器体验修复（历史）**：遮罩收紧、紧凑 HUD/按钮；其中系统音量整数档位方案已在 v1.8.2 纠正 |
 | [PLAYER-1.8.2.md](PLAYER-1.8.2.md) | v1.8.2（历史）：AVPlayer 连续浮点、真实亮度起点与窗口回读；其中应用内独立音量/HUD目标值由 v1.8.3 完善 |
-| [PLAYER-1.8.3.md](PLAYER-1.8.3.md) | **v1.8.3 当前公开最新**：AVVolumePanel+AVPlayer 复合无级音量、真实系统联动、HUD显示实际亮度而非窗口目标、26项契约、release 真机实测 |
+| [PLAYER-1.8.3.md](PLAYER-1.8.3.md) | v1.8.3（历史）：AVVolumePanel+AVPlayer复合音量、实际亮度；复合音量路线已由 v1.8.4 撤回 |
+| [PLAYER-1.8.4.md](PLAYER-1.8.4.md) | **v1.8.4 当前公开最新**：两条独立音量路线、挂载常亮/退页固定-1、release构建与真机记录 |
+| [UI-1.8.4.md](UI-1.8.4.md) | **v1.8.4 当前公开 UI修复**：详情续播条滑动隐藏/停止恢复；我的页/设置页按压泛白改用受控触摸态并显式清零 |
 | [TESTING.md](TESTING.md) | 测试入口、真实基线、更新检查/播放器行为测试、必跑真机清单 |
 | [RELEASE.md](RELEASE.md) | 版本不可变、release 构建/签名、GitHub Release 发包步骤 |
 | [distribution.md](distribution.md) | 发布流程已迁移到 RELEASE.md 的入口说明 |

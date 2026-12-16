@@ -2,6 +2,15 @@
 
 > 从 1.7.0 起按版本记录净变化。仓库自 1.7.0 起全量开源（GPL-3.0），此前内部迭代历史不再随公开源码树分发。
 
+## [1.8.4] - 2026-12-17
+
+- **撤回 v1.8.3 的复合音量/程序化驱动 AVVolumePanel**。右侧上下滑只调应用内 AVPlayer：`onPanUpdate` 仅更新 `@State volumeValue`/HUD；`syncFromEngine` 在手势中不覆盖目标；`onPanEnd → commitGestureVolume → AVPlayer.setVolume(浮点[0,1])` 一次提交。本地 debug 真机日志每次手势仅一条提交（0.599、0.883），无系统音量事件、无 AVVolumePanel volumechange。
+- **系统音量入口由用户独立操作**：底部扬声器按钮显示 `AVVolumePanel({})`，不传/不绑定 `volumeLevel`，用户直接在原生面板调节；只读 `PlayerSystemVolumeMonitor` 仅展示状态，不写系统、不回写应用增益。保留亮度实际 `brightnessPosition` HUD 显示与尾值队列。
+- **按参考调整常亮与退页**：页面挂载 `prepareWindow()` 即 `setWindowKeepScreenOn(true)`，整个播放页存续期间不随暂停/结束关闭；`aboutToDisappear` 等待在途亮度写入后固定 `setWindowBrightness(-1)` 交还系统，恢复宿主常亮基线。真机日志确认挂载常亮与退页 `restored brightness=-1`。
+- **发布与验证**：版本1.8.4/1000029；ArkTS 0 error / 71 warning（warning清理另行处理）；npm check exit0；source contracts共30项（含下述UI修复）；release构建37s044ms，HAP 992,638 bytes，SHA-256 `0b9557b7567cfcc968c7f08639ace44a9c849980e64a13a0bcf9e26cdbe1596e`，验签通过；Mate 60 Pro安装最终release复测：挂载常亮/真实亮度起点、右侧仅一次AVPlayer提交且系统音量未动、退页restored brightness=-1。GitHub Release单资产 `Mrds-HarmonyOS-1.8.4.hap`。详见 [docs/PLAYER-1.8.4.md](docs/PLAYER-1.8.4.md)。
+- **详情续播条随滚动显隐**：`.onScrollStart` 收起底部续播迷你条，`.onScrollStop`（含惯性滚动结束）恢复；关闭/无断点等条件不变。真机截图确认滑动中消失、停止后“看到5:43”胶囊重现。
+- **我的页/设置页不再点击后持续泛白**：移除两页 `.stateStyles.pressed`；改 `@State pressedRow` + `onTouch`（Down着色，Move/Up/Cancel清零）+ `onClick` 动作前显式清零。我的分组四行、设置普通/开关/关于行全部覆盖，真机复测点击后正常恢复暗色。source contracts 共30项；详见 [docs/UI-1.8.4.md](docs/UI-1.8.4.md)。
+
 ## [1.8.3] - 2026-12-17
 
 - **音量真正联动系统且整体无级**：新增只读 `PlayerSystemVolumeMonitor.ets`（`getVolumeByStream`/min/max + `streamVolumeChange`，无任何 setter）。右侧手势通过官方 `AVVolumePanel({ volumeLevel })` 让系统组件真实改变媒体音量档位（真机日志 `AVVolumePanel volumechange 9→3`、系统事件 `level=9/15…3/15 updateUi=true`）；同时 `AVPlayer.setVolume(appGain)` 以连续浮点补足系统档位向上取整的余量：`L=ceil(T×range)+min, appGain=T/(L/max)`，使总体输出≈T连续。debug 下滑497次/上滑382次更新，系统档位10→3、3→9；release 382次更新 overall0.584→0.199、系统8→3档，输出误差仅舍入级。绝不调用 `AudioManager.setVolume`/系统 setter。底部扬声器按钮改为呼出系统 AVVolumePanel，由用户直接拖动系统媒体音量。

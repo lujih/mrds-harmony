@@ -1,6 +1,6 @@
 # MrdsApp 当前设计规范（ARENA v5 + 沉浸光感）
 
-> 版本基线：1.8.3（当前公开最新发行）/ HarmonyOS 7 / API 26.0.0。唯一视觉真源为源码 `common/Theme.ets`、`view/` 共享组件与当前页面。本文件是**设计规范/验收基线**：已经落地的见 README/CHANGELOG/docs/PLAYER-1.8.3；使用“必须/应/验收”表述而尚未落地的内容（如系统 Toggle 语义、48vp 热区、条件模糊、全页响应式）属于 ROADMAP 待办，不应当作已实现证明。旧播放器/已撤回实验只保留在审查报告与历史 tag 的背景中，不属当前实现。
+> 版本基线：1.8.4（当前公开最新发行）/ HarmonyOS 7 / API 26.0.0。唯一视觉真源为源码 `common/Theme.ets`、`view/` 共享组件与当前页面。本文件是**设计规范/验收基线**：已经落地的见 README/CHANGELOG/docs/PLAYER-1.8.4；使用“必须/应/验收”表述而尚未落地的内容（如系统 Toggle 语义、48vp 热区、条件模糊、全页响应式）属于 ROADMAP 待办，不应当作已实现证明。旧播放器/已撤回实验只保留在审查报告与历史 tag 的背景中，不属当前实现。
 
 ## 1. 原则
 
@@ -47,6 +47,7 @@
 - **详情**：`HdsNavDestination` 隐藏系统标题栏 + 自绘安全区顶栏（滚动阈值后显示模糊底）；全幅 Hero、播放入口、元信息、按原顺序渲染的正文图文（图片预算分批加载）、图集、相关推荐、评论。**不内联视频**。取消收藏不删除离线缓存文件；离线由独立动作与设置页管理。加载/错误/内容共用顶部安全区，错误态可重试/浏览器打开。评论失败保留草稿，加载用请求代次隔离。
 - **播放器页（v1.8.2 自研，已发布）**：`PlayerPage` 直接持有 `PlayerEngine`（AVPlayer）与 `XComponentType.SURFACE`，不再有 vendored UIVideo。视觉延续夜间赛场：黑色画布、顶部/底部局部轻渐变、暖白细图标、中央暂停玻璃圆/暂停时朱砂播放键、底部自绘三轨进度条与朱砂高亮倍速胶囊；倍速/画面比例使用底部玻璃抽屉。v1.8.1 已收紧遮罩为顶部108vp/底部152vp、中央播放视觉56vp（热区72vp）、重播56vp、单行小胶囊 HUD。v1.8.2 按反馈纠正：右侧手势/底部静音只用 `AVPlayer.setVolume()` 连续 `[0,1]` 调节应用内播放增益，不写系统音量档位；亮度读取 `display.getBrightnessInfo().brightnessPosition` 真实屏幕亮度作为系统跟随态起点，窗口接管后连续 `setWindowBrightness`、节流合并/尾值必达/窗口值回读，退页等待在途写入后恢复基线。当前提供播放/暂停/重播、缓冲、点击拖动与预览气泡、自动隐藏、单击显隐、双击两侧 ±10s/中央切换、横滑 seek、左侧真实窗口亮度/右侧无级应用内音量、0.5×–3.0× 倍速、适应/铺满/拉伸、锁屏、横竖屏/返回优先级、安全区、错误卡与重试、音频焦点、毫秒续播。**不宣称**画中画、后台/锁屏播放、播控中心 AVSession、视频离线、字幕/音轨切换。验收见 [docs/PLAYER-1.8.2.md](docs/PLAYER-1.8.2.md)。
 - **播放器音量/亮度复合方案（v1.8.3 当前）**：音量通过只读 `PlayerSystemVolumeMonitor` 监听系统媒体档位；官方 `AVVolumePanel`（细长原生系统条）由右侧手势的 `volumeLevel` 驱动真实系统档位，同时 `AVPlayer.setVolume(appGain)` 用连续浮点补足档位间余量，整体听感目标连续且系统媒体音量联动；底部扬声器按钮呼出系统面板供用户直接拖动。亮度将窗口请求 `brightnessTarget` 与真实显示读数 `brightnessLevel` 分离：HUD/下一手势起点与实时百分比始终取 `display.getBrightnessInfo().brightnessPosition` / `brightnessInfoChange` 的实际 observed，只有跟随系统态才把 observed 写入 target；窗口接管后实际读数只展示不回写目标。详见 [docs/PLAYER-1.8.3.md](docs/PLAYER-1.8.3.md)。
+- **v1.8.4 纠正（已发布）**：上述复合音量方案已撤回。右侧手势仅调应用内 AVPlayer，跟手时只更新本地状态，手势结束一次 setVolume；系统媒体音量只能由用户亲自操作底部入口打开的 AVVolumePanel，应用不程序化驱动其 volumeLevel。亮度实际读数显示方案、挂载常亮/退页-1保留。详见 [docs/PLAYER-1.8.4.md](docs/PLAYER-1.8.4.md)。
 - **设置**：当前用 `GlassPanel` 玻璃分组卡；每行固定“标题+副标+动作/值”，分隔线统一由行前内缩语义绘制，不允许 `width('100%')+margin` 溢出；已移除无功能的自动播放开关。代理/线路/缓存/诊断状态来自真实 Store/服务结果，不能静默假成功；更进一步的 `SettingsRow/ToggleRow` 组件化与系统开关语义属于 ROADMAP。
 - **关于 / 隐私**：独立页面，版本/构建号读取 bundleManager；隐私章节索引随手动滚动更新（阈值相对顶栏下沿），权限披露与 module.json5 一致。
 

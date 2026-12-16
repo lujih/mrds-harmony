@@ -27,6 +27,8 @@ devecocli build
 
 ## 当前已知基线（v1.8.3 已发布，2026-12-17 实际输出）
 
+> **v1.8.4 / 1000029 已发布（2026-12-17）**：撤回手势驱动 AVVolumePanel，音量契约改为“跟手只更新本地 UI、结束时一次 AVPlayer.setVolume、底部面板由用户独立操作”；挂载即 `setWindowKeepScreenOn(true)`、退页固定 `setWindowBrightness(-1)`；修复详情续播条滚动隐藏及我的/设置页按压后持续泛白。`devecocli check arkts` 0 error / 71 warning（52文件，warning清理后续处理）；`npm run check` exit0，source contracts 30项。最终 release 构建37s044ms，HAP 992,638 bytes，SHA-256 `0b9557b7567cfcc968c7f08639ace44a9c849980e64a13a0bcf9e26cdbe1596e`，验签通过；Mate 60 Pro 安装最终release复测：`keepScreenOn=true mounted`、`brightness init window=-1 target=0.0431 display=0.0431`、右侧下滑一条 `app volume committed=0.598 systemVolumeUntouched=true` / `volume=0.598` 无系统音量事件、返回后 `window restored brightness=-1 keepScreenOn=false`；debug阶段另验证续播胶囊滑动中隐藏/停止重现、我的页设置返回无白膜、设置页展开备用线路/切换封面隐私后恢复暗色。已推送 tag `v1.8.4` 并发布单资产 GitHub Release；`scripts/gen_dist.mjs` 生成 `dist/Mrds-HarmonyOS-1.8.4.hap` 与根 `version.json`。细节见 [PLAYER-1.8.4.md](PLAYER-1.8.4.md)、[UI-1.8.4.md](UI-1.8.4.md)；下方为更早版本历史基线。
+
 - `devecocli check arkts`：当前 **0 error / 71 warning / 52 个源文件**（59 条异常处理提示、3 条 deprecated、8 条 INTERNET 静态提示、1 条 VIBRATE 提示）。v1.8.3 的只读监视器、AVVolumePanel 与亮度实际读数代码无新增 warning；无 ACCESS_NOTIFICATION_POLICY 提示。
 - `devecocli check lint`：历史版本 0 error / 26 warning / 4 suggestion（19 files 被检查）。warning 是债务不是通过证明。
 - `npm run check`：**exit 0**；`tools/lint_ui.mjs` 扫描 52 个 `.ets`，新增违规 0，历史令牌债 167 条已登记；Node 全通过（UpdateService 22/22、PlayerOptions 6/6、source contracts 26 项、release guards PASS）。
