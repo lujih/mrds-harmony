@@ -8,7 +8,7 @@
 - **每个对外交付的新 HAP 必须递增 `versionCode`**；GitHub Release tag 使用 `v` + 语义化 `versionName`（如 `v1.8.0`），与 API 更新检查的严格 `vMAJOR.MINOR.PATCH` 一致。草稿/预发布不会被应用提示为更新。
 - 同一 versionCode/versionName 不得对应不同摘要的产物；已发布 tag 与正式 HAP 不再替换。破坏性变化需在 CHANGELOG/Release Notes 说明。
 
-当前公开版本：**v1.8.0 / versionCode 1000025**。历史 `v1.7.1 / 1000024`、`v1.7.0 / 1000023` 保留各自原归档 HAP，不重新打包。
+当前公开版本：**v1.8.1 / versionCode 1000026**。历史 `v1.8.0 / 1000025`、`v1.7.1 / 1000024`、`v1.7.0 / 1000023` 保留各自原归档 HAP，不重新打包。
 
 ## 2. 准备签名配置
 
@@ -49,16 +49,16 @@ SIGNING_CONFIG=<YOUR_RELEASE_CERT_CONFIG> bash scripts/release.sh
 
 发布步骤（手工可重复）：
 
-1. 确认测试通过、工作树对应提交已整理；提交并打不可变 annotated tag `v1.8.0`，推送 `main` 与 tag。
-2. 在 GitHub 创建同 tag 的正式、非草稿、非预发布 Release，标题 `v1.8.0 · 自研播放器与全套播控`，正文用短纯文本 `- ` 列表（应用内纯文本弹窗直接展示）。
+1. 确认测试通过、工作树对应提交已整理；提交并打不可变 annotated tag `v1.8.1`，推送 `main` 与 tag。
+2. 在 GitHub 创建同 tag 的正式、非草稿、非预发布 Release，标题 `v1.8.1 · 播放器体验修复`，正文用短纯文本 `- ` 列表（应用内纯文本弹窗直接展示）。
 3. **只上传一个资产**：
 
 | 资产 | 来源 |
 | --- | --- |
-| `Mrds-HarmonyOS-1.8.0.hap` | `dist/Mrds-HarmonyOS-1.8.0.hap`（release 模式、开发者调试证书签名） |
+| `Mrds-HarmonyOS-1.8.1.hap` | `dist/Mrds-HarmonyOS-1.8.1.hap`（release 模式、开发者调试证书签名） |
 
-4. 校验 GitHub API `releases/latest`：`tag_name=v1.8.0`、`draft=false`、`prerelease=false`、`assets.length=1` 且唯一资产名/大小/`sha256:` digest 与本地一致；匿名下载该 URL 后 SHA-256 一致。根 `version.json` 的 `url` 指向同一版本化资产。
-5. 用 release HAP 在真机检查更新，确认显示“当前已是最新版本 v1.8.0”；旧版升级路径由更新检查 API 选择唯一 `.hap` 资产，不依赖额外元数据附件。
+4. 校验 GitHub API `releases/latest`：`tag_name=v1.8.1`、`draft=false`、`prerelease=false`、`assets.length=1` 且唯一资产名/大小/`sha256:` digest 与本地一致；匿名下载该 URL 后 SHA-256 一致。根 `version.json` 的 `url` 指向同一版本化资产。
+5. 用 release HAP 在真机检查更新，确认显示“当前已是最新版本 v1.8.1”；旧版升级路径由更新检查 API 选择唯一 `.hap` 资产，不依赖额外元数据附件。
 
 > **Release 页面/正文格式**：一个 HAP、短标题、简短中文纯文本 `-` 功能列表；不要 Markdown 标题/反引号/表格/大段安装签名说明塞进正文。签名限制在 README、源码许可与必要提示中说明；应用内弹窗自动展示资产 SHA 摘要。
 >
@@ -70,11 +70,12 @@ SIGNING_CONFIG=<YOUR_RELEASE_CERT_CONFIG> bash scripts/release.sh
 
 | 版本 | versionCode | Release 唯一 HAP | 大小/字节 | SHA-256 |
 | --- | --- | --- | --- | --- |
-| **v1.8.0（最新）** | 1000025 | `Mrds-HarmonyOS-1.8.0.hap` | 0.94 MB / 982,649 | `9ab5f1122c63c3e9aea00e83e997177a6bd801f93ffe482f71f786398a5f5b99` |
+| **v1.8.1（最新）** | 1000026 | `Mrds-HarmonyOS-1.8.1.hap` | 0.94 MB / 984,931 | `f5b9354d6e73edf4a6db7f9d101d1242b727a7ed477a6ea8fdd15e6d845cd86d` |
+| v1.8.0 | 1000025 | `Mrds-HarmonyOS-1.8.0.hap` | 0.94 MB / 982,649 | `9ab5f1122c63c3e9aea00e83e997177a6bd801f93ffe482f71f786398a5f5b99` |
 | v1.7.1 | 1000024 | `mrds-1.7.1.hap` | 0.97 MB / 1,016,697 | `abf85dbd3df43e62e09dfa6f8e42237a938e69aaa40364c9ad04d8155f3a41d8` |
 | v1.7.0 | 1000023 | `mrds-1.7.0.hap` | 0.97 MB / 1,017,229 | `6d26f04cbd0879438ff0be9cd7985a752c1a31678fb1a392921c719fdbc736bf` |
 
-- v1.8.0 manifest：`versionName=1.8.0, versionCode=1000025, debug=false, buildMode=release, minAPIVersion=targetAPIVersion=260000026, compileSdkVersion=26.0.1.120, apiReleaseType=Beta1`。
+- v1.8.1 manifest：`versionName=1.8.1, versionCode=1000026, debug=false, buildMode=release, minAPIVersion=targetAPIVersion=260000026, compileSdkVersion=26.0.1.120, apiReleaseType=Beta1`。
 - 权限：`ohos.permission.INTERNET`、`ohos.permission.VIBRATE`。
 - 签名配置：本地 `debugKey` 证书，验签成功；profile 为 debug 类型（仅已注册调试设备）。公开包不声称是正式应用市场签名。
 - 清理旧附件不改变 v1.7.0/v1.7.1 的归档 HAP 字节/摘要，也不移动旧 tag。

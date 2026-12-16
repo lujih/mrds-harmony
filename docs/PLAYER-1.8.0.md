@@ -1,5 +1,7 @@
 # v1.8.0 自研播放器设计与真机验收
 
+> 历史版本记录：v1.8.0 已发布；其后的真机体验修复见 [PLAYER-1.8.1.md](PLAYER-1.8.1.md)（上下遮罩收紧、系统媒体音量、紧凑 HUD/按钮）。本文保留 v1.8.0 初版架构与验收事实。
+
 > 版本：v1.8.0 / versionCode 1000025（**已推送 tag `v1.8.0` 并发布 GitHub Release**；参考 Bika 单资产风格，Release 唯一附件 `Mrds-HarmonyOS-1.8.0.hap`）
 > 目标：替换老旧 vendored UIVideo 播控，使用公开 AVPlayer 播控 API + XComponent 构建现代、稳定、功能完整的原生视频播放器。
 > 环境：HUAWEI Mate 60 Pro，HarmonyOS 7 / API 26 Release；本机 DevEco SDK 26.0.1.120。

@@ -2,6 +2,14 @@
 
 > 从 1.7.0 起按版本记录净变化。仓库自 1.7.0 起全量开源（GPL-3.0），此前内部迭代历史不再随公开源码树分发。
 
+## [1.8.1] - 2026-12-16
+
+- **上下遮罩收紧**：针对真机暂停截图“上下黑色块占屏太多”，顶部渐隐 170vp→108vp、底部 230vp→152vp，峰值透明度降低（顶部 `#CC000000→#A6000000`、底部 `#E6000000→#A6000000`）；控件隐藏时仍全屏无遮罩。XComponent 全屏渲染和适应/铺满/拉伸比例逻辑不变。
+- **系统媒体音量**：新增 `player/PlayerSystemVolume.ets`。右侧上下滑/底部静音按钮从只调 `AVPlayer.setVolume` 改为调用 Audio Kit 系统媒体音量：`getVolumeByStream(STREAM_USAGE_MUSIC)` / min / max 读取档位，`AudioManager.setVolume(AudioVolumeType.MEDIA, level)` 写入并回读确认；`on('streamVolumeChange')` 响应硬件音量键/控制中心变化并同步底部图标与手势基线；静音后恢复上次非零档位。系统 API 初始化失败才回退 AVPlayer 音量。Mate 60 Pro（min0/max15）实测应用内滑动连续设置 level1..9/15，外部系统音量从8降到0时应用收到事件并显示静音图标；release 包复测通过。
+- **播控显示块紧凑化**：中央播放/暂停视觉76→56vp（热区72vp）、图标32→26；重播72→56vp、图标30→24。`PlayerHud` 从最小宽136vp的上下堆叠大卡片重写为单行小胶囊（图标17/18vp、左右13vp/上下8vp、全圆角）：音量/亮度显示“图标+标签+实际百分比”（如 20%、66%），快进/快退仅“图标+快退/快进10秒”，横滑 seek 显示目标/总时长。
+- **测试**：`source_contracts.test.mjs` 新增5项（系统音量桥接、页面优先系统音量失败回退、遮罩尺寸/颜色、HUD胶囊、中心/重播尺寸），共23项；`npm run check` exit 0；`devecocli check arkts` 0 error / 73 warning（新增2条均来自旧 `AudioManager.setVolume` 的 deprecated 与权限静态提示，应用未申请额外权限，MEDIA 流真机正常）。
+- **发布**：versionName1.8.1 / versionCode1000026；release 模式 clean build 成功，984,931 bytes，SHA-256 `f5b9354d6e73edf4a6db7f9d101d1242b727a7ed477a6ea8fdd15e6d845cd86d`，验签通过；按 Bika 单资产风格 GitHub Release 仅上传 `Mrds-HarmonyOS-1.8.1.hap`。详细记录见 [docs/PLAYER-1.8.1.md](docs/PLAYER-1.8.1.md)。
+
 ## [1.8.0] - 2026-12-16
 
 - **全新自研播放器**：新增 `player/PlayerEngine.ets`（AVPlayer 状态机、事件归属校验、surface 先到/后到/重建、缓冲、seekDone 恢复、音频焦点、错误重试重建、释放幂等）与 `player/PlayerOptions.ets`（倍速/缩放枚举、时间/手势/进度纯函数），重写 `pages/PlayerPage.ets`，新增 `view/player/PlayerHud.ets`、`view/player/PlayerSettingsSheet.ets`。

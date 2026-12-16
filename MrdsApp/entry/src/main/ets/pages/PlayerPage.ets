@@ -6,6 +6,7 @@ import { Store } from '../service/Store';
 import { C } from '../common/Theme';
 import { SymIcon } from '../view/SymIcon';
 import { PlayerEngine, PlayerPhase } from '../player/PlayerEngine';
+import { PlayerSystemVolume } from '../player/PlayerSystemVolume';
 import { PlayerHud } from '../view/player/PlayerHud';
 import { PlayerSettingsSheet } from '../view/player/PlayerSettingsSheet';
 import {
@@ -98,6 +99,7 @@ export struct PlayerPage {
 
   private uiContext: UIContext | null = null;
   private engine: PlayerEngine | null = null;
+  private systemVolume: PlayerSystemVolume | null = null;
   private surfaceController: PlayerSurfaceController = new PlayerSurfaceController();
   private title: string = '';
   private url: string = '';
@@ -173,6 +175,12 @@ export struct PlayerPage {
     this.engine = new PlayerEngine((): void => {
       this.syncFromEngine();
     });
+    this.volumeValue = 1;
+    this.muted = false;
+    this.systemVolume = new PlayerSystemVolume((percent: number): void => {
+      this.onSystemVolumeChanged(percent);
+    });
+    this.systemVolume.initialize();
     this.windowReady = this.prepareWindow();
     this.startSaveTicker();
     this.engine.start(this.url, this.startMs);
@@ -191,6 +199,11 @@ export struct PlayerPage {
       this.tickTimer = -1;
     }
     this.saveFinalResume();
+    const volume: PlayerSystemVolume | null = this.systemVolume;
+    this.systemVolume = null;
+    if (volume !== null) {
+      volume.release();
+    }
     const e: PlayerEngine | null = this.engine;
     if (e !== null) {
       e.release();
@@ -234,11 +247,14 @@ export struct PlayerPage {
     if (this.scaleIndex !== e.getScaleIndex()) {
       this.scaleIndex = e.getScaleIndex();
     }
-    if (this.volumeValue !== e.getVolume()) {
-      this.volumeValue = e.getVolume();
-    }
-    if (this.muted !== e.isMuted()) {
-      this.muted = e.isMuted();
+    const systemVolumeActive: boolean = this.systemVolume !== null && this.systemVolume.isReady();
+    if (!systemVolumeActive) {
+      if (this.volumeValue !== e.getVolume()) {
+        this.volumeValue = e.getVolume();
+      }
+      if (this.muted !== e.isMuted()) {
+        this.muted = e.isMuted();
+      }
     }
     if (this.videoWidth !== e.getVideoWidth() || this.videoHeight !== e.getVideoHeight()) {
       this.videoWidth = e.getVideoWidth();
@@ -690,10 +706,46 @@ export struct PlayerPage {
     if (this.engine === null) {
       return;
     }
-    this.engine.toggleMute();
-    this.syncFromEngine();
+    const volume: PlayerSystemVolume | null = this.systemVolume;
+    if (volume !== null && volume.isReady()) {
+      volume.toggleMute();
+    } else {
+      this.engine.toggleMute();
+      this.syncFromEngine();
+    }
     this.showHud('volume', '', this.muted ? '已静音' : '音量', this.volumeValue * 100, HUD_HIDE_MS);
     this.bumpControls();
+  }
+
+  /** 系统媒体音量回调（含硬件按键/控制中心变化）：同步静音图标与百分比。 */
+  private onSystemVolumeChanged(percent: number): void {
+    if (this.disposed) {
+      return;
+    }
+    const next: number = clampNumber(percent, 0, 1);
+    if (Math.abs(next - this.volumeValue) >= 0.0001) {
+      this.volumeValue = next;
+    }
+    const volume: PlayerSystemVolume | null = this.systemVolume;
+    const nextMuted: boolean = volume !== null && volume.isMuted();
+    if (this.muted !== nextMuted) {
+      this.muted = nextMuted;
+    }
+  }
+
+  private currentVolumePercent(): number {
+    const volume: PlayerSystemVolume | null = this.systemVolume;
+    return volume !== null && volume.isReady() ? volume.getPercent() : this.volumeValue;
+  }
+
+  private applyVolumePercent(targetPercent: number): void {
+    const volume: PlayerSystemVolume | null = this.systemVolume;
+    if (volume !== null && volume.isReady()) {
+      volume.setPercent(targetPercent);
+    } else if (this.engine !== null) {
+      this.engine.setVolume(targetPercent);
+      this.syncFromEngine();
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -855,11 +907,11 @@ export struct PlayerPage {
     if (tapX < width * 0.32) {
       this.completionSaved = false;
       this.engine.seekRelative(-DOUBLE_TAP_SEEK_MS);
-      this.showHud('backward', '快退 10 秒', formatPlaybackTime(this.engine.getPositionMs()), 0, SEEK_FLASH_MS);
+      this.showHud('backward', '快退 10 秒', '', 0, SEEK_FLASH_MS);
     } else if (tapX > width * 0.68) {
       this.completionSaved = false;
       this.engine.seekRelative(DOUBLE_TAP_SEEK_MS);
-      this.showHud('forward', '快进 10 秒', formatPlaybackTime(this.engine.getPositionMs()), 0, SEEK_FLASH_MS);
+      this.showHud('forward', '快进 10 秒', '', 0, SEEK_FLASH_MS);
     } else {
       this.togglePlayback();
     }
@@ -909,7 +961,7 @@ export struct PlayerPage {
           this.panStartBrightness = this.brightnessLevel;
         } else {
           this.panMode = 'volume';
-          this.panStartVolume = this.engine.getVolume();
+          this.panStartVolume = this.currentVolumePercent();
         }
         this.logPanMode();
       }
@@ -920,11 +972,8 @@ export struct PlayerPage {
       this.scrubMs = gestureSeekTarget(this.panStartPosition, dx, width, this.durationMs);
       this.showHud('seek', formatPlaybackTime(this.scrubMs), '/ ' + formatPlaybackTime(this.durationMs), 0, HUD_HIDE_MS);
     } else if (this.panMode === 'volume') {
-      const next: number = clampNumber(this.panStartVolume + dy / (-height * 0.62), 0, 1);
-      if (Math.abs(next - this.volumeValue) >= 0.005) {
-        this.engine.setVolume(next);
-        this.syncFromEngine();
-      }
+      const requested: number = clampNumber(this.panStartVolume + dy / (-height * 0.62), 0, 1);
+      this.applyVolumePercent(requested);
       this.showHud('volume', '', this.muted ? '已静音' : '音量', this.volumeValue * 100, HUD_HIDE_MS);
     } else if (this.panMode === 'brightness') {
       const next: number = clampNumber(this.panStartBrightness + dy / (-height * 0.62), 0.01, 1);
@@ -1071,21 +1120,21 @@ export struct PlayerPage {
         Stack() {
           SymIcon({
             glyph: this.phase === PlayerPhase.PLAYING ? $r('sys.symbol.pause_fill') : $r('sys.symbol.play_fill'),
-            glyphSize: 32,
+            glyphSize: 26,
             glyphColor: this.phase === PlayerPhase.PLAYING ? C.paper : C.onFlame,
             glyphWeight: 700
           })
         }
-        .width(76)
-        .height(76)
+        .width(56)
+        .height(56)
         .borderRadius(C.pill)
         .backgroundColor(this.phase === PlayerPhase.PLAYING ? GLASS_DARK : C.flame)
         .border({ width: 1, color: this.phase === PlayerPhase.PLAYING ? GLASS_BORDER : C.flame })
-        .shadow({ radius: 18, color: 0x66000000, offsetX: 0, offsetY: 6 })
+        .shadow({ radius: 12, color: 0x59000000, offsetX: 0, offsetY: 4 })
       }
     }
-    .width(92)
-    .height(92)
+    .width(72)
+    .height(72)
     .accessibilityText(this.phase === PlayerPhase.PLAYING ? '暂停' : '播放')
     .onClick((): void => {
       this.togglePlayback();
@@ -1096,13 +1145,13 @@ export struct PlayerPage {
   replayButton() {
     Column({ space: 10 }) {
       Stack() {
-        SymIcon({ glyph: $r('sys.symbol.arrow_counterclockwise'), glyphSize: 30, glyphColor: C.onFlame, glyphWeight: 700 })
+        SymIcon({ glyph: $r('sys.symbol.arrow_counterclockwise'), glyphSize: 24, glyphColor: C.onFlame, glyphWeight: 700 })
       }
-      .width(72)
-      .height(72)
+      .width(56)
+      .height(56)
       .borderRadius(C.pill)
       .backgroundColor(C.flame)
-      .shadow({ radius: 18, color: 0x66000000, offsetX: 0, offsetY: 6 })
+      .shadow({ radius: 12, color: 0x59000000, offsetX: 0, offsetY: 4 })
       .accessibilityText('重新播放')
       .onClick((): void => {
         this.replayVideo();
@@ -1464,10 +1513,10 @@ export struct PlayerPage {
         if (this.controlsVisible && !this.locked) {
           Column()
             .width('100%')
-            .height(170)
+            .height(108)
             .linearGradient({
               angle: 180,
-              colors: [[0xCC000000, 0.0], [0x66000000, 0.55], [0x00000000, 1.0]]
+              colors: [[0xA6000000, 0.0], [0x3D000000, 0.55], [0x00000000, 1.0]]
             })
             .position({ x: 0, y: 0 })
             .hitTestBehavior(HitTestMode.None)
@@ -1475,12 +1524,12 @@ export struct PlayerPage {
 
           Column()
             .width('100%')
-            .height(230)
+            .height(152)
             .linearGradient({
               angle: 180,
-              colors: [[0x00000000, 0.0], [0x80000000, 0.48], [0xE6000000, 1.0]]
+              colors: [[0x00000000, 0.0], [0x47000000, 0.52], [0xA6000000, 1.0]]
             })
-            .position({ x: 0, y: Math.max(0, this.viewHeight - 230) })
+            .position({ x: 0, y: Math.max(0, this.viewHeight - 152) })
             .hitTestBehavior(HitTestMode.None)
             .enabled(false)
         }
