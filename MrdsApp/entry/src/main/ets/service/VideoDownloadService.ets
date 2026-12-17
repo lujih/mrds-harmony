@@ -31,8 +31,12 @@ export class VideoDownloadService {
 
   static async init(ctx: common.UIAbilityContext): Promise<void> {
     VideoDownloadService.dir = ctx.filesDir + '/videos';
-    if (!fs.accessSync(VideoDownloadService.dir)) {
-      fs.mkdirSync(VideoDownloadService.dir);
+    try {
+      if (!fs.accessSync(VideoDownloadService.dir)) {
+        fs.mkdirSync(VideoDownloadService.dir);
+      }
+    } catch (e) {
+      console.warn('VDL create dir failed');
     }
     VideoDownloadService.load();
     try {
@@ -163,13 +167,17 @@ export class VideoDownloadService {
     if (parts.length === 0) {
       return '';
     }
-    let expected: number = 0;
-    for (let i = 0; i < parts.length; i++) {
-      expected += fs.statSync(parts[i]).size;
-    }
-    if (fs.accessSync(out) && fs.statSync(out).size > expected * 0.9) {
-      // 已合并（解密后体积会略小于密文总和）
-      return out;
+    try {
+      let expected: number = 0;
+      for (let i = 0; i < parts.length; i++) {
+        expected += fs.statSync(parts[i]).size;
+      }
+      if (fs.accessSync(out) && fs.statSync(out).size > expected * 0.9) {
+        // 已合并（解密后体积会略小于密文总和）
+        return out;
+      }
+    } catch (e) {
+      return '';
     }
     const task: VideoDownload | null = VideoDownloadService.taskOf(itemId);
     if (task === null) {
@@ -315,19 +323,39 @@ export class VideoDownloadService {
   }
 
   private static async appendDecrypted(src: string, dstFd: number, info: HlsKey): Promise<void> {
-    const size: number = fs.statSync(src).size;
+    let size: number = 0;
+    try {
+      size = fs.statSync(src).size;
+    } catch (e) {
+      console.warn('VDL stat segment failed');
+      return;
+    }
     if (size <= 0) {
       return;
     }
     const buf: ArrayBuffer = new ArrayBuffer(size);
-    const r = fs.openSync(src, fs.OpenMode.READ_ONLY);
-    const n: number = fs.readSync(r.fd, buf);
-    fs.closeSync(r);
+    let r: fs.File | null = null;
+    let n: number = 0;
+    try {
+      r = fs.openSync(src, fs.OpenMode.READ_ONLY);
+      n = fs.readSync(r.fd, buf);
+    } catch (e) {
+      console.warn('VDL read segment failed');
+      return;
+    } finally {
+      if (r !== null) {
+        try {
+          fs.closeSync(r);
+        } catch (e) {
+          console.warn('VDL close segment failed');
+        }
+      }
+    }
     if (n <= 0) {
       return;
     }
     if (info.key.length !== 16) {
-      fs.writeSync(dstFd, buf, { offset: 0, length: n });
+      VideoDownloadService.writeSegment(dstFd, buf, 0, n);
       return;
     }
     try {
@@ -342,11 +370,19 @@ export class VideoDownloadService {
       await cipher.init(cryptoFramework.CryptoMode.DECRYPT_MODE, symKey, spec);
       const out: cryptoFramework.DataBlob = await cipher.doFinal({ data: new Uint8Array(buf, 0, n) });
       if (out.data !== undefined && out.data.length > 0) {
-        fs.writeSync(dstFd, out.data.buffer as ArrayBuffer, { offset: 0, length: out.data.length });
+        VideoDownloadService.writeSegment(dstFd, out.data.buffer as ArrayBuffer, 0, out.data.length);
       }
     } catch (e) {
       console.warn('decrypt segment failed');
-      fs.writeSync(dstFd, buf, { offset: 0, length: n });
+      VideoDownloadService.writeSegment(dstFd, buf, 0, n);
+    }
+  }
+
+  private static writeSegment(fd: number, data: ArrayBuffer, offset: number, length: number): void {
+    try {
+      fs.writeSync(fd, data, { offset: offset, length: length });
+    } catch (e) {
+      console.warn('VDL write segment failed');
     }
   }
 
@@ -464,19 +500,23 @@ export class VideoDownloadService {
   }
 
   private static copyDir(src: string, dst: string): void {
-    const names: string[] = fs.listFileSync(src);
-    for (let i = 0; i < names.length; i++) {
-      const sp: string = src + '/' + names[i];
-      const dp: string = dst + '/' + names[i];
-      const stat = fs.statSync(sp);
-      if (stat.isDirectory()) {
-        if (!fs.accessSync(dp)) {
-          fs.mkdirSync(dp);
+    try {
+      const names: string[] = fs.listFileSync(src);
+      for (let i = 0; i < names.length; i++) {
+        const sp: string = src + '/' + names[i];
+        const dp: string = dst + '/' + names[i];
+        const stat = fs.statSync(sp);
+        if (stat.isDirectory()) {
+          if (!fs.accessSync(dp)) {
+            fs.mkdirSync(dp);
+          }
+          VideoDownloadService.copyDir(sp, dp);
+        } else {
+          fs.copyFileSync(sp, dp);
         }
-        VideoDownloadService.copyDir(sp, dp);
-      } else {
-        fs.copyFileSync(sp, dp);
       }
+    } catch (e) {
+      console.warn('VDL copy dir failed');
     }
   }
 

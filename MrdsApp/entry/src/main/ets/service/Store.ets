@@ -349,7 +349,12 @@ export class Store {
     if (Store.pref === null) {
       return 0;
     }
-    const value: number = Store.pref.getSync('resume_' + id, 0) as number;
+    let value: number = 0;
+    try {
+      value = Store.pref.getSync('resume_' + id, 0) as number;
+    } catch (e) {
+      value = 0;
+    }
     Store.resumes.set(id, value);
     return value;
   }

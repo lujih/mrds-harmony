@@ -3,12 +3,12 @@ import { SymIcon } from '../SymIcon';
 import { clampNumber } from '../../player/PlayerOptions';
 
 /**
- * 轻量手势 HUD：音量、亮度、滑动 seek、双击快退/快进。
+ * 轻量手势 HUD：音量、亮度、滑动 seek、双击快退/快进、长按临时倍速。
  * 单行紧凑胶囊，只展示关键图标/数值，不遮挡大片画面，不参与命中测试。
  */
 @Component
 export struct PlayerHud {
-  /** volume | brightness | seek | forward | backward */
+  /** volume | brightness | seek | forward | backward | speed */
   @Prop kind: string = 'volume';
   @Prop title: string = '';
   @Prop subtitle: string = '';

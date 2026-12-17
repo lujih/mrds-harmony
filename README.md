@@ -7,7 +7,7 @@
   <img src="https://img.shields.io/badge/license-GPL--3.0-FF7CA2" alt="GPL-3.0">
 </p>
 
-<p align="center"><b>简体中文</b> · <a href="https://github.com/lujih/mrds-harmony/releases/tag/v1.8.4">GitHub Releases</a> · <a href="#源码运行">源码运行</a> · <a href="#license">License</a></p>
+<p align="center"><b>简体中文</b> · <a href="https://github.com/lujih/mrds-harmony/releases/tag/v1.8.5">GitHub Releases</a> · <a href="#源码运行">源码运行</a> · <a href="#license">License</a></p>
 
 ## 声明
 
@@ -25,7 +25,7 @@
 
 ## 版本说明
 
-### v1.8.4 · 当前公开版本（两条独立音量路线、窗口生命周期与 UI 修复）
+### v1.8.4 · 上一公开版本（两条独立音量路线、窗口生命周期与 UI 修复）
 
 - **右侧手势只调应用内音量**：撤回 v1.8.3 的复合音量/手势程序化驱动 AVVolumePanel。`onPanUpdate` 只更新本地 `volumeValue`/HUD，`onPanEnd → commitGestureVolume → AVPlayer.setVolume([0,1])` 一次性提交；真机 release 滑动手势只有一条 `app volume committed=0.598 systemVolumeUntouched=true` 与一条 `MrdsPlayer: volume=0.598`，无系统音量事件。
 - **系统音量由用户亲自操作**：底部扬声器按钮打开 `AVVolumePanel({})`，不传/不绑定 `volumeLevel`；只读 `PlayerSystemVolumeMonitor` 仅监听状态，不写系统音量也不回写 AVPlayer。亮度 HUD 继续显示真实 `brightnessPosition` actual，目标只由手势队列写入。
@@ -34,6 +34,12 @@
 - **发布验证**：ArkTS 0 error / 71 warning（warning 清理另行处理）；source contracts 30项、PlayerOptions6/6、UpdateService22/22；release 构建 37s044ms，HAP **992,638 bytes**，SHA-256 `0b9557b7567cfcc968c7f08639ace44a9c849980e64a13a0bcf9e26cdbe1596e`，验签成功并安装 Mate 60 Pro 复测。详见 [PLAYER-1.8.4.md](docs/PLAYER-1.8.4.md)。
 
 **下载 v1.8.4**：[Mrds-HarmonyOS-1.8.4.hap](https://github.com/lujih/mrds-harmony/releases/download/v1.8.4/Mrds-HarmonyOS-1.8.4.hap) · [GitHub 发布页](https://github.com/lujih/mrds-harmony/releases/tag/v1.8.4)
+
+**下载 v1.8.5**：[Mrds-HarmonyOS-1.8.5.hap](https://github.com/lujih/mrds-harmony/releases/download/v1.8.5/Mrds-HarmonyOS-1.8.5.hap) · [GitHub 发布页](https://github.com/lujih/mrds-harmony/releases/tag/v1.8.5)
+
+### v1.8.5 · 当前公开版本（增量步进系统音量、无黑膜播控、静音与长按倍速）
+
+已发布。ArkTS warnings 71→9：异常处理59→0、deprecated onScroll 3→0；剩余9条均为 `module.json5` 已声明的 INTERNET×8/VIBRATE×1 权限静态提醒（[WARNINGS-1.8.5.md](docs/WARNINGS-1.8.5.md)）。播放器右侧手势采用**增量步进**：自适应步长 `max(20vp, 屏高/档位数)`，真机 `52.31vp/档`、16档，`rawSteps=trunc(-dy/step)` 每跨完整步长才 `delta=rawSteps-appliedSteps` 并在当前档位增减；实测4→5→…→8逐档、≥15溢出档位不累积、最大档反向一步立即14/15。`AVVolumePanel.volumeLevel` 真实写系统音量，`position {-1,-1}` + `height(1)` 常驻挂载隐藏原生条，仅显示自定义胶囊；`updateUi=true` 隐藏自定义 HUD。不叠加 AVPlayer.setVolume。左侧窗口亮度 HUD/缓存/退出-1保持。**播控全屏旁扬声器已修为真实系统静音切换**：常驻隐藏 AVVolumePanel 写入，真机4/15→0/15→4/15并收到系统事件。**UI 最终版**：彻底移除上下黑色渐变蒙层，控件直接悬浮在画面上；进度行40vp+操作行42vp，底距6vp、底栏预留84vp，移除深色胶囊底与锁钮圆底，竖屏/横屏原生快照确认无黑膜且更紧凑（[UI-1.8.5.md](docs/UI-1.8.5.md)）。**长按临时2.0×倍速**：LongPressGesture 500ms 触发，`onActionEnd` 与 `onActionCancel` 共用恢复用户原选倍速；`speedDone` 真机确认 1.5×→2.0×→1.5×，HUD显示“2.0× 长按倍速中”（[PLAYER-LONGPRESS-1.8.5.md](docs/PLAYER-LONGPRESS-1.8.5.md)）。已通过 release 构建、签名校验与 Mate 60 Pro release 真机复测（[PLAYER-1.8.5.md](docs/PLAYER-1.8.5.md)）。
 
 ### v1.8.3 · 上一已发布版本（复合音量联动系统 + 真实亮度显示；音量路线已由 v1.8.4 纠正）
 
@@ -93,7 +99,7 @@
 
 | Release 资产 | 说明 |
 | --- | --- |
-| `Mrds-HarmonyOS-1.8.4.hap` | 当前版本唯一附件：release 模式构建的归档 HAP |
+| `Mrds-HarmonyOS-1.8.5.hap` | 当前版本唯一附件：release 模式构建的归档 HAP |
 
 > 从 v1.8.0 起不再上传 `mrds-latest.hap` 别名、`version.json`、`SHA256SUMS`、`release-notes.txt`、`LICENSE`、`THIRD-PARTY-NOTICES.md` 等附件；这些内容保留在源码仓库/tag 或由 `scripts/gen_dist.mjs` 在本地生成校验。v1.7.0/v1.7.1 发布页也已清理为各保留一个归档 `mrds-1.7.x.hap`；旧的 `/releases/latest/download/mrds-latest.hap` 与 release 内 `version.json` 固定 URL 不再提供，请使用本页版本化下载链接或 GitHub Releases API（应用内更新即走 API）。
 
@@ -171,13 +177,13 @@ devecocli ui screenshot --device <serial> --path shot.png
 Windows PowerShell 直接调用 `hdc` 安装：
 
 ```powershell
-hdc install -r dist\Mrds-HarmonyOS-1.8.4.hap
+hdc install -r dist\Mrds-HarmonyOS-1.8.5.hap
 hdc shell aa start -a EntryAbility -b com.mrds.app
 ```
 
 ### 发布
 
-- 当前公开发行包：v1.8.4 / versionCode 1000029；唯一附件 `Mrds-HarmonyOS-1.8.4.hap`；SHA-256 `0b9557b7567cfcc968c7f08639ace44a9c849980e64a13a0bcf9e26cdbe1596e`；大小 992,638 bytes（0.95 MB）。
+- 当前公开发行包：v1.8.5 / versionCode 1000030；唯一附件 `Mrds-HarmonyOS-1.8.5.hap`；SHA-256 `9c35e733b7a50b5951767069d1ca38c5d2a5238635c671e3ade57133894631c7`；大小 997,370 bytes（0.95 MB）。
 - 每个 Release 只上传一个版本化 HAP（Bika 单资产风格）；本地 `dist/version.json`、`SHA256SUMS` 等仅用于校验/存档，不作为 Release 附件。根 `version.json` 的 `url` 指向实际 tag 的版本化 HAP。
 - 正式发布步骤、版本不可变策略、签名/混淆边界与 Release 资产清单见 [docs/RELEASE.md](docs/RELEASE.md)；门禁见 [docs/TESTING.md](docs/TESTING.md)。
 

@@ -198,6 +198,7 @@ export class UpdateService {
 
   /** 远端通信能力：会话内不跟随重定向（只接受 API 的 200），无系统代理时直连。 */
   private static async viaRcp(): Promise<UpdateResponse> {
+    try {
     const session = rcp.createSession({ requestConfiguration: {
       proxy: 'no-proxy',
       transfer: { timeout: { connectMs: 8000, transferMs: 10000 }, autoRedirect: false }
@@ -209,8 +210,12 @@ export class UpdateService {
         body: response.toString() ?? '',
         headers: response.headers as Record<string, Object>
       };
-    } finally {
-      session.close();
+} finally {
+session.close();
+}
+    } catch (e) {
+      const err: Error = e as Error;
+      throw err;
     }
   }
 
@@ -236,11 +241,14 @@ export class UpdateService {
         options.usingProxy = custom;
       }
       const response: http.HttpResponse = await request.request(RELEASE_API, options);
-      return {
-        status: response.responseCode,
-        body: typeof response.result === 'string' ? response.result as string : '',
-        headers: response.header as Record<string, Object>
-      };
+    return {
+      status: response.responseCode,
+      body: typeof response.result === 'string' ? response.result as string : '',
+      headers: response.header as Record<string, Object>
+    };
+    } catch (e) {
+      const err: Error = e as Error;
+      throw err;
     } finally {
       request.destroy();
     }

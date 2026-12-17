@@ -120,11 +120,11 @@ export struct DetailPage {
   }
 
   private downloadVideo(): void {
-    this.getUIContext().getPromptAction().showToast({ message: '开始下载视频…', duration: 1200 });
+    this.toast('开始下载视频…');
     const url: string = this.detail.videoUrls.length > this.activeVideo ?
       this.detail.videoUrls[this.activeVideo] : this.detail.videoUrl;
     if (url.length === 0) {
-      this.getUIContext().getPromptAction().showToast({ message: '没有可下载的视频', duration: 1600 });
+      this.toast('没有可下载的视频');
       return;
     }
     VideoDownloadService.enqueue(this.itemId, url, this.detail.title.length > 0 ? this.detail.title : this.fallbackTitle)
@@ -164,10 +164,7 @@ export struct DetailPage {
     }
     const ok: boolean = await CommentService.post(this.itemId, 'App用户', text);
     if (!this.disposed) {
-      this.getUIContext().getPromptAction().showToast({
-        message: ok ? '评论已提交，等待审核' : '评论提交失败',
-        duration: 1600
-      });
+      this.toast(ok ? '评论已提交，等待审核' : '评论提交失败');
       if (ok) {
         this.loadComments();
       }
@@ -952,7 +949,7 @@ export struct DetailPage {
                 this.imageBudget += 8;
               }
             })
-            .onScroll((_scrollOffsetX: number, scrollOffsetY: number) => {
+            .onDidScroll((_scrollOffsetX: number, scrollOffsetY: number) => {
               const scrolled: boolean = scrollOffsetY > 20;
               if (scrolled !== this.topScrolled) {
                 this.topScrolled = scrolled;

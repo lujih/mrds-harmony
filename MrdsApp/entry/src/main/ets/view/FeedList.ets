@@ -314,7 +314,7 @@ export struct FeedList {
           .edgeEffect(EdgeEffect.Spring)
           .padding({ left: C.pageH + this.sidePad, right: C.pageH + this.sidePad })
           .clip(!this.penetrateBar)
-          .onScroll((_scrollOffsetX: number, scrollOffsetY: number) => {
+        .onDidScroll((_scrollOffsetX: number, scrollOffsetY: number) => {
             this.onScrollY(scrollOffsetY);
           })
           .onReachEnd(() => {

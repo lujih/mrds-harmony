@@ -157,9 +157,11 @@ export class HttpCache {
     let file: fs.File | null = null;
     let ok: boolean = false;
     try {
-      file = await fs.open(path, fs.OpenMode.READ_WRITE | fs.OpenMode.CREATE | fs.OpenMode.TRUNC);
-      await fs.write(file.fd, text);
-      ok = true;
+    file = await fs.open(path, fs.OpenMode.READ_WRITE | fs.OpenMode.CREATE | fs.OpenMode.TRUNC);
+    await fs.write(file.fd, text);
+    ok = true;
+    } catch (e) {
+      console.warn('HttpCache tmp write failed: ' + JSON.stringify(e));
     } finally {
       if (file !== null) {
         try {

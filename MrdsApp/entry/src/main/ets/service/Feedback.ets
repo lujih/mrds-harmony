@@ -14,7 +14,10 @@ export class Feedback {
       const operation: SnackBarOperationOptions = {};
       bar.show(icon, message, operation);
     } catch (e) {
-      ctx.getPromptAction().showToast({ message: msg, duration: 1800 });
+      try {
+        ctx.getPromptAction().showToast({ message: msg, duration: 1800 });
+      } catch (ignored) {
+      }
     }
   }
 }

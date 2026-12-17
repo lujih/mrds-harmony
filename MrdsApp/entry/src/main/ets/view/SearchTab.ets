@@ -83,17 +83,20 @@ export struct SearchTab {
     if (this.history.length === 0) {
       return;
     }
-    const res = await this.getUIContext().getPromptAction().showDialog({
-      title: '清空搜索记录',
-      message: '将删除本机全部搜索历史，操作不可恢复。',
-      buttons: [
-        { text: '取消', color: C.muted },
-        { text: '清空', color: C.flame }
-      ]
-    });
-    if (res.index === 1) {
-      await Store.clearSearch();
-      this.history = [];
+    try {
+      const res = await this.getUIContext().getPromptAction().showDialog({
+        title: '清空搜索记录',
+        message: '将删除本机全部搜索历史，操作不可恢复。',
+        buttons: [
+          { text: '取消', color: C.muted },
+          { text: '清空', color: C.flame }
+        ]
+      });
+      if (res.index === 1) {
+        await Store.clearSearch();
+        this.history = [];
+      }
+    } catch (e) {
     }
   }
 

@@ -64,6 +64,13 @@ export struct AboutPage {
     return 'v' + ParserConfig.version().toString();
   }
 
+  private toast(message: string, duration: number): void {
+    try {
+      this.getUIContext().getPromptAction().showToast({ message: message, duration: duration });
+    } catch (e) {
+    }
+  }
+
   /** 检查更新：独立访问公开 GitHub Release；网络/限流失败给出可操作提示，不阻塞页面。 */
   private async checkUpdate(): Promise<void> {
     if (this.checkingUpdate) {
@@ -71,8 +78,7 @@ export struct AboutPage {
     }
     this.checkingUpdate = true;
     this.updateHint = '正在连接 GitHub…';
-    const prompt = this.getUIContext().getPromptAction();
-    prompt.showToast({ message: '正在检查更新…', duration: 1200 });
+    this.toast('正在检查更新…', 1200);
     const proxy: UpdateProxy = new UpdateProxy();
     proxy.enabled = Store.proxyEnabled();
     proxy.host = Store.proxyHost();
@@ -84,10 +90,7 @@ export struct AboutPage {
     this.checkingUpdate = false;
     if (result.status === 'latest') {
       this.updateHint = '当前 v' + result.currentName + ' · 已是最新';
-      this.getUIContext().getPromptAction().showToast({
-        message: result.message.length > 0 ? result.message : '当前已是最新版本',
-        duration: 2200
-      });
+      this.toast(result.message.length > 0 ? result.message : '当前已是最新版本', 2200);
       return;
     }
     if (result.status === 'new') {
@@ -101,28 +104,31 @@ export struct AboutPage {
         message += '\nSHA-256：' + result.sha256.substring(0, 16) + '…';
       }
       message += '\n\n将在浏览器打开 GitHub Release 页面，请下载 HAP 并按说明使用相同签名覆盖安装。';
-      const res = await this.getUIContext().getPromptAction().showDialog({
-        title: '发现新版本 ' + result.versionName,
-        message: message,
-        buttons: [
-          { text: '稍后', color: C.muted },
-          { text: '查看发布页', color: C.flame }
-        ]
-      });
-      if (!this.disposed && res.index === 1 && result.url.length > 0) {
+      let openRelease: boolean = false;
+      try {
+        const res = await this.getUIContext().getPromptAction().showDialog({
+          title: '发现新版本 ' + result.versionName,
+          message: message,
+          buttons: [
+            { text: '稍后', color: C.muted },
+            { text: '查看发布页', color: C.flame }
+          ]
+        });
+        openRelease = res.index === 1;
+      } catch (e) {
+        openRelease = false;
+      }
+      if (!this.disposed && openRelease && result.url.length > 0) {
         const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
         const want: Want = { action: 'ohos.want.action.viewData', uri: result.url };
         ctx.startAbility(want).catch(() => {
-          this.getUIContext().getPromptAction().showToast({ message: '没有可用的浏览器，请复制链接手动打开', duration: 2000 });
+          this.toast('没有可用的浏览器，请复制链接手动打开', 2000);
         });
       }
       return;
     }
     this.updateHint = '检查失败 · 点击重试';
-    this.getUIContext().getPromptAction().showToast({
-      message: '检查失败：' + (result.message.length > 0 ? result.message : '更新服务不可用'),
-      duration: 2600
-    });
+    this.toast('检查失败：' + (result.message.length > 0 ? result.message : '更新服务不可用'), 2600);
   }
 
   build() {

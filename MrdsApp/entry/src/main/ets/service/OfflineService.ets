@@ -694,11 +694,20 @@ export class OfflineService {
   }
 
   private static writeText(path: string, text: string): void {
-    const file = fs.openSync(path, fs.OpenMode.READ_WRITE | fs.OpenMode.CREATE | fs.OpenMode.TRUNC);
+    let file: fs.File | null = null;
     try {
+      file = fs.openSync(path, fs.OpenMode.READ_WRITE | fs.OpenMode.CREATE | fs.OpenMode.TRUNC);
       fs.writeSync(file.fd, text);
+    } catch (e) {
+      console.warn('offline write failed ' + path);
     } finally {
-      fs.closeSync(file);
+      if (file !== null) {
+        try {
+          fs.closeSync(file);
+        } catch (e) {
+          console.warn('offline close failed ' + path);
+        }
+      }
     }
   }
 }

@@ -1,6 +1,6 @@
 # 文档索引
 
-> 公开 Releases 最新为 **`v1.8.4`（两条独立音量路线、实际亮度、常亮/退页恢复、详情续播条与按压态修复，已发布）**；每个 Release 参考 Bika HarmonyOS 只上传一个版本化 HAP。`docs/deep-review-2026-12-14/` 保留修复前审查基线与 1.7.0/1.7.1 修复记录；播放器架构见 [PLAYER-1.8.0.md](PLAYER-1.8.0.md)，遮罩/紧凑 HUD 见 [PLAYER-1.8.1.md](PLAYER-1.8.1.md)，v1.8.2 连续增益/真实起点与 v1.8.3 实际亮度读数历史记录保留；**当前最终方案见 [PLAYER-1.8.4.md](PLAYER-1.8.4.md) 与 [UI-1.8.4.md](UI-1.8.4.md)**。历史内部日志、抓取截图和过时调研不随公开仓库分发。
+> 公开 Releases 最新为 **`v1.8.5`（增量步进系统音量、无黑膜紧凑播控、真实静音、长按临时倍速与 warning清理，已发布）**；每个 Release 参考 Bika HarmonyOS 只上传一个版本化 HAP。`docs/deep-review-2026-12-14/` 保留修复前审查基线与 1.7.0/1.7.1 修复记录；播放器架构见 [PLAYER-1.8.0.md](PLAYER-1.8.0.md)，遮罩/紧凑 HUD 见 [PLAYER-1.8.1.md](PLAYER-1.8.1.md)，v1.8.2 连续增益/真实起点与 v1.8.3 实际亮度读数历史记录保留；**当前最终方案见 [PLAYER-1.8.4.md](PLAYER-1.8.4.md) 与 [UI-1.8.4.md](UI-1.8.4.md)**。历史内部日志、抓取截图和过时调研不随公开仓库分发。
 
 ## 当前文档（改代码时同步维护）
 
@@ -17,6 +17,10 @@
 | [PLAYER-1.8.3.md](PLAYER-1.8.3.md) | v1.8.3（历史）：AVVolumePanel+AVPlayer复合音量、实际亮度；复合音量路线已由 v1.8.4 撤回 |
 | [PLAYER-1.8.4.md](PLAYER-1.8.4.md) | **v1.8.4 当前公开最新**：两条独立音量路线、挂载常亮/退页固定-1、release构建与真机记录 |
 | [UI-1.8.4.md](UI-1.8.4.md) | **v1.8.4 当前公开 UI修复**：详情续播条滑动隐藏/停止恢复；我的页/设置页按压泛白改用受控触摸态并显式清零 |
+| [WARNINGS-1.8.5.md](WARNINGS-1.8.5.md) | **v1.8.5 当前公开最新 / 1000030**：ArkTS warning 71→9（异常处理59、deprecated onScroll 3已清理；保留9条已声明权限静态提醒）；已发布 |
+| [PLAYER-1.8.5.md](PLAYER-1.8.5.md) | **v1.8.5 当前公开最新 播放器路线**：华为视频式右侧手势驱动 AVVolumePanel 真实系统档位、不叠加 AVPlayer.setVolume；左侧窗口亮度 HUD/缓存/退出-1；真机日志；待发布 |
+| [UI-1.8.5.md](UI-1.8.5.md) | **v1.8.5 当前公开最新 播控UI/静音修复**：隐藏面板常驻挂载+真实系统静音/恢复上次档位；华为视频式无黑膜轻量悬浮层、无深色胶囊底、进度行40vp/操作行42vp更紧凑；原生快照与日志 |
+| [PLAYER-LONGPRESS-1.8.5.md](PLAYER-LONGPRESS-1.8.5.md) | **v1.8.5 当前公开最新 长按倍速**：LongPressGesture 500ms临时2.0×、speedDone确认、onActionEnd/Cancel恢复用户原选倍速（真机1.5×→2.0×→1.5×）及紧凑HUD |
 | [TESTING.md](TESTING.md) | 测试入口、真实基线、更新检查/播放器行为测试、必跑真机清单 |
 | [RELEASE.md](RELEASE.md) | 版本不可变、release 构建/签名、GitHub Release 发包步骤 |
 | [distribution.md](distribution.md) | 发布流程已迁移到 RELEASE.md 的入口说明 |

@@ -73,8 +73,12 @@ export class Diag {
   static async setCrashNote(note: string): Promise<void> {
     Diag.crashNote = note;
     if (Diag.pref !== null) {
-      await Diag.pref.put('crashNote', note);
-      await Diag.pref.flush();
+      try {
+        await Diag.pref.put('crashNote', note);
+        await Diag.pref.flush();
+      } catch (e) {
+        // 崩溃备注落盘失败不能影响主流程
+      }
     }
   }
 

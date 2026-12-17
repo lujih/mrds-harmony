@@ -38,7 +38,11 @@ struct Index {
 
   aboutToAppear(): void {
     Nav.bind(this.pageStack);
-    this.screenW = this.getUIContext().px2vp(display.getDefaultDisplaySync().width);
+    try {
+      this.screenW = this.getUIContext().px2vp(display.getDefaultDisplaySync().width);
+    } catch (e) {
+      this.screenW = 390;
+    }
   }
 
   private switchTo(index: number): void {

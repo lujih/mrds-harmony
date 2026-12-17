@@ -124,7 +124,7 @@ export struct SettingsPage {
       return;
     }
     this.discovering = true;
-    this.getUIContext().getPromptAction().showToast({ message: '正在从官方公告页同步最新地址…', duration: 1500 });
+    this.toast('正在从官方公告页同步最新地址…', 1500);
     try {
       let hosts: string[] = await SiteService.fetchRouteLines();
       if (hosts.length === 0) {
@@ -145,7 +145,7 @@ export struct SettingsPage {
       }
     } catch (e) {
       const err = e as Error;
-      this.getUIContext().getPromptAction().showToast({ message: '获取失败：' + err.message, duration: 1800 });
+      this.toast('获取失败：' + err.message, 1800);
     }
     this.discovering = false;
   }
@@ -153,7 +153,7 @@ export struct SettingsPage {
   private async switchLine(url: string): Promise<void> {
     await Store.setBase(url);
     SiteService.resetSession();
-    this.getUIContext().getPromptAction().showToast({ message: '已切换线路，返回首页下拉刷新', duration: 1800 });
+    this.toast('已切换线路，返回首页下拉刷新', 1800);
   }
 
   private async probeAll(): Promise<void> {
@@ -434,92 +434,64 @@ export struct SettingsPage {
       }
     }
     this.offlineList = OfflineService.entries();
-    this.getUIContext().getPromptAction().showToast({
-      message: queued > 0 ? '已加入 ' + queued.toString() + ' 条离线缓存' : '收藏已全部缓存或队列中',
-      duration: 1800
-    });
+    this.toast(queued > 0 ? '已加入 ' + queued.toString() + ' 条离线缓存' : '收藏已全部缓存或队列中', 1800);
   }
 
   private async healthCheck(): Promise<void> {
-    this.getUIContext().getPromptAction().showToast({ message: '正在检测线路…', duration: 1200 });
+    this.toast('正在检测线路…', 1200);
     const report = await SiteHealth.checkAndHeal();
     this.refreshRouteStatus();
-    this.getUIContext().getPromptAction().showToast({ message: report.message, duration: 2200 });
+    this.toast(report.message, 2200);
   }
 
   private async refreshParser(): Promise<void> {
     const ok: boolean = await ParserConfig.refresh();
-    this.getUIContext().getPromptAction().showToast({
-      message: ok ? '解析规则已更新到 v' + ParserConfig.version().toString() +
-        ' · ' + ParserConfig.updatedAt() : '规则更新失败，继续使用本地规则',
-      duration: 2000
-    });
+    this.toast(ok ? '解析规则已更新到 v' + ParserConfig.version().toString() +
+      ' · ' + ParserConfig.updatedAt() : '规则更新失败，继续使用本地规则', 2000);
   }
 
   private async showDiag(): Promise<void> {
     await Diag.flush();
-    await this.getUIContext().getPromptAction().showDialog({
-      title: '诊断信息（仅本机）',
-      message: Diag.summary(),
-      buttons: [{ text: '知道了', color: C.flame }]
-    });
+    try {
+      await this.getUIContext().getPromptAction().showDialog({
+        title: '诊断信息（仅本机）',
+        message: Diag.summary(),
+        buttons: [{ text: '知道了', color: C.flame }]
+      });
+    } catch (e) {
+    }
   }
 
   /** 清空全部离线缓存（与 confirmClearCache 同一套对话框风格） */
   private async manageOffline(): Promise<void> {
     const count: number = OfflineService.count();
-    const res = await this.getUIContext().getPromptAction().showDialog({
-      title: '清空全部离线缓存',
-      message: '将删除 ' + count.toString() + ' 条已缓存内容，操作不可恢复。',
-      buttons: [
-        { text: '取消', color: C.muted },
-        { text: '清空', color: C.flame }
-      ]
-    });
-    if (res.index === 1) {
+    const decision: number = await this.askConfirm('清空全部离线缓存',
+      '将删除 ' + count.toString() + ' 条已缓存内容，操作不可恢复。', '清空');
+    if (decision === 1) {
       const removed: number = OfflineService.clear();
       this.offlineList = OfflineService.entries();
-      this.getUIContext().getPromptAction().showToast({
-        message: '已清除 ' + removed.toString() + ' 条离线缓存',
-        duration: 1600
-      });
+      this.toast('已清除 ' + removed.toString() + ' 条离线缓存', 1600);
     }
   }
   private async confirmClearCache(): Promise<void> {
     const size: number = HttpCache.size();
-    const res = await this.getUIContext().getPromptAction().showDialog({
-      title: '清除页面缓存',
-      message: '将清理 ' + Math.round(size / 1024).toString() + ' KB 图片缓存，操作不可恢复。',
-      buttons: [
-        { text: '取消', color: C.muted },
-        { text: '清除', color: C.flame }
-      ]
-    });
-    if (res.index === 1) {
+    const decision: number = await this.askConfirm('清除页面缓存',
+      '将清理 ' + Math.round(size / 1024).toString() + ' KB 图片缓存，操作不可恢复。', '清除');
+    if (decision === 1) {
       const count: number = HttpCache.clear();
-      this.getUIContext().getPromptAction().showToast({
-        message: '已清理 ' + count.toString() + ' 个缓存文件',
-        duration: 1600
-      });
+      this.toast('已清理 ' + count.toString() + ' 个缓存文件', 1600);
     }
   }
 
   private async confirmClear(name: string, history: boolean): Promise<void> {
-    const res = await this.getUIContext().getPromptAction().showDialog({
-      title: '清除' + name,
-      message: '此操作不可恢复，确认继续？',
-      buttons: [
-        { text: '取消', color: C.muted },
-        { text: '清除', color: C.flame }
-      ]
-    });
-    if (res.index === 1) {
+    const decision: number = await this.askConfirm('清除' + name, '此操作不可恢复，确认继续？', '清除');
+    if (decision === 1) {
       if (history) {
         await Store.clearHistory();
       } else {
         await Store.clearSearch();
       }
-      this.getUIContext().getPromptAction().showToast({ message: name + '已清除', duration: 1500 });
+      this.toast(name + '已清除', 1500);
     }
   }
 
@@ -546,7 +518,7 @@ export struct SettingsPage {
     DomainResolver.clearCache();
     SiteService.resetSession();
     this.refreshRouteStatus();
-    this.getUIContext().getPromptAction().showToast({ message: '已清除线路缓存', duration: 1500 });
+    this.toast('已清除线路缓存', 1500);
   }
 
   private refreshRouteStatus(): void {
@@ -567,6 +539,29 @@ export struct SettingsPage {
       return '—';
     }
     return this.latency[idx];
+  }
+
+  private toast(message: string, duration: number): void {
+    try {
+      this.getUIContext().getPromptAction().showToast({ message: message, duration: duration });
+    } catch (e) {
+    }
+  }
+
+  private async askConfirm(title: string, message: string, confirmText: string): Promise<number> {
+    try {
+      const res = await this.getUIContext().getPromptAction().showDialog({
+        title: title,
+        message: message,
+        buttons: [
+          { text: '取消', color: C.muted },
+          { text: confirmText, color: C.flame }
+        ]
+      });
+      return res.index;
+    } catch (e) {
+      return -1;
+    }
   }
 
   private trackRowPress(key: string, event: TouchEvent): void {

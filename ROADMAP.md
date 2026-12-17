@@ -36,3 +36,7 @@
 - v1.8.2 已按用户纠正恢复 AVPlayer `[0,1]` 连续浮点应用内音量（不再写系统整数音量、不再依赖 deprecated `AudioManager.setVolume`），修复亮度跟随系统时以真实 `brightnessPosition` 为起点、窗口接管后尾值必达与回读确认；保留 v1.8.1 轻遮罩/紧凑 HUD。已完成 Mate 60 Pro debug/release 验证并发布 `Mrds-HarmonyOS-1.8.2.hap`，详见 [docs/PLAYER-1.8.2.md](docs/PLAYER-1.8.2.md)。
 - v1.8.3 已解决“应用音量未关联系统、亮度值与系统不符”真机反馈：官方 AVVolumePanel 组件联动系统媒体档位 + AVPlayer 连续浮点细调组成复合无级音量；亮度 HUD/手势起点改用真实 `brightnessPosition` 实际读数，与窗口请求 target 分离。已完成 release 真机验证并发布 `Mrds-HarmonyOS-1.8.3.hap`，详见 [docs/PLAYER-1.8.3.md](docs/PLAYER-1.8.3.md)。
 - v1.8.4 已按用户要求撤回复合/程序化驱动 AVVolumePanel，恢复两条独立音量路线；挂载常亮、退页固定恢复系统亮度-1；详情续播条滚动隐藏/停止显示；我的页/设置页按压态显式清零不再泛白。已完成 release 真机复测并发布 `Mrds-HarmonyOS-1.8.4.hap`，详见 [docs/PLAYER-1.8.4.md](docs/PLAYER-1.8.4.md) 与 [docs/UI-1.8.4.md](docs/UI-1.8.4.md)。ArkTS 71 warning清理在发布后另行处理。
+- v1.8.5 已发布：warning 71→9，异常处理59与deprecated onScroll 3已清理；剩余9条已声明权限静态提醒；已发布，详见 [docs/WARNINGS-1.8.5.md](docs/WARNINGS-1.8.5.md)。
+- v1.8.5 已发布：额外按用户指定的华为视频体验：右侧手势驱动 AVVolumePanel 系统档位且无 AVPlayer.setVolume 叠加；亮度窗口值/HUD/缓存恢复/退出-1真机通过；详见 [docs/PLAYER-1.8.5.md](docs/PLAYER-1.8.5.md)。
+- v1.8.5 已发布：播控UI/静音修复：扬声器经常驻隐藏 AVVolumePanel 真实切系统0档并恢复上次可听档，真机日志0/15↔4/15；横屏底栏改华为视频式轻量悬浮层，移除深色胶囊按钮底、锁钮无圆底、彻底移除黑色渐变蒙层并按40/42vp收紧底栏；详见 [docs/UI-1.8.5.md](docs/UI-1.8.5.md)，已随 `Mrds-HarmonyOS-1.8.5.hap` 发布。
+- v1.8.5 已发布：长按倍速：500ms LongPress 临时2.0×，speedDone确认，正常抬手/取消/相位中断兜底恢复用户原选倍速；真机1.5×→2.0×→1.5×通过，HUD显示“2.0× 长按倍速中”；详见 [docs/PLAYER-LONGPRESS-1.8.5.md](docs/PLAYER-LONGPRESS-1.8.5.md)，已随 `Mrds-HarmonyOS-1.8.5.hap` 发布。

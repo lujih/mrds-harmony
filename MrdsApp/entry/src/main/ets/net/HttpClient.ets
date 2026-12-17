@@ -266,8 +266,11 @@ export class HttpClient {
       const task: Promise<http.HttpResponse> = request.request(url, options);
       if (budget !== null) {
         return await budget.race(task);
-      }
-      return await task;
+    }
+    return await task;
+    } catch (e) {
+      const err: Error = e as Error;
+      throw err;
     } finally {
       if (budget === null || budget.release(request)) {
         HttpClient.destroyQuietly(request);
@@ -295,8 +298,11 @@ export class HttpClient {
       const code: number = resp.responseCode;
       if (code < 200 || code >= 300) {
         throw new Error('HTTP ' + code.toString());
-      }
-      return resp.result !== undefined && resp.result !== null ? resp.result.toString() : '';
+    }
+    return resp.result !== undefined && resp.result !== null ? resp.result.toString() : '';
+    } catch (e) {
+      const err: Error = e as Error;
+      throw err;
     } finally {
       HttpClient.destroyQuietly(req);
     }

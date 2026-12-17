@@ -170,6 +170,7 @@ export struct ListPage {
     if (this.items.length === 0) {
       return;
     }
+    try {
     if (this.mode === 'history') {
       const res = await this.getUIContext().getPromptAction().showDialog({
         title: '清空浏览历史',
@@ -213,8 +214,11 @@ export struct ListPage {
         for (let i = 0; i < ids.length; i++) {
           await Store.removeFavorite(ids[i]);
         }
-        this.sync();
-      }
+      this.sync();
+    }
+    }
+    } catch (e) {
+      // 系统确认弹窗不可用时保持数据不变
     }
   }
 
@@ -290,7 +294,7 @@ export struct ListPage {
           .padding({ left: C.pageH, right: C.pageH })
           // 不裁剪：内容可穿透到浮层顶栏下方（滚动模糊的前提）
           .clip(false)
-          .onScroll((_scrollOffsetX: number, scrollOffsetY: number) => {
+            .onDidScroll((_scrollOffsetX: number, scrollOffsetY: number) => {
             const scrolled: boolean = scrollOffsetY > 20;
             if (scrolled !== this.topScrolled) {
               this.topScrolled = scrolled;

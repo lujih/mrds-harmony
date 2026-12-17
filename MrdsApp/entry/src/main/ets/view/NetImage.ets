@@ -139,7 +139,15 @@ export struct NetImage {
 
   private apply(pm: image.PixelMap): void {
     this.pm = pm;
-    const info: image.ImageInfo = pm.getImageInfoSync();
+    let info: image.ImageInfo | null = null;
+    try {
+      info = pm.getImageInfoSync();
+    } catch (e) {
+      return;
+    }
+    if (info === null) {
+      return;
+    }
     if (info.size.width > 0 && info.size.height > 0) {
       this.imgRatio = info.size.height / info.size.width;
     }

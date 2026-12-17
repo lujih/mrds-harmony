@@ -16,7 +16,7 @@ const configVersion = siteConfig.match(/APP_VERSION:\s*string\s*=\s*'([^']+)'/)?
 assert.equal(version.versionName, name, 'version.json 与 app.json5 versionName 不一致');
 assert.equal(version.versionCode, code, 'version.json 与 app.json5 versionCode 不一致');
 assert.equal(configVersion, name, 'SiteConfig.APP_VERSION 与 app.json5 不一致');
-assert.ok(Number.isInteger(code) && code >= 1000029, '新修复版本必须递增 versionCode，不能复用已发布版本');
+assert.ok(Number.isInteger(code) && code >= 1000030, '新修复版本必须递增 versionCode，不能复用已发布版本');
 
 // 只有标记为已发布（带正式 SHA）的版本才强制校验 dist；未发布开发版本不把旧 dist 当当前产物。
 if (version.sha256) {

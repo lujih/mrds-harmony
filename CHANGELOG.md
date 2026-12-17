@@ -2,6 +2,19 @@
 
 > 从 1.7.0 起按版本记录净变化。仓库自 1.7.0 起全量开源（GPL-3.0），此前内部迭代历史不再随公开源码树分发。
 
+## [1.8.5] - 2026-12-18
+
+- 发布 v1.8.4 后单独处理 ArkTS warnings：59条可处理异常处理 + 3条 deprecated `onScroll` 全部清理，71→9；剩余9条为已在 `entry/src/main/module.json5` 声明的 INTERNET×8/VIBRATE×1 权限静态提醒，不采用被严格类型检查禁止的 `@ts-ignore`。`check arkts` exit0，debug构建与真机启动冒烟通过。已提交、推送并发布，详见 [docs/WARNINGS-1.8.5.md](docs/WARNINGS-1.8.5.md)。
+- **播放器采用华为视频式系统音量路线**：撤回 v1.8.4 的右侧手势仅应用内 AVPlayer 增益；右侧上下滑更新 `@State systemVolumeLevel` 整数档位并绑定 `AVVolumePanel({ volumeLevel, volumeParameter: { position: { x: -1, y: -1 } } }).height(1)`，原生音量条移出屏幕隐藏，系统组件仍写入真实媒体音量；仅显示自定义胶囊“系统音量 xx%”，监听 `updateUi` 同步物理键反馈。不再叠加 `AVPlayer.setVolume`。最终真机 `AVVolumePanel volumechange 6→11`、系统事件 `level=6/15…11/15 updateUi=false`、结束日志 `system volume gesture level=11/15`，截图无原生音量条、仅自定义 HUD 47%，无 MrdsPlayer volume 日志。底部扬声器显示当前系统音量 HUD。
+- **音量手势增量步进算法**：去掉按起点绝对换算；每次手势 `appliedVolumeSteps=0`，步长取 `max(20vp, viewHeight/(max-min+1))`，真机52.31vp/档×16档。`rawSteps=trunc(-dy/step)` 仅跨完整步长时变化，`delta=rawSteps-applied` 后 `systemVolumeLevel+delta` 截断。真机4→5→…→8逐档，每次仅一条系统写入；连续到最大15后继续上滑外溢不累积，反向一步 `rawSteps=-1 delta=-1 target=14/15` 系统立即降档并 `updateUi=false`。`updateUi=true` 时隐藏自定义 HUD 避免与原生条重复；`updateUi=false` 手势由自定义 HUD 反馈。亮度保持比例式窗口亮度。
+- **亮度改为华为视频式窗口口径并缓存**：移除实际 brightnessPosition HUD 回写；HUD“屏幕亮度”显示 `setWindowBrightness` 的窗口目标值，手势结束存 `AppStorage('videoBrightness')`；进入优先恢复缓存并写窗口，首次无缓存则取宿主显式窗口值或系统实际显示值并设为窗口值；退出固定 `-1` 归还。真机日志 init system display0.1216 → applied/window0.6424 → restored -1 → 再次进入 restored cached=0.6424 → restored -1。source contracts仍30项并已更新；只更新本地debug，已发布。详见 [docs/PLAYER-1.8.5.md](docs/PLAYER-1.8.5.md)。
+- **播控全屏旁音量/静音按钮修复**：隐藏 AVVolumePanel 改为页面存续常驻挂载，静态 `volumeLevel` 修改可稳定由系统写入。`toggleSystemMute` 记录上次可听档位，非静音时切系统最小档，静音时恢复上次档位（无缓存则中档）；真机日志 `target=0/15 restoreCache=4`→`AVVolumePanel volumechange 0`→系统事件`level=0/15`，再次点击`target=4/15`→`volumechange 4`→系统`level=4/15`，图标/HUD同步静音/音量。
+- **华为视频式播控UI（无黑膜紧凑版）**：进度行改为“当前时间+细进度线+总时长”同一行；底部操作行移除播放、倍速、画面比例的深色胶囊底，仅保留白图标/轻文字（播放、1.0×、适应、静音、全屏）；锁屏钮去掉圆底描边只留白色轮廓锁。**彻底移除上下全部 linearGradient 黑色压暗蒙层**，控件直接悬浮在画面上；进度行40vp、操作行42vp，安全底距6vp、底栏定位预留84vp，触控盒40~42vp、文字内边距7vp。Mate 60 Pro hdc原生快照实测竖屏/横屏均无黑膜且控件更贴底更紧凑。测试视频竖屏内容在横屏适应模式左右留黑属比例决定，可选择铺满。source contracts 31项；详见 [docs/UI-1.8.5.md](docs/UI-1.8.5.md)。
+- **长按临时倍速**：`GestureGroup(Exclusive)` 增加 `LongPressGesture({fingers:1,repeat:true,duration:500})`，先滑动仍走音量/亮度/seek，按住500ms才切临时2.0×。AVPlayer 新增 `speedDone` 监听与临时倍速API：`setTemporarySpeedByIndex` 保留用户 `speedIndex` 只调 `setSpeed(2.0×枚举)`；`restoreUserSpeed()` 按用户原选索引恢复。正常抬手 `onActionEnd`、打断 `onActionCancel`、相位离开PLAYING/缓冲/结束、页面销毁均兜底恢复。真机1.0×→2.0×→1.0×；设置面板选1.5×后长按日志 `request=2.0× userSpeed=1.5×`、`speedDone value=4 label=2.0×`，抬手 `restore userSpeed=1.5×`、`speedDone value=6 label=1.5×`；截图HUD“2.0× 长按倍速中”。source contracts 33项；详见 [docs/PLAYER-LONGPRESS-1.8.5.md](docs/PLAYER-LONGPRESS-1.8.5.md)。
+
+- **v1.8.5 最终发布事实**：`devecocli check arkts` exit0，52文件，0 error / 9 warning（仅已声明 INTERNET×8、VIBRATE×1 权限静态提醒）；`npm run check` exit0，source contracts 33项；release clean build 成功（23s299ms，33 tasks / 32 executed / 1 up-to-date），HAP `1.8.5 / 1000030 / debug=false / buildMode=release`，**997,370 bytes**，SHA-256 `9c35e733b7a50b5951767069d1ca38c5d2a5238635c671e3ade57133894631c7`，`hap-sign-tool verify-app` 通过。Mate 60 Pro 安装最终 release 包复测：启动/播放正常，长按 `temporarySpeed request=2.0× userSpeed=1.0×`→`speedDone value=4 label=2.0×`→`restore userSpeed=1.0×`→`speedDone value=1 label=1.0×`；右侧增量步进 `volume step length=52.31vp levels=16`、`rawSteps=1 target=6/15`、`rawSteps=2 target=7/15`，`AVVolumePanel volumechange 6→7`、系统事件 `level=6/15,7/15 updateUi=false`，无 MrdsPlayer.volume 叠加。GitHub Release只上传 `Mrds-HarmonyOS-1.8.5.hap`。
+
+
 ## [1.8.4] - 2026-12-17
 
 - **撤回 v1.8.3 的复合音量/程序化驱动 AVVolumePanel**。右侧上下滑只调应用内 AVPlayer：`onPanUpdate` 仅更新 `@State volumeValue`/HUD；`syncFromEngine` 在手势中不覆盖目标；`onPanEnd → commitGestureVolume → AVPlayer.setVolume(浮点[0,1])` 一次提交。本地 debug 真机日志每次手势仅一条提交（0.599、0.883），无系统音量事件、无 AVVolumePanel volumechange。

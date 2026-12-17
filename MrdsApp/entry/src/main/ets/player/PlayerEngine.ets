@@ -60,6 +60,8 @@ export class PlayerEngine {
   private aspectWidth: number = 0;
   private aspectHeight: number = 0;
   private speedIndex: number = PLAYER_DEFAULT_SPEED_INDEX;
+  private temporarySpeedActive: boolean = false;
+  private lastConfirmedSpeed: number = 0;
   private scaleIndex: number = PLAYER_DEFAULT_SCALE_INDEX;
   private volume: number = 1.0;
   private muted: boolean = false;
@@ -276,6 +278,12 @@ export class PlayerEngine {
       }
       this.onSeekDone(p, seekTime);
     });
+    p.on('speedDone', (speed: number) => {
+      if (!owned()) {
+        return;
+      }
+      this.onSpeedDone(speed);
+    });
     p.on('bufferingUpdate', (infoType: media.BufferingInfoType, value: number) => {
       if (!owned()) {
         return;
@@ -314,7 +322,8 @@ export class PlayerEngine {
       p.off('stateChange');
       p.off('timeUpdate');
       p.off('durationUpdate');
-      p.off('seekDone');
+    p.off('seekDone');
+    p.off('speedDone');
       p.off('bufferingUpdate');
       p.off('videoSizeChange');
       p.off('error');
@@ -547,6 +556,7 @@ export class PlayerEngine {
       this.positionMs = this.durationMs;
     }
     this.speedIndex = PLAYER_DEFAULT_SPEED_INDEX;
+    this.temporarySpeedActive = false;
     try {
       p.setSpeed(PLAYER_SPEED_OPTIONS[PLAYER_DEFAULT_SPEED_INDEX].speed);
     } catch (e) {
@@ -744,6 +754,7 @@ export class PlayerEngine {
     this.ended = false;
     this.intentPlaying = true;
     this.speedIndex = PLAYER_DEFAULT_SPEED_INDEX;
+    this.temporarySpeedActive = false;
     this.applyStoredSpeed(p);
     this.applyScale(p);
     this.seekInternal(p, 0, true);
@@ -807,11 +818,67 @@ export class PlayerEngine {
       return;
     }
     this.speedIndex = index;
+    this.temporarySpeedActive = false;
     const p: media.AVPlayer | null = this.player;
     if (p !== null) {
       this.applyStoredSpeed(p);
     }
     this.notify();
+  }
+
+  /** 长按临时倍速：不修改用户选择的 speedIndex，松手/取消时据此恢复。 */
+  setTemporarySpeedByIndex(index: number): boolean {
+    if (index < 0 || index >= PLAYER_SPEED_OPTIONS.length) {
+      return false;
+    }
+    const p: media.AVPlayer | null = this.player;
+    if (p === null) {
+      return false;
+    }
+    const state: string = p.state;
+    if (state !== 'prepared' && state !== 'playing' && state !== 'paused' && state !== 'completed') {
+      this.log('temporarySpeed ignored state=' + state);
+      return false;
+    }
+    const option = PLAYER_SPEED_OPTIONS[index];
+    try {
+      this.temporarySpeedActive = true;
+      p.setSpeed(option.speed);
+      this.log('temporarySpeed request=' + option.label + ' userSpeed=' + PLAYER_SPEED_OPTIONS[this.speedIndex].label);
+      return true;
+    } catch (e) {
+      this.temporarySpeedActive = false;
+      const err: BusinessError = e as BusinessError;
+      this.log('temporarySpeed failed code=' + (err.code ?? -1).toString());
+      return false;
+    }
+  }
+
+  /** 正常抬手或被打断：恢复用户之前选择的倍速，而非固定1.0×。 */
+  restoreUserSpeed(): void {
+    if (!this.temporarySpeedActive) {
+      return;
+    }
+    this.temporarySpeedActive = false;
+    const p: media.AVPlayer | null = this.player;
+    const label: string = PLAYER_SPEED_OPTIONS[this.speedIndex].label;
+    this.log('temporarySpeed restore userSpeed=' + label);
+    if (p !== null) {
+      this.applyStoredSpeed(p);
+    }
+  }
+
+  private onSpeedDone(speed: number): void {
+    this.lastConfirmedSpeed = speed;
+    let label: string = 'unknown';
+    for (let i = 0; i < PLAYER_SPEED_OPTIONS.length; i++) {
+      if (Number(PLAYER_SPEED_OPTIONS[i].speed) === speed) {
+        label = PLAYER_SPEED_OPTIONS[i].label;
+        break;
+      }
+    }
+    this.log('speedDone value=' + speed.toString() + ' label=' + label +
+      ' temporary=' + String(this.temporarySpeedActive));
   }
 
   private applyStoredSpeed(p: media.AVPlayer): void {

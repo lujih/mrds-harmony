@@ -22,10 +22,10 @@ export class PlayerSystemVolumeMonitor {
   private level: number = 0;
   private ready: boolean = false;
   private disposed: boolean = false;
-  private onChange: (percent: number, level: number, minLevel: number, maxLevel: number) => void;
+  private onChange: (percent: number, level: number, minLevel: number, maxLevel: number, updateUi: boolean) => void;
   private volumeEventCallback: ((event: audio.StreamVolumeEvent) => void) | null = null;
 
-  constructor(onChange: (percent: number, level: number, minLevel: number, maxLevel: number) => void) {
+  constructor(onChange: (percent: number, level: number, minLevel: number, maxLevel: number, updateUi: boolean) => void) {
     this.onChange = onChange;
   }
 
@@ -56,7 +56,7 @@ export class PlayerSystemVolumeMonitor {
       this.ready = true;
       this.log('system media volume monitor ready level=' + this.level.toString() + ' min=' + this.minLevel.toString() +
         ' max=' + this.maxLevel.toString());
-      this.emit();
+      this.emit(false);
     } catch (e) {
       const err: BusinessError = e as BusinessError;
       this.ready = false;
@@ -75,9 +75,9 @@ export class PlayerSystemVolumeMonitor {
     return clampNumber((level - this.minLevel) / (this.maxLevel - this.minLevel), 0, 1);
   }
 
-  private emit(): void {
+  private emit(updateUi: boolean): void {
     if (!this.disposed) {
-      this.onChange(this.getPercentFor(this.level), this.level, this.minLevel, this.maxLevel);
+      this.onChange(this.getPercentFor(this.level), this.level, this.minLevel, this.maxLevel, updateUi);
     }
   }
 
@@ -92,7 +92,7 @@ export class PlayerSystemVolumeMonitor {
     this.level = next;
     this.log('system volume event level=' + this.level.toString() + '/' + this.maxLevel.toString() +
       ' updateUi=' + String(event.updateUi));
-    this.emit();
+    this.emit(event.updateUi);
   }
 
   refresh(): void {
@@ -103,7 +103,7 @@ export class PlayerSystemVolumeMonitor {
       const actual: number = this.clampLevel(this.volumeManager.getVolumeByStream(this.streamUsage));
       if (actual !== this.level) {
         this.level = actual;
-        this.emit();
+        this.emit(false);
       }
     } catch (e) {
     }
