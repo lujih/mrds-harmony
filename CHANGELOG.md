@@ -2,16 +2,17 @@
 
 > 从 1.7.0 起按版本记录净变化。仓库自 1.7.0 起全量开源（GPL-3.0），此前内部迭代历史不再随公开源码树分发。
 
-## [1.8.6] - 未发布（沉浸光感、API20兼容与下载中心重构）
+## [1.8.6] - 2026-12-23（沉浸光感、API20兼容与下载中心重构）
 
 - **应用级与能力分级**：保留 entry `module.json5` 的 `ohos.arkui.UIMaterial.state=enable` 与 targetSdkVersion26.0.0；新增 `common/MaterialPolicy.ets`，通过 `uiMaterial.isImmersiveMaterialSupported()` 判断支持、`getGlobalMaterialLevel()` 记录系统材质档位、支持时缓存 `uiMaterial.Material`，不支持/异常安全回退。启动日志真机 `[MrdsMaterial] immersiveSupported=true globalLevel=1 appMetadata=enable`。
 - **组件级 systemMaterial**：设置页 `SettingsSwitchPill` 在支持设备改为原生 `Toggle({type:ToggleType.Switch,isOn})`，`.systemMaterial(MaterialPolicy.toggleMaterial())`+`.selectedColor(C.flame)`+白滑块，父行整行点击保留；真机关闭态深透玻璃轨道、开启态朱砂橙白滑块。无能力设备继续使用原自绘品牌开关，不强制系统蓝。
-- **范围与功耗把关**：HDS底部页签继续官方 IMMERSIVE+ADAPTIVE；系统 Dialog/Toast 默认材质已有；自绘 Navigation 标题不在生效范围不伪加，GlassPanel 已有 blur 不重复叠材质，播放器视频悬浮控件按功耗约束不启用系统材质。source contracts39项；仅本地debug真机验证，未发布，详见 [docs/IMMERSIVE-MATERIAL-1.8.6.md](docs/IMMERSIVE-MATERIAL-1.8.6.md)。
+- **范围与功耗把关**：HDS底部页签继续官方 IMMERSIVE+ADAPTIVE；系统 Dialog/Toast 默认材质已有；自绘 Navigation 标题不在生效范围不伪加，GlassPanel 已有 blur 不重复叠材质，播放器视频悬浮控件按功耗约束不启用系统材质。source contracts39项；真机验证，详见 [docs/IMMERSIVE-MATERIAL-1.8.6.md](docs/IMMERSIVE-MATERIAL-1.8.6.md)。
 - **向下兼容 HarmonyOS 6.0.0(API20)**：target保持26.0.0，compatible由26.0.0降至6.0.0(20)，debug manifest实测 minAPI60000020/target260000026。MaterialPolicy先判sdkApiVersion<26再触碰uiMaterial，设置Toggle旧设备自绘回退；HDS页签API23+用IMMERSIVE+ADAPTIVE，API20~22降级基础HdsTabs不调用barFloatingStyle/hdsMaterial；AVDownloader API26守卫，旧设备离线下载静默禁用；显示亮度查询不可用时保持跟随系统，不强制写50%。source contracts39项。按用户决定不做正式证书/商店签名包；旧系统分支仅编译/守卫验证未在API20~25设备实跑，工具链升级/profiler受环境限制，详见 [docs/COMPAT-API20-1.8.6.md](docs/COMPAT-API20-1.8.6.md)。
 - **下载中心重构（调研+鸿蒙API）**：启用DOWNLOAD_ENABLED，把休眠原型改造成应用内离线库。AVDownloaderManager单任务串行队列、默认Wi-Fi可显式允许蜂窝、30s超时、20条/2GB软上限；事件主驱动+1s轮询兜底采集字节/速度；暂停/继续/失败重试/取消/删除/清完成；taskId数值标准化、同步回调防丢失、completed清taskId防跨会话冲突、重启迁移旧任务与磁盘大小回填；下载完成暂存校验后复制到filesDir/videos并释放系统缓存。真机定位并修复两处阻塞：模块缺少`ohos.permission.GET_NETWORK_INFO`，系统下载器`GetDefaultNet`返回201后立即报“network not available”；详情页HTTP缓存复用旧HTML，内嵌签名m3u8过期后服务端返回400（X-Auth-Code:4），现详情页绕过页面缓存，重试前重新拉取详情刷新地址。离线播放改用`LocalMediaServer`在127.0.0.1提供改写后的m3u8、本地分片和下载完成时缓存的AES-128密钥，绕开Beta系统目录媒体源的GetRealPath错误。真机实测408.4MB与657.5MB视频完整下载、16字节密钥落盘、分片经本机服务连续播放；设置页保留独立离线管理/Wi-Fi开关/进度操作行，移除对外导出。ArkTS 0 error/7权限提醒，source contracts39项。详见 [docs/DOWNLOAD-REDESIGN-1.8.6.md](docs/DOWNLOAD-REDESIGN-1.8.6.md)。
 - **导航与离线入口整理**：关于入口从设置页迁到我的页；设置页移除图文离线缓存管理入口（收藏后默认自动缓存图文）；离线视频管理改为独立子页面，Wi-Fi 策略、任务操作与清理集中在子页，设置页只保留摘要入口。
 - **设置线路收敛为国内/海外两条**：发布页只解析「国内访问 / 海外访问」，删除内置镜像表、网关表和「单词 × 后缀」猜域；海外访问几乎不变作为兜底，国内访问随发布页轮换。入口若是跳转/导航页，只跟它自己列出的链接解析真实内容域（最多 4 个并发），不再盲猜域名。设置页显示「当前线路 · 国内访问」并逐条标注耗时，旧版只含 URL 的线路缓存直接丢弃重解析；切换线路仍撤销自定义优先、保留解析缓存，会话代次防止旧请求把 activeBase 钉回旧域名。
 - **线路检测去重**：顶栏「检测线路」与数据组「站点健康检查」合并到当前线路行的「检测」；一次动作探测入口与解析目标并显示耗时，当前线路失效时提示最快可用线路，不再保留三个重复入口。
+- **v1.8.6 发布事实**：versionCode 1000031 / versionName 1.8.6；release 模式构建（manifest `debug=false`、`buildMode=release`、minAPI 60000020、targetAPI 260000026、compileSdk 26.0.1.120），维护者本地调试证书签名，并在 Mate 60 Pro 安装启动。`devecocli check arkts` 0 error；`npm run check` 全 PASS；GitHub Release 唯一资产 `Mrds-HarmonyOS-1.8.6.hap`，1,044,545 bytes，SHA-256 `0a831302265b8c0868ecd62ad1c45a0e3f83409eaebf30801982806b84abb001`。已提交、推送并发布。
 
 
 
