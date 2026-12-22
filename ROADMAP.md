@@ -40,3 +40,4 @@
 - v1.8.5 已发布：额外按用户指定的华为视频体验：右侧手势驱动 AVVolumePanel 系统档位且无 AVPlayer.setVolume 叠加；亮度窗口值/HUD/缓存恢复/退出-1真机通过；详见 [docs/PLAYER-1.8.5.md](docs/PLAYER-1.8.5.md)。
 - v1.8.5 已发布：播控UI/静音修复：扬声器经常驻隐藏 AVVolumePanel 真实切系统0档并恢复上次可听档，真机日志0/15↔4/15；横屏底栏改华为视频式轻量悬浮层，移除深色胶囊按钮底、锁钮无圆底、彻底移除黑色渐变蒙层并按40/42vp收紧底栏；详见 [docs/UI-1.8.5.md](docs/UI-1.8.5.md)，已随 `Mrds-HarmonyOS-1.8.5.hap` 发布。
 - v1.8.5 已发布：长按倍速：500ms LongPress 临时2.0×，speedDone确认，正常抬手/取消/相位中断兜底恢复用户原选倍速；真机1.5×→2.0×→1.5×通过，HUD显示“2.0× 长按倍速中”；详见 [docs/PLAYER-LONGPRESS-1.8.5.md](docs/PLAYER-LONGPRESS-1.8.5.md)，已随 `Mrds-HarmonyOS-1.8.5.hap` 发布。
+- v1.8.6 本地进行中（未发布）：全面沉浸光感适配——应用级 enable/能力等级检测，设置页原生 Toggle systemMaterial+无能力品牌回退，HDS页签 IMMERSIVE+ADAPTIVE，自绘玻璃/视频层不重复叠材质；Mate 60 Pro 实测支持 true、globalLevel=1；详见 [docs/IMMERSIVE-MATERIAL-1.8.6.md](docs/IMMERSIVE-MATERIAL-1.8.6.md)，待明确发布指令。

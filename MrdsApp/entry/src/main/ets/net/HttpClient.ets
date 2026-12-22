@@ -215,6 +215,39 @@ export class HttpClient {
     return r.html;
   }
 
+  /** 二进制资源（如 HLS 密钥）：返回原始字节，供离线播放使用。 */
+  static async fetchBytes(url: string, referer: string = ''): Promise<ArrayBuffer> {
+    const request = http.createHttp();
+    try {
+      const header: Record<string, string> = { 'User-Agent': HttpClient.UA };
+      if (referer.length > 0) {
+        header['Referer'] = referer;
+      }
+      const options: http.HttpRequestOptions = {
+        method: http.RequestMethod.GET,
+        header: header,
+        connectTimeout: 10000,
+        readTimeout: 10000,
+        expectDataType: http.HttpDataType.ARRAY_BUFFER,
+        usingCache: false,
+        maxRedirects: 5,
+        addressFamily: http.AddressFamily.ONLY_V4
+      };
+      HttpClient.applyProxy(options);
+      const resp: http.HttpResponse = await request.request(url, options);
+      const code: number = resp.responseCode;
+      if (code < 200 || code >= 300) {
+        throw new Error('HTTP ' + code.toString());
+      }
+      if (resp.result instanceof ArrayBuffer) {
+        return resp.result;
+      }
+      throw new Error('unexpected key payload');
+    } finally {
+      HttpClient.destroyQuietly(request);
+    }
+  }
+
   private static async once(url: string, referer: string,
     connectTimeout: number = 15000, readTimeout: number = 25000,
     extraHeaders: Record<string, string> = {},

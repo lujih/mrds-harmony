@@ -10,8 +10,7 @@ import { SiteConfig } from '../common/SiteConfig';
  */
 export class Store {
   static readonly DEFAULT_BASE: string = SiteConfig.DEFAULT_BASE;
-  static readonly MIRRORS: string[] = SiteConfig.MIRRORS;
-  static readonly SEEDS: string[] = SiteConfig.SEEDS;
+  static readonly OFFICIAL_LINES: string[] = SiteConfig.OFFICIAL_LINES;
 
   private static pref: preferences.Preferences | null = null;
   private static favs: FavoriteRecord[] = [];

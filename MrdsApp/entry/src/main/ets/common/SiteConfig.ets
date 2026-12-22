@@ -4,53 +4,15 @@
  */
 export class SiteConfig {
   // ---------- 官方入口 ----------
-  static readonly DEFAULT_BASE: string = 'https://www.mrds66.com';
+  /** 国内访问：发布页上的地址会不定时轮换，真实值由 DomainResolver 解析。 */
+  static readonly DOMESTIC_LINE: string = 'https://mrds114.com';
+  /** 海外访问：几乎不变，国内访问不可达时兜底。 */
+  static readonly OVERSEAS_LINE: string = 'https://mrds.com';
+  static readonly OFFICIAL_LINES: string[] = [SiteConfig.DOMESTIC_LINE, SiteConfig.OVERSEAS_LINE];
+  static readonly DEFAULT_BASE: string = SiteConfig.DOMESTIC_LINE;
 
   /** 离线视频下载暂时搁置：关闭入口与后台任务 */
-  static readonly DOWNLOAD_ENABLED: boolean = false;
-  static readonly MIRRORS: string[] = [
-    'https://www.mrds66.com',
-    'https://mrds.com',
-    'https://anxiety.ulnvathjr.cc',
-    'https://mrdsy9.com',
-    'https://mrdsv5.com',
-    'https://mrdsv6.com',
-    'https://mrdsv7.com',
-    'https://mrdsv4.com',
-    'https://mrdst1.com'
-  ];
-
-  /** 解析用种子：canonical 优先，网关兜底 */
-  static readonly SEEDS: string[] = [
-    'https://www.mrds66.com',
-    'https://mrds.com',
-    'https://anxiety.ulnvathjr.cc',
-    'https://mrdsy9.com',
-    'https://mrdsv5.com',
-    'https://mrdsv6.com',
-    'https://mrdsv7.com',
-    'https://mrdsv4.com',
-    'https://mrdst1.com'
-  ];
-
-  /** 真正的 JS 跳转网关（canonical 不在此列） */
-  static readonly GATEWAYS: string[] = [
-    'https://mrdsy9.com',
-    'https://mrdsv5.com',
-    'https://mrdsv6.com',
-    'https://mrdsv7.com',
-    'https://mrdsv4.com',
-    'https://mrdst1.com'
-  ];
-
-  /** 通配子域的单词表（3 条线路中转页使用随机单词 + 固定后缀） */
-  static readonly DOMAIN_WORDS: string[] = [
-    'actual', 'adviser', 'bear', 'angry', 'alone', 'area',
-    'cap', 'below', 'big', 'cat', 'beyond', 'aide', 'ancient'
-  ];
-
-  /** 动态解析失败时的静态后缀兜底 */
-  static readonly FALLBACK_SUFFIXES: string[] = ['baabfkmxe.cc', 'txapgzcyw.cc', 'kgkwmqvvs.cc'];
+  static readonly DOWNLOAD_ENABLED: boolean = true;
 
   // ---------- 图床 AES-128-CBC（与站点 tbxw/zzz.js 一致） ----------
   static readonly IMAGE_KEY: Uint8Array = new Uint8Array([
@@ -77,5 +39,5 @@ export class SiteConfig {
 
   static readonly CHANNEL_PARSER_URL: string = '';
 
-  static readonly APP_VERSION: string = '1.8.5';
+  static readonly APP_VERSION: string = '1.8.6';
 }

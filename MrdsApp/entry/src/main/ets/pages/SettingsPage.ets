@@ -1,60 +1,43 @@
 import { HdsNavDestination } from '@kit.UIDesignKit';
-import { SymIcon } from '../view/SymIcon';
 import { AmbientGlow, GlassPanel, RoundBackButton } from '../view/LightChrome';
+import { SettingsSwitchPill } from '../view/SettingsSwitchPill';
 import { C, Light } from '../common/Theme';
-import { HttpClient } from '../net/HttpClient';
 import { Diag } from '../service/Diag';
 import { HttpCache } from '../service/HttpCache';
-import { OfflineEntry, OfflineService } from '../service/OfflineService';
-import { DomainResolver, RouteStatus } from '../service/DomainResolver';
+import { OfflineService } from '../service/OfflineService';
+import { VideoDownloadService } from '../service/VideoDownloadService';
+import { DomainResolver, RouteLine, RouteStatus } from '../service/DomainResolver';
 import { ParserConfig } from '../service/ParserConfig';
-import { SiteHealth } from '../service/SiteHealth';
+import { HealthItem, HealthReport, SiteHealth } from '../service/SiteHealth';
 import { SiteService } from '../service/SiteService';
 import { Nav } from '../service/Nav';
 import { Store } from '../service/Store';
-import { SiteConfig } from '../common/SiteConfig';
 
 /**
  * 设置页视觉补充值：光感令牌（Light）之外的本地档位，集中定义避免散落。
  */
-const SETTINGS_SWITCH_TRACK_OFF: string = '#3A3A42';
-const SETTINGS_SWITCH_KNOB_OFF: string = '#B9B2A6';
 const SETTINGS_ROW_DIVIDER: string = Light.hairline;
 
-/**
- * 设置页开关（沉浸光感）：48×28 胶囊 + 22 圆点，系统设置同款尺寸。
- * 开态朱砂底 + 白色圆点（品牌唯一色只落在开态与当前线路状态），
- * 关态深灰底 + 暖灰圆点；圆点位移动画 120ms 由所在行点击统一触发。
- */
-@Component
-struct SettingsSwitchPill {
-  @Prop isOn: boolean = false;
+/** 备用线路行：URL 与最近一次探测结果同存，避免下标数组错位。 */
+class SettingsRouteRow {
+  url: string = '';
+  label: string = '';
+  target: string = '';
+  latency: string = '未检测';
 
-  build() {
-    Row() {
-      Row()
-        .width(22)
-        .height(22)
-        .borderRadius(11)
-        .backgroundColor(this.isOn ? '#FFFFFF' : SETTINGS_SWITCH_KNOB_OFF)
-    }
-    .width(48)
-    .height(28)
-    .padding(3)
-    .borderRadius(C.pill)
-    .backgroundColor(this.isOn ? C.flame : SETTINGS_SWITCH_TRACK_OFF)
-    .justifyContent(this.isOn ? FlexAlign.End : FlexAlign.Start)
-    .animation({ duration: C.durPress, curve: Curve.EaseOut })
-    .hitTestBehavior(HitTestMode.None)
-    .accessibilityLevel('no')
+  constructor(url: string, label: string, target: string, latency: string) {
+    this.url = url;
+    this.label = label;
+    this.target = target;
+    this.latency = latency;
   }
 }
 
 /**
- * 设置页（沉浸光感版）：四组面板（线路 / 网络 / 播放 / 数据）+ 关于入口组，对应后端设置项。
+ * 设置页（沉浸光感版）：线路 / 网络 / 播放 / 离线视频入口 / 数据分组，对应后端设置项。
  * 视觉按鸿蒙7 光感语言：环境光晕背景（AmbientGlow）、透至状态栏的玻璃顶栏、
  * 玻璃浮卡分组（GlassPanel）、分节标题+一句口径说明、60 高「主文案 + 副文案 + 右侧值区」行；
- * 危险动作只保留文字层级。检查更新与版本详情已迁到关于页（AboutPage），本页只留入口行。
+ * 危险动作只保留文字层级。检查更新与版本详情在关于页（AboutPage），入口已迁到我的页。
  * 业务逻辑（保存 / 校验 / Toast / 二次确认）与原实现一致。
  */
 @Component
@@ -65,20 +48,14 @@ export struct SettingsPage {
   @State proxyOn: boolean = Store.proxyEnabled();
   @State proxyHost: string = Store.proxyHost();
   @State proxyPort: number = Store.proxyPort();
-  @State latency: string[] = [];
+  @State mirrorRows: SettingsRouteRow[] = [];
   @State probing: boolean = false;
   @State discovering: boolean = false;
-  @StorageProp('offlineQueued') offlineQueued: number = 0;
-  @StorageProp('offlineRunning') offlineRunning: boolean = false;
-  @StorageProp('offlineDone') offlineDone: number = 0;
-  @StorageProp('offlineTotal') offlineTotal: number = 0;
+  @StorageProp('downloadRev') downloadRev: number = 0;
+  @StorageProp('videoDownloadSupported') videoDownloadSupported: boolean = false;
   @State mirrorExpanded: boolean = false;
   @State customExpanded: boolean = false;
-  @State offlineList: OfflineEntry[] = [];
-  /** 离线明细默认收起：设计稿数据组只有一行「离线缓存 + 管理」，展开后才逐条删除 */
-  @State offlineExpanded: boolean = false;
   @State customLine: string = '';
-  @State routeActive: string = '';
   @State routeCache: string[] = [];
   @State routeAge: string = '';
   @State routeLatency: string = '';
@@ -86,7 +63,7 @@ export struct SettingsPage {
   @State pressedRow: string = '';
 
   aboutToAppear(): void {
-    this.offlineList = OfflineService.entries();
+    this.downloadRev = AppStorage.get<number>('downloadRev') ?? 0;
     this.customLine = Store.customLine();
     this.refreshRouteStatus();
   }
@@ -97,26 +74,84 @@ export struct SettingsPage {
     return active.length > 0 ? active : this.baseUrl;
   }
 
+  /** 当前线路标题：能识别出国内/海外时带上标签 */
+  private lineTitle(): string {
+    const label: string = DomainResolver.labelOf(this.displayBase());
+    return label.length > 0 ? '当前线路 · ' + label : '当前线路';
+  }
+
   /** 状态栏避让高度（沉浸式布局由 EntryAbility 下发 px，这里换算成 vp） */
   private topInset(): number {
     return this.getUIContext().px2vp(this.topAvoid);
   }
 
-  /** 离线缓存副文案：进度 / 排队 / 落盘统计三态 */
-  private offlineSub(): string {
-    if (this.offlineRunning) {
-      return '缓存中 ' + this.offlineDone.toString() + ' / ' + this.offlineTotal.toString();
+  private downloadSub(): string {
+    // 读取响应式 revision，服务发布进度后此摘要随之刷新。
+    if (this.downloadRev < 0) {
+      return '';
     }
-    if (this.offlineQueued > 0) {
-      return '排队 ' + this.offlineQueued.toString() + ' 条';
+    if (!this.videoDownloadSupported) {
+      return '当前系统仅支持图文离线缓存';
     }
-    return OfflineService.count().toString() + ' 条 · ' + (OfflineService.size() / 1048576).toFixed(1) + ' MB';
+    const n: number = VideoDownloadService.count();
+    const active: number = VideoDownloadService.activeCount();
+    const bytes: string = VideoDownloadService.formatBytes(VideoDownloadService.totalBytes());
+    return active > 0 ? (n.toString() + ' 个已缓存 · ' + active.toString() + ' 项待处理 · ' + bytes) :
+      (n.toString() + ' 个已缓存 · ' + bytes);
   }
+
 
   /** 线路缓存副文案：条数 + 缓存年龄（+ 最近一次内容探测结果） */
   private routeSub(): string {
-    const base: string = '缓存 ' + this.routeCache.length.toString() + ' 条 · ' + this.routeAge;
+    const base: string = '官方线路 ' + this.routeCache.length.toString() + ' 条 · ' + this.routeAge;
     return this.routeLatency.length > 0 ? base + ' · 探测 ' + this.routeLatency : base;
+  }
+
+  private normalizeOrigin(url: string): string {
+    let out: string = url.trim();
+    while (out.length > 0 && out.charAt(out.length - 1) === '/') {
+      out = out.substring(0, out.length - 1);
+    }
+    return out;
+  }
+
+  /** 备用列表 = 自定义优先线路 + 发布页解析出的国内/海外线路，去重后排除当前线路。 */
+  private rebuildMirrorRows(): void {
+    const urls: string[] = [];
+    const labels: string[] = [];
+    const targets: string[] = [];
+    const add = (raw: string, label: string, target: string): void => {
+      const u: string = this.normalizeOrigin(raw);
+      if (u.length > 0 && urls.indexOf(u) < 0) {
+        urls.push(u);
+        labels.push(label);
+        targets.push(this.normalizeOrigin(target));
+      }
+    };
+    add(Store.customLine(), '自定义', '');
+    const lines: RouteLine[] = DomainResolver.linesOf();
+    for (let i = 0; i < lines.length; i++) {
+      add(lines[i].url, lines[i].label, lines[i].target);
+    }
+    const old: SettingsRouteRow[] = this.mirrorRows;
+    const rows: SettingsRouteRow[] = [];
+    for (let i = 0; i < urls.length; i++) {
+      let latency: string = '未检测';
+      for (let j = 0; j < old.length; j++) {
+        if (old[j].url === urls[i]) {
+          latency = old[j].latency;
+          break;
+        }
+      }
+      rows.push(new SettingsRouteRow(urls[i], labels[i], targets[i], latency));
+    }
+    this.mirrorRows = rows;
+  }
+
+  /** 行是否是当前生效线路：入口或解析目标命中都算。 */
+  private isCurrentRow(row: SettingsRouteRow): boolean {
+    const current: string = this.normalizeOrigin(this.displayBase());
+    return row.url === current || (row.target.length > 0 && row.target === current);
   }
 
   private async autoDiscover(): Promise<void> {
@@ -124,65 +159,133 @@ export struct SettingsPage {
       return;
     }
     this.discovering = true;
-    this.toast('正在从官方公告页同步最新地址…', 1500);
+    this.toast('正在从发布页同步最新地址…', 1500);
     try {
       let hosts: string[] = await SiteService.fetchRouteLines();
       if (hosts.length === 0) {
         hosts = await SiteService.discoverLatest();
       }
-      let switched: boolean = false;
-      for (let i = 0; i < hosts.length; i++) {
-        if (await HttpClient.probe(hosts[i] + '/')) {
-          await Store.setBase(hosts[i]);
-          SiteService.resetSession();
-          this.getUIContext().getPromptAction().showToast({ message: '已切换到 ' + hosts[i].replace('https://', ''), duration: 1800 });
-          switched = true;
-          break;
-        }
+      if (hosts.length === 0) {
+        this.toast('官方地址暂不可用，已保留当前线路', 1800);
+        return;
       }
-      if (!switched) {
-        this.getUIContext().getPromptAction().showToast({ message: '官方地址暂不可用，已保留当前线路', duration: 1800 });
+      const picked: string = this.normalizeOrigin(hosts[0]);
+      if (Store.customLine().length > 0) {
+        await Store.setCustomLine('');
+        this.customLine = '';
       }
+      await Store.setBase(picked);
+      SiteService.resetActive();
+      this.refreshRouteStatus();
+      this.toast('已切换到 ' + picked.replace('https://', ''), 1800);
     } catch (e) {
-      const err = e as Error;
-      this.toast('获取失败：' + err.message, 1800);
+      this.toast('获取失败：' + (e as Error).message, 1800);
     }
     this.discovering = false;
   }
 
   private async switchLine(url: string): Promise<void> {
-    await Store.setBase(url);
-    SiteService.resetSession();
-    this.toast('已切换线路，返回首页下拉刷新', 1800);
+    const target: string = this.normalizeOrigin(url);
+    if (target.length === 0) {
+      return;
+    }
+    // 自定义线路在解析时永远优先；显式切换其他线路必须先撤销它，否则切换不生效。
+    if (Store.customLine().length > 0) {
+      await Store.setCustomLine('');
+      this.customLine = '';
+    }
+    await Store.setBase(target);
+    SiteService.resetActive();
+    this.refreshRouteStatus();
+    this.toast('已切换到 ' + target.replace('https://', '') + '，返回首页下拉刷新', 1800);
   }
 
+  /** 统一线路检测：真实内容探测全部候选；当前线路失效时自动换到最快可用线路。 */
   private async probeAll(): Promise<void> {
     if (this.probing) {
       return;
     }
     this.probing = true;
-    const next: string[] = [];
-    for (let i = 0; i < Store.MIRRORS.length; i++) {
-      next.push('');
+    this.rebuildMirrorRows();
+    const active: string = this.normalizeOrigin(this.displayBase());
+    const candidates: string[] = [];
+    if (active.length > 0) {
+      candidates.push(active);
     }
-    this.latency = next;
-    // 并发探测：回调只写局部数组，全部完成后再一次性更新状态
-    const results: string[] = this.latency.slice(0);
-    const tasks: Promise<void>[] = [];
-    for (let i = 0; i < Store.MIRRORS.length; i++) {
-      const idx: number = i;
-      const task: Promise<void> = HttpClient.probe(Store.MIRRORS[idx] + '/')
-        .then((ok: boolean) => {
-          results[idx] = ok ? '可用' : '超时';
-        })
-        .catch(() => {
-          results[idx] = '超时';
-        });
-      tasks.push(task);
+    for (let i = 0; i < this.mirrorRows.length; i++) {
+      candidates.push(this.mirrorRows[i].url);
+      if (this.mirrorRows[i].target.length > 0) {
+        candidates.push(this.mirrorRows[i].target);
+      }
     }
-    await Promise.all(tasks);
-    this.latency = results;
+    // 当前线路的官方入口也要探，active 可能只是它解析出的内容域。
+    const lines: RouteLine[] = DomainResolver.linesOf();
+    for (let i = 0; i < lines.length; i++) {
+      candidates.push(lines[i].url);
+      if (lines[i].target.length > 0) {
+        candidates.push(lines[i].target);
+      }
+    }
+    const report: HealthReport = await SiteHealth.check(candidates);
+    const activeItem: HealthItem | null = this.activeHealth(report, active);
+    this.routeLatency = activeItem === null ? '' :
+      (activeItem.ok ? activeItem.latency.toString() + ' ms' : '失败 / 超时');
+
+    if (activeItem !== null && activeItem.ok) {
+      this.toast('当前线路可用 · ' + activeItem.latency.toString() + ' ms', 1600);
+    } else if (report.best.length > 0) {
+      this.toast('当前线路不可用 · 最快 ' + report.best.replace('https://', '') + ' · ' +
+        report.bestLatency.toString() + ' ms，可在列表切换', 2400);
+    } else {
+      this.toast('未找到可用线路', 1800);
+    }
+
+    const next: SettingsRouteRow[] = [];
+    for (let i = 0; i < this.mirrorRows.length; i++) {
+      const row: SettingsRouteRow = this.mirrorRows[i];
+      next.push(new SettingsRouteRow(row.url, row.label, row.target,
+        this.rowLatency(report, row)));
+    }
+    this.mirrorRows = next;
     this.probing = false;
+  }
+
+  /** 行内耗时：入口与解析目标任一可用即算可用，优先显示入口自己的结果。 */
+  private rowLatency(report: HealthReport, row: SettingsRouteRow): string {
+    const direct: HealthItem | null = SiteHealth.itemOf(report, row.url);
+    if (direct !== null && direct.ok) {
+      return direct.latency.toString() + ' ms';
+    }
+    const via: HealthItem | null = row.target.length > 0 ? SiteHealth.itemOf(report, row.target) : null;
+    if (via !== null && via.ok) {
+      return via.latency.toString() + ' ms';
+    }
+    if (direct !== null || via !== null) {
+      return '不可用';
+    }
+    return '未检测';
+  }
+
+  /** 当前线路健康：active 可能是入口或解析目标，任一可用即算当前线路可用。 */
+  private activeHealth(report: HealthReport, active: string): HealthItem | null {
+    const direct: HealthItem | null = SiteHealth.itemOf(report, active);
+    if (direct !== null && direct.ok) {
+      return direct;
+    }
+    const lines: RouteLine[] = DomainResolver.linesOf();
+    for (let i = 0; i < lines.length; i++) {
+      const url: string = this.normalizeOrigin(lines[i].url);
+      const target: string = this.normalizeOrigin(lines[i].target);
+      if (url !== active && target !== active) {
+        continue;
+      }
+      const pair: string = url === active ? target : url;
+      const item: HealthItem | null = pair.length > 0 ? SiteHealth.itemOf(report, pair) : null;
+      if (item !== null && item.ok) {
+        return item;
+      }
+    }
+    return direct;
   }
 
   build() {
@@ -196,13 +299,13 @@ export struct SettingsPage {
         Scroll() {
           Column() {
             // ——— 线路
-            this.groupLabel('线路', '当前入口与备用镜像，切换后立即生效', true)
+            this.groupLabel('线路', '国内 / 海外官方线路，切换后立即生效', true)
             Column() {
               GlassPanel({ radius: 24 }) {
                 Column() {
                   this.currentLineRow()
               this.plainRow('自动获取最新地址',
-                () => '从官方公告页同步可用入口',
+                () => '从发布页同步国内 / 海外线路',
                 () => (this.discovering ? '同步中' : '同步'),
                 false,
                 true,
@@ -210,17 +313,20 @@ export struct SettingsPage {
                   this.autoDiscover();
                 })
               this.plainRow('备用线路',
-                () => (Store.MIRRORS.length - 1).toString() + ' 条 · 展开后单条切换',
+                () => '国内 / 海外 · 展开后单条切换',
                 () => (this.mirrorExpanded ? '收起' : '展开'),
                 false,
                 true,
                 () => {
                   this.mirrorExpanded = !this.mirrorExpanded;
+                  if (this.mirrorExpanded) {
+                    this.rebuildMirrorRows();
+                  }
                 })
               if (this.mirrorExpanded) {
-                ForEach(Store.MIRRORS.slice(1), (url: string) => {
-                  this.mirrorRow(url)
-                }, (url: string) => url)
+                ForEach(this.mirrorRows, (row: SettingsRouteRow) => {
+                  this.mirrorRow(row)
+                }, (row: SettingsRouteRow) => row.url + ':' + row.latency)
               }
               this.customLineRow()
                   this.routeCacheRow()
@@ -273,34 +379,31 @@ export struct SettingsPage {
             .width('100%')
             .padding({ left: C.pageH, right: C.pageH })
 
-            // ——— 数据
-            this.groupLabel('数据', '缓存与本机记录，随时可清', false)
+            // ——— 离线视频（列表与开关在独立子页面）
+            this.groupLabel('离线视频', '下载到应用内，无网络也能播放', false)
             Column() {
               GlassPanel({ radius: 24 }) {
                 Column() {
-                  this.plainRow('离线缓存',
-                () => this.offlineSub(),
-                () => this.offlineExpanded ? '收起' : '管理',
-                false,
-                false,
-                () => {
-                  this.offlineExpanded = !this.offlineExpanded;
-                })
-              if (this.offlineExpanded) {
-                ForEach(this.offlineList, (entry: OfflineEntry) => {
-                  this.offlineItemRow(entry)
-                }, (entry: OfflineEntry) => entry.id)
-                if (this.offlineList.length > 0) {
-                  this.plainRow('清空全部离线缓存',
-                    () => '清除后需重新缓存',
-                    () => '清空',
-                    true,
-                    true,
+                  this.plainRow('离线视频管理',
+                    () => this.downloadSub(),
+                    () => '查看',
+                    false,
+                    false,
                     () => {
-                      this.manageOffline();
+                      Nav.push('offline-video', new Object());
                     })
                 }
+                .width('100%')
               }
+            }
+            .width('100%')
+            .padding({ left: C.pageH, right: C.pageH })
+
+// ——— 数据
+this.groupLabel('数据', '缓存与本机记录，随时可清', false)
+Column() {
+GlassPanel({ radius: 24 }) {
+Column() {
               this.plainRow('清除浏览历史',
                 () => '不可恢复',
                 () => '清除',
@@ -333,14 +436,6 @@ export struct SettingsPage {
                 () => {
                   this.cacheAllFavorites();
                 })
-              this.plainRow('站点健康检查',
-                () => '检测当前线路并自动修复',
-                () => '检测',
-                false,
-                true,
-                () => {
-                  this.healthCheck();
-                })
               this.plainRow('更新解析规则',
                 () => '规则 v' + ParserConfig.version().toString() + ' · ' + ParserConfig.updatedAt(),
                 () => '同步',
@@ -357,19 +452,6 @@ export struct SettingsPage {
                 () => {
                       this.showDiag();
                     })
-                }
-                .width('100%')
-              }
-            }
-            .width('100%')
-            .padding({ left: C.pageH, right: C.pageH })
-
-            // ——— 关于（入口：版本详情、检查更新与隐私合规都在关于页）
-            this.groupLabel('关于', '版本、更新与合规说明', false)
-            Column() {
-              GlassPanel({ radius: 24 }) {
-                Column() {
-                  this.aboutEntryRow()
                 }
                 .width('100%')
               }
@@ -433,15 +515,7 @@ export struct SettingsPage {
       } catch (e) {
       }
     }
-    this.offlineList = OfflineService.entries();
     this.toast(queued > 0 ? '已加入 ' + queued.toString() + ' 条离线缓存' : '收藏已全部缓存或队列中', 1800);
-  }
-
-  private async healthCheck(): Promise<void> {
-    this.toast('正在检测线路…', 1200);
-    const report = await SiteHealth.checkAndHeal();
-    this.refreshRouteStatus();
-    this.toast(report.message, 2200);
   }
 
   private async refreshParser(): Promise<void> {
@@ -462,17 +536,6 @@ export struct SettingsPage {
     }
   }
 
-  /** 清空全部离线缓存（与 confirmClearCache 同一套对话框风格） */
-  private async manageOffline(): Promise<void> {
-    const count: number = OfflineService.count();
-    const decision: number = await this.askConfirm('清空全部离线缓存',
-      '将删除 ' + count.toString() + ' 条已缓存内容，操作不可恢复。', '清空');
-    if (decision === 1) {
-      const removed: number = OfflineService.clear();
-      this.offlineList = OfflineService.entries();
-      this.toast('已清除 ' + removed.toString() + ' 条离线缓存', 1600);
-    }
-  }
   private async confirmClearCache(): Promise<void> {
     const size: number = HttpCache.size();
     const decision: number = await this.askConfirm('清除页面缓存',
@@ -498,32 +561,25 @@ export struct SettingsPage {
   /** 重新解析线路并顺带做一次内容探测（原「重新解析 + 探测」两个动作合一） */
   private reprobeRoute(): void {
     SiteService.resetSession();
+    this.routeLatency = '解析中…';
     DomainResolver.force().then(() => {
       this.refreshRouteStatus();
-      const target: string = this.routeActive.length > 0 ? this.routeActive :
-        (this.routeCache.length > 0 ? this.routeCache[0] : '');
-      if (target.length === 0) {
-        this.routeLatency = '无可用线路';
-        return;
-      }
-      const start: number = Date.now();
-      DomainResolver.probeContent(target).then((ok: string) => {
-        const cost: number = Date.now() - start;
-        this.routeLatency = ok.length > 0 ? cost.toString() + ' ms' : '失败 / 超时';
-      });
+      this.probeAll();
+    }).catch((): void => {
+      this.routeLatency = '解析失败';
     });
   }
 
   private clearRouteCache(): void {
     DomainResolver.clearCache();
-    SiteService.resetSession();
+    SiteService.resetActive();
+    this.routeLatency = '';
     this.refreshRouteStatus();
     this.toast('已清除线路缓存', 1500);
   }
 
   private refreshRouteStatus(): void {
     const st: RouteStatus = DomainResolver.status();
-    this.routeActive = SiteService.activeBaseUrl();
     this.routeCache = st.routes;
     if (st.savedAt <= 0) {
       this.routeAge = '未缓存';
@@ -531,14 +587,7 @@ export struct SettingsPage {
       const mins: number = Math.max(0, Math.round((Date.now() - st.savedAt) / 60000));
       this.routeAge = mins.toString() + ' 分钟前';
     }
-  }
-
-  private latencyOf(url: string): string {
-    const idx: number = Store.MIRRORS.indexOf(url);
-    if (idx < 0 || idx >= this.latency.length) {
-      return '—';
-    }
-    return this.latency[idx];
+    this.rebuildMirrorRows();
   }
 
   private toast(message: string, duration: number): void {
@@ -584,8 +633,8 @@ export struct SettingsPage {
 
   /**
    * 玻璃顶栏（沉浸）：透到状态栏下，背景是玻璃强面 + 系统模糊，
-   * 底部压一条白 17% 高光线与内容层分开；返回是玻璃浮钮，
-   * 右侧「检测」胶囊是本页主任务（并发探测全部镜像）的入口。
+   * 底部压一条白 17% 高光线与内容层分开；返回是玻璃浮钮。
+   * 线路检测只保留当前线路行内一个入口，避免同一动作在顶栏和数据组重复出现。
    */
   @Builder
   topBar() {
@@ -603,25 +652,6 @@ export struct SettingsPage {
         .fontColor(C.paper)
         .maxLines(1)
         .layoutWeight(1)
-
-      Row() {
-        Text(this.probing ? '检测中' : '检测线路')
-          .fontSize(13)
-          .fontWeight(700)
-          .fontColor(Light.flameTintInk)
-          .maxFontScale(1.2)
-          .maxLines(1)
-      }
-      .height(36)
-      .padding({ left: 14, right: 14 })
-      .backgroundColor(Light.flameTintBg)
-      .borderRadius(C.pill)
-      .border({ width: 1, color: '#59F4502F' })
-      .opacity(this.probing ? 0.55 : 1)
-      .accessibilityText('检测全部线路')
-      .onClick(() => {
-        this.probeAll();
-      })
     }
     .width('100%')
     .height(60 + this.topInset())
@@ -773,55 +803,6 @@ export struct SettingsPage {
     .width('100%')
   }
 
-  /**
-   * 关于入口行：版本读数（朱砂等宽）+ chevron，进关于页看更新与合规。
-   * 版本是这行最有用的信息，因此与标题同排在右侧读数区，而不是埋在副标里。
-   */
-  @Builder
-  aboutEntryRow() {
-    Row({ space: 12 }) {
-      Column({ space: 4 }) {
-        Text('关于')
-          .fontSize(15)
-          .fontWeight(600)
-          .letterSpacing(-0.1)
-          .fontColor(C.paper)
-          .maxLines(1)
-          .maxFontScale(1.2)
-        Text('每日大赛 for HarmonyOS')
-          .fontSize(12.5)
-          .fontColor(C.muted)
-          .maxLines(1)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
-          .maxFontScale(1.2)
-      }
-      .alignItems(HorizontalAlign.Start)
-      .layoutWeight(1)
-
-      Text('v' + SiteConfig.APP_VERSION)
-        .fontSize(13)
-        .fontWeight(700)
-        .fontFeature('"tnum" 1')
-        .fontColor(Light.flameTintInk)
-        .maxLines(1)
-        .maxFontScale(1.2)
-
-      SymIcon({ glyph: $r('sys.symbol.chevron_right'), glyphSize: 16, glyphColor: '#5B5B63', glyphWeight: 500 })
-    }
-    .width('100%')
-    .height(64)
-    .padding({ left: 18, right: 16 })
-    .backgroundColor(this.pressedRow === 'about' ? Light.pressed : 0x00000000)
-    .onTouch((event: TouchEvent) => {
-      this.trackRowPress('about', event);
-    })
-    .accessibilityText('关于，当前版本 v' + SiteConfig.APP_VERSION)
-    .onClick(() => {
-      this.releaseRowPress();
-      Nav.push('about', new Object());
-    })
-  }
-
   // ======================= 线路 =======================
 
   /**
@@ -833,7 +814,7 @@ export struct SettingsPage {
   currentLineRow() {
     Row({ space: 12 }) {
       Column({ space: 4 }) {
-        Text('当前线路')
+        Text(this.lineTitle())
           .fontSize(12.5)
           .fontColor(C.muted)
           .maxLines(1)
@@ -876,7 +857,7 @@ export struct SettingsPage {
           .fontColor(C.paper)
           .maxFontScale(1.2)
           .padding({ left: 8, top: 16, bottom: 16 })
-          .accessibilityText('检测全部线路')
+          .accessibilityText('检测并修复全部线路')
           .onClick(() => {
             this.probeAll();
           })
@@ -891,18 +872,18 @@ export struct SettingsPage {
 
   /** 备用线路单条：副文案是上一轮探测结果，非当前项可「切换」 */
   @Builder
-  mirrorRow(url: string) {
+  mirrorRow(row: SettingsRouteRow) {
     Row({ space: 12 }) {
       Column({ space: 3 }) {
-        Text(url.replace('https://', ''))
+        Text(row.url.replace('https://', ''))
           .fontSize(15)
           .fontWeight(600)
           .letterSpacing(-0.1)
-          .fontColor(this.displayBase() === url ? C.paper : C.paperSoft)
+          .fontColor(this.isCurrentRow(row) ? C.paper : C.paperSoft)
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
           .maxFontScale(1.2)
-        Text(this.latencyOf(url))
+        Text(row.label.length > 0 ? row.label + ' · ' + row.latency : row.latency)
           .fontSize(12.5)
           .letterSpacing(0.02)
           .fontColor(C.faint)
@@ -913,7 +894,7 @@ export struct SettingsPage {
       .layoutWeight(1)
       .padding({ left: 12 })
 
-      if (this.displayBase() === url) {
+      if (this.isCurrentRow(row)) {
         Row({ space: 5 }) {
           Row()
             .width(6)
@@ -939,9 +920,9 @@ export struct SettingsPage {
           .fontColor(C.paper)
           .maxFontScale(1.2)
           .padding({ left: 8, top: 15, bottom: 15 })
-          .accessibilityText('切换到 ' + url.replace('https://', ''))
+          .accessibilityText('切换到 ' + row.url.replace('https://', ''))
           .onClick(() => {
-            this.switchLine(url);
+            this.switchLine(row.url);
           })
       }
     }
@@ -1017,7 +998,8 @@ export struct SettingsPage {
               .onClick(() => {
                 this.customLine = '';
                 Store.setCustomLine('').then(() => {
-                  SiteService.resetSession();
+                  SiteService.resetActive();
+                  this.refreshRouteStatus();
                   this.getUIContext().getPromptAction().showToast({
                     message: '已清除自定义线路',
                     duration: 1600
@@ -1037,7 +1019,8 @@ export struct SettingsPage {
                   v = 'https://' + v;
                 }
                 Store.setCustomLine(v).then(() => {
-                  SiteService.resetSession();
+                  SiteService.resetActive();
+                  this.refreshRouteStatus();
                   this.getUIContext().getPromptAction().showToast({
                     message: v.length > 0 ? '已优先使用自定义线路' : '已清除自定义线路',
                     duration: 1800
@@ -1178,51 +1161,7 @@ export struct SettingsPage {
     .padding({ left: 18, right: 18, top: 2, bottom: 14 })
   }
 
-  // ======================= 数据 =======================
-
-  /** 离线缓存单条：标题 + 体积 + 「删除」（危险动作只做文字层级） */
-  @Builder
-  offlineItemRow(entry: OfflineEntry) {
-    Row({ space: 12 }) {
-      Column({ space: 3 }) {
-        Text(entry.title.length > 0 ? entry.title : '未命名内容')
-          .fontSize(15)
-          .fontWeight(600)
-          .letterSpacing(-0.1)
-          .fontColor(C.paperSoft)
-          .maxLines(1)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
-          .maxFontScale(1.2)
-        Text((entry.size / 1048576).toFixed(1) + ' MB')
-          .fontSize(12.5)
-          .letterSpacing(0.02)
-          .fontColor(C.faint)
-          .maxLines(1)
-          .maxFontScale(1.2)
-      }
-      .alignItems(HorizontalAlign.Start)
-      .layoutWeight(1)
-      .padding({ left: 12 })
-
-      Text('删除')
-        .fontSize(13)
-        .fontWeight(600)
-        .fontColor(Light.warnInk)
-        .maxFontScale(1.2)
-        .padding({ left: 8, top: 15, bottom: 15 })
-        .accessibilityText('删除离线缓存：' + (entry.title.length > 0 ? entry.title : '未命名内容'))
-        .onClick(() => {
-          OfflineService.remove(entry.id);
-          this.offlineList = OfflineService.entries();
-        })
-    }
-    .width('100%')
-    .height(60)
-    .padding({ left: 18, right: 18 })
-    .border({ width: { top: 1 }, color: { top: SETTINGS_ROW_DIVIDER } })
-  }
 }
-
 
 /** routerMap 入口 */
 @Builder

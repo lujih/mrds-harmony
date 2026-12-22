@@ -452,10 +452,19 @@ export struct MineTab {
         this.groupRow({
           glyph: $r('sys.symbol.gearshape'),
           title: '设置',
-          sub: '线路 / 网络 / 播放 / 数据 / 关于',
-          divider: false,
+          sub: '线路 / 网络 / 播放 / 离线视频 / 数据',
+          divider: true,
           action: () => {
             this.openSettings();
+          }
+        })
+        this.groupRow({
+          glyph: $r('sys.symbol.info_circle'),
+          title: '关于',
+          sub: '版本、更新与合规说明',
+          divider: false,
+          action: () => {
+            Nav.push('about', new Object());
           }
         })
       }

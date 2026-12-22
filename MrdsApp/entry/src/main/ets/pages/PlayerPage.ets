@@ -2,6 +2,7 @@ import { HdsNavDestination } from '@kit.UIDesignKit';
 import { window, display } from '@kit.ArkUI';
 import { AVVolumePanel } from '@kit.AudioKit';
 import { common } from '@kit.AbilityKit';
+import { deviceInfo } from '@kit.BasicServicesKit';
 import { PlayerParams } from '../model/Nav';
 import { Store } from '../service/Store';
 import { C } from '../common/Theme';
@@ -113,6 +114,7 @@ export struct PlayerPage {
   private surfaceController: PlayerSurfaceController = new PlayerSurfaceController();
   private title: string = '';
   private url: string = '';
+  private videoDir: string = '';
   private itemId: string = '';
   private startMs: number = 0;
   private disposed: boolean = false;
@@ -180,6 +182,7 @@ export struct PlayerPage {
     const params: PlayerParams = this.incoming as PlayerParams;
     if (params !== undefined && params !== null) {
       this.url = params.url ?? '';
+      this.videoDir = params.videoDir ?? '';
       this.title = params.title ?? '';
       this.itemId = params.id ?? '';
       this.startMs = params.startMs ?? 0;
@@ -204,7 +207,7 @@ export struct PlayerPage {
     this.systemVolumeMonitor.initialize();
     this.windowReady = this.prepareWindow();
     this.startSaveTicker();
-    this.engine.start(this.url, this.startMs);
+    this.engine.start(this.url, this.startMs, this.videoDir);
     this.scheduleHide();
   }
 
@@ -454,6 +457,7 @@ export struct PlayerPage {
       const savedBrightness: number | undefined = AppStorage.get<number>('videoBrightness');
       const hasSaved: boolean = savedBrightness !== undefined && savedBrightness !== null &&
         Number.isFinite(savedBrightness);
+      let brightnessWindowOwned: boolean = true;
       if (hasSaved) {
         this.brightnessTarget = clampNumber(savedBrightness as number, 0.01, 1);
         this.brightnessLevel = this.brightnessTarget;
@@ -467,10 +471,16 @@ export struct PlayerPage {
         const displayBrightness: number | null = this.readDisplayBrightnessPosition();
         this.brightnessTarget = displayBrightness !== null ? clampNumber(displayBrightness, 0.01, 1) : 0.5;
         this.brightnessLevel = this.brightnessTarget;
-        await win.setWindowBrightness(this.brightnessTarget);
-        console.info('[MrdsPlayerUi] brightness init from system display=' + this.brightnessTarget.toFixed(4));
+        if (displayBrightness !== null) {
+          await win.setWindowBrightness(this.brightnessTarget);
+          console.info('[MrdsPlayerUi] brightness init from system display=' + this.brightnessTarget.toFixed(4));
+        } else {
+          // API20~25 老设备：亮度位置查询不可用时保持跟随系统，不在进页时强制写50%。
+          brightnessWindowOwned = false;
+          console.info('[MrdsPlayerUi] brightness legacy fallback: follow system until gesture');
+        }
       }
-      this.brightnessFollowsSystem = false;
+      this.brightnessFollowsSystem = !brightnessWindowOwned;
       try {
         this.baselineOrientation = win.getPreferredOrientation();
       } catch (e) {
@@ -550,6 +560,9 @@ export struct PlayerPage {
   }
 
   private readDisplayBrightnessPosition(): number | null {
+    if (deviceInfo.sdkApiVersion < 22) {
+      return null;
+    }
     try {
       const defaultDisplay: display.Display = display.getDefaultDisplaySync();
       const info: display.BrightnessInfo = display.getBrightnessInfo(defaultDisplay.id);

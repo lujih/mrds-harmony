@@ -1,6 +1,4 @@
 import { DomainResolver } from './DomainResolver';
-import { SiteService } from './SiteService';
-import { Store } from './Store';
 
 export class HealthItem {
   origin: string = '';
@@ -11,65 +9,59 @@ export class HealthItem {
 export class HealthReport {
   items: HealthItem[] = [];
   best: string = '';
-  message: string = '';
+  bestLatency: number = 0;
 }
 
 /**
- * 站点健康检查：并发探测当前线路/种子/用户线路，
- * 找到可用内容域后切过去并清空会话缓存（自动换线）。
+ * 线路健康探测：对给定候选逐个做「真实内容页」探测并计时。
+ * 是否切换线路由调用方决定，服务本身不修改全局状态。
  */
 export class SiteHealth {
-  static async checkAndHeal(): Promise<HealthReport> {
+  static async check(candidates: string[]): Promise<HealthReport> {
     const report: HealthReport = new HealthReport();
-    const candidates: string[] = [];
-    const routes: string[] = DomainResolver.cachedRoutes();
-    for (let i = 0; i < routes.length; i++) {
-      if (candidates.indexOf(routes[i]) < 0) {
-        candidates.push(routes[i]);
-      }
-    }
-    for (let i = 0; i < Store.SEEDS.length && candidates.length < 10; i++) {
-      if (candidates.indexOf(Store.SEEDS[i]) < 0) {
-        candidates.push(Store.SEEDS[i]);
-      }
-    }
-    if (candidates.indexOf(Store.baseUrl()) < 0) {
-      candidates.push(Store.baseUrl());
-    }
-    const tasks: Promise<HealthItem>[] = [];
+    const unique: string[] = [];
     for (let i = 0; i < candidates.length; i++) {
-      tasks.push(SiteHealth.probe(candidates[i]));
+      const origin: string = candidates[i].trim();
+      if (origin.length > 0 && unique.indexOf(origin) < 0) {
+        unique.push(origin);
+      }
     }
-    const items: HealthItem[] = await Promise.all(tasks);
-    let best: string = '';
-    let bestLatency: number = 0;
+    const items: HealthItem[] = [];
+    for (let i = 0; i < unique.length; i++) {
+      items.push(new HealthItem());
+    }
+    // 慢网下并发过多会互相抢带宽，把可用站点全部拖成超时；固定 3 路足够。
+    let cursor: number = 0;
+    const worker = async (): Promise<void> => {
+      while (cursor < unique.length) {
+        const idx: number = cursor;
+        cursor++;
+        items[idx] = await SiteHealth.probe(unique[idx]);
+      }
+    };
+    const workers: Promise<void>[] = [];
+    const parallel: number = Math.min(3, unique.length);
+    for (let i = 0; i < parallel; i++) {
+      workers.push(worker());
+    }
+    await Promise.all(workers);
     for (let i = 0; i < items.length; i++) {
       report.items.push(items[i]);
-      if (items[i].ok && (best.length === 0 || items[i].latency < bestLatency)) {
-        best = items[i].origin;
-        bestLatency = items[i].latency;
+      if (items[i].ok && (report.best.length === 0 || items[i].latency < report.bestLatency)) {
+        report.best = items[i].origin;
+        report.bestLatency = items[i].latency;
       }
-    }
-    report.best = best;
-    if (best.length > 0) {
-      await Store.setBase(best);
-      SiteService.resetSession();
-      report.message = '可用 ' + SiteHealth.okCount(report).toString() + '/' + items.length.toString() +
-        ' 条线路，已切换到 ' + best.replace('https://', '');
-    } else {
-      report.message = '未找到可用线路（' + items.length.toString() + ' 条全部失败）';
     }
     return report;
   }
 
-  private static okCount(report: HealthReport): number {
-    let n: number = 0;
+  static itemOf(report: HealthReport, origin: string): HealthItem | null {
     for (let i = 0; i < report.items.length; i++) {
-      if (report.items[i].ok) {
-        n++;
+      if (report.items[i].origin === origin) {
+        return report.items[i];
       }
     }
-    return n;
+    return null;
   }
 
   private static async probe(origin: string): Promise<HealthItem> {
@@ -77,7 +69,7 @@ export class SiteHealth {
     item.origin = origin;
     const start: number = Date.now();
     try {
-      const found: string = await DomainResolver.probeContent(origin);
+      const found: string = await DomainResolver.probeContent(origin, true);
       item.ok = found.length > 0;
     } catch (e) {
       item.ok = false;

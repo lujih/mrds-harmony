@@ -1,7 +1,8 @@
 import { media } from '@kit.MediaKit';
 import { audio } from '@kit.AudioKit';
-import { BusinessError } from '@kit.BasicServicesKit';
+import { BusinessError, deviceInfo } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
+import { LocalMediaServer } from '../service/LocalMediaServer';
 import {
   PLAYER_DEFAULT_SCALE_INDEX,
   PLAYER_DEFAULT_SPEED_INDEX,
@@ -38,6 +39,8 @@ export class PlayerEngine {
   private disposed: boolean = false;
   private onChange: () => void;
   private url: string = '';
+  private videoDir: string = '';
+  private mediaServer: LocalMediaServer | null = null;
   private surfaceId: string = '';
   private startMs: number = 0;
   private startSeekIssued: boolean = false;
@@ -165,15 +168,16 @@ export class PlayerEngine {
   // 启动 / 生命周期
   // ---------------------------------------------------------------------------
 
-  start(url: string, startMs: number): void {
+  start(url: string, startMs: number, videoDir: string = ''): void {
     if (this.disposed) {
       return;
     }
-    if (url.length === 0) {
+    if (url.length === 0 && videoDir.length === 0) {
       this.fail('视频地址不可用');
       return;
     }
     this.url = url;
+    this.videoDir = videoDir;
     this.startMs = Number.isFinite(startMs) && startMs > 0 ? Math.round(startMs) : 0;
     this.startSeekIssued = false;
     this.prepareStarted = false;
@@ -229,6 +233,14 @@ export class PlayerEngine {
     if (this.disposed || this.player !== p) {
       return;
     }
+    if (this.videoDir.length > 0) {
+      if (this.videoDir.endsWith('.m3u8')) {
+        this.setPlaylistSource(p);
+      } else {
+        this.setDirectorySource(p);
+      }
+      return;
+    }
     if (this.url.length === 0) {
       this.fail('视频地址不可用');
       return;
@@ -240,6 +252,52 @@ export class PlayerEngine {
       const err: BusinessError = e as BusinessError;
       this.log('assign url failed code=' + (err.code ?? -1).toString());
       this.fail('视频地址无效，请返回重试');
+    }
+  }
+
+  /** API 26 离线库：AVDownloaderManager 缓存目录通过系统 MediaSource 目录接口交给 AVPlayer。 */
+  private async setDirectorySource(p: media.AVPlayer): Promise<void> {
+    if (deviceInfo.sdkApiVersion < 26) {
+      this.fail('离线视频需要 HarmonyOS 7，请联网播放');
+      return;
+    }
+    try {
+      const source: media.MediaSource | undefined = await media.createMediaSourceWithDirectory(this.videoDir);
+      if (this.disposed || this.player !== p) {
+        return;
+      }
+      if (source === undefined || source === null) {
+        this.fail('离线视频文件不可用，请重新下载');
+        return;
+      }
+      await p.setMediaSource(source);
+      this.log('offline directory source assigned');
+    } catch (e) {
+      const err: BusinessError = e as BusinessError;
+      this.log('offline source failed code=' + (err.code ?? -1).toString());
+      this.fail('离线视频无法播放，请重新下载或联网播放');
+    }
+  }
+
+  /** 本地 m3u8：本机回环 HTTP 服务提供播放列表与本地分片，AVPlayer 按普通 HLS 播放。 */
+  private async setPlaylistSource(p: media.AVPlayer): Promise<void> {
+    try {
+      const server: LocalMediaServer = new LocalMediaServer();
+      const url: string = await server.start(this.videoDir);
+      if (this.disposed || this.player !== p) {
+        await server.stop();
+        return;
+      }
+      this.mediaServer = server;
+      // 本机回环几乎不限速：不设上限时 HLS 栈会在数秒内把整片缓冲进内存（真机实测 RSS 1.2GB）。
+      const source: media.MediaSource = media.createMediaSourceWithUrl(url, {});
+      const strategy: media.PlaybackStrategy = { preferredBufferDuration: 10 };
+      await p.setMediaSource(source, strategy);
+      this.log('offline local playlist assigned ' + url);
+    } catch (e) {
+      const err: BusinessError = e as BusinessError;
+      this.log('offline playlist failed code=' + (err.code ?? -1).toString());
+      this.fail('离线视频无法播放，请重新下载或联网播放');
     }
   }
 
@@ -350,6 +408,11 @@ export class PlayerEngine {
     this.pendingPlayAfterSeek = false;
     const p: media.AVPlayer | null = this.player;
     this.player = null;
+    if (this.mediaServer !== null) {
+      this.mediaServer.stop().catch((): void => {
+      });
+      this.mediaServer = null;
+    }
     this.detach(p);
     this.log('released');
   }

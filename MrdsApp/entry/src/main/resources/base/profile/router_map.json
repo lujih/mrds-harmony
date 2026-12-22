@@ -33,6 +33,14 @@
       }
     },
     {
+      "name": "offline-video",
+      "pageSourceFile": "src/main/ets/pages/OfflineVideoPage.ets",
+      "buildFunction": "OfflineVideoBuilder",
+      "data": {
+        "description": "离线视频管理"
+      }
+    },
+    {
       "name": "player",
       "pageSourceFile": "src/main/ets/pages/PlayerPage.ets",
       "buildFunction": "PlayerBuilder",

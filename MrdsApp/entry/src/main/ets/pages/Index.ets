@@ -5,6 +5,7 @@ import { C, T } from '../common/Theme';
 import { Nav } from '../service/Nav';
 import { ListParams } from '../model/Nav';
 import { Store } from '../service/Store';
+import { MaterialPolicy } from '../common/MaterialPolicy';
 import { HomeTab } from '../view/HomeTab';
 import { CategoryTab } from '../view/CategoryTab';
 import { SearchTab } from '../view/SearchTab';
@@ -35,6 +36,7 @@ struct Index {
   @StorageProp('bottomAvoid') bottomAvoid: number = 0;
   private tabs: HdsTabsController = new HdsTabsController();
   private pageStack: NavPathStack = new NavPathStack();
+  private hdsFloatingSupported: boolean = MaterialPolicy.isHdsFloatingMaterialSupported();
 
   aboutToAppear(): void {
     Nav.bind(this.pageStack);
@@ -43,6 +45,7 @@ struct Index {
     } catch (e) {
       this.screenW = 390;
     }
+    MaterialPolicy.logStatus();
   }
 
   private switchTo(index: number): void {
@@ -55,71 +58,92 @@ struct Index {
     return this.getUIContext().px2vp(this.bottomAvoid);
   }
 
+  @Builder
+  tabContents() {
+    TabContent() {
+      HomeTab({
+        onOpenSearch: () => {
+          this.switchTo(2);
+        },
+        onOpenChannels: () => {
+          this.switchTo(1);
+        },
+        onOpenFavorites: () => {
+          const params: ListParams = new ListParams();
+          params.mode = 'favorites';
+          Nav.push('list', params);
+        }
+      })
+    }
+    .tabBar(this.tabBarStyle('首页', $r('sys.symbol.house')))
+
+    TabContent() {
+      CategoryTab()
+    }
+    .tabBar(this.tabBarStyle('频道', $r('sys.symbol.circle_grid_2x2')))
+
+    TabContent() {
+      SearchTab({
+        onOpenChannels: () => {
+          this.switchTo(1);
+        }
+      })
+    }
+    .tabBar(this.tabBarStyle('搜索', $r('sys.symbol.magnifyingglass')))
+
+    TabContent() {
+      MineTab()
+    }
+    .tabBar(this.tabBarStyle('我的', $r('sys.symbol.person')))
+  }
+
 
   build() {
     Stack() {
       HdsNavigation(this.pageStack) {
         Column() {
-          HdsTabs({ barPosition: BarPosition.End, index: this.currentIndex, controller: this.tabs }) {
-          TabContent() {
-            HomeTab({
-              onOpenSearch: () => {
-                this.switchTo(2);
-              },
-              onOpenChannels: () => {
-                this.switchTo(1);
-              },
-              onOpenFavorites: () => {
-                const params: ListParams = new ListParams();
-                params.mode = 'favorites';
-                Nav.push('list', params);
+          if (this.hdsFloatingSupported) {
+            // API 23+：HDS 官方悬浮玻璃页签，IMMERSIVE 材质随系统策略自适应。
+            HdsTabs({ barPosition: BarPosition.End, index: this.currentIndex, controller: this.tabs }) {
+              this.tabContents()
+            }
+            .barOverlap(true)
+            .vertical(false)
+            .barFloatingStyle({
+              barSideMargin: 18,
+              barBottomMargin: 18 + this.bottomVp(),
+              barWidth: this.screenW > 0 ? {
+                smallWidth: this.screenW - 36,
+                mediumWidth: this.screenW - 36,
+                largeWidth: this.screenW - 36
+              } : undefined,
+              gradientMask: { maskColor: Color.Transparent, maskHeight: 0 },
+              // 官方页签栏悬浮样式示例配对：IMMERSIVE（沉浸材质）+ ADAPTIVE（等级随系统策略）
+              systemMaterialEffect: {
+                materialType: hdsMaterial.MaterialType.IMMERSIVE,
+                materialLevel: hdsMaterial.MaterialLevel.ADAPTIVE
               }
             })
-          }
-          .tabBar(this.tabBarStyle('首页', $r('sys.symbol.house')))
-
-          TabContent() {
-            CategoryTab()
-          }
-          .tabBar(this.tabBarStyle('频道', $r('sys.symbol.circle_grid_2x2')))
-
-          TabContent() {
-            SearchTab({
-              onOpenChannels: () => {
-                this.switchTo(1);
-              }
+            .scrollable(false)
+            .layoutWeight(1)
+            .width('100%')
+            .onChange((index: number) => {
+              this.currentIndex = index;
+            })
+          } else {
+            // API 20~22：不调用 API 23 的 barFloatingStyle/hdsMaterial，降级为 HDS Tabs 基础页签栏。
+            HdsTabs({ barPosition: BarPosition.End, index: this.currentIndex, controller: this.tabs }) {
+              this.tabContents()
+            }
+            .barOverlap(false)
+            .vertical(false)
+            .scrollable(false)
+            .layoutWeight(1)
+            .width('100%')
+            .onChange((index: number) => {
+              this.currentIndex = index;
             })
           }
-          .tabBar(this.tabBarStyle('搜索', $r('sys.symbol.magnifyingglass')))
-
-          TabContent() {
-            MineTab()
-          }
-          .tabBar(this.tabBarStyle('我的', $r('sys.symbol.person')))
-        }
-        .barOverlap(true)
-        .vertical(false)
-        .barFloatingStyle({
-          barSideMargin: 18,
-          barBottomMargin: 18 + this.bottomVp(),
-          barWidth: this.screenW > 0 ? {
-            smallWidth: this.screenW - 36,
-            mediumWidth: this.screenW - 36,
-            largeWidth: this.screenW - 36
-          } : undefined,
-          gradientMask: { maskColor: Color.Transparent, maskHeight: 0 },
-          // 官方页签栏悬浮样式示例配对：IMMERSIVE（沉浸材质）+ ADAPTIVE（等级随系统策略）
-          systemMaterialEffect: {
-            materialType: hdsMaterial.MaterialType.IMMERSIVE,
-            materialLevel: hdsMaterial.MaterialLevel.ADAPTIVE
-          }
-        })
-        .scrollable(false)
-        .layoutWeight(1)
-        .width('100%')
-        .onChange((index: number) => {
-          this.currentIndex = index;
-        })
         }
         .width('100%')
         .height('100%')

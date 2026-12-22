@@ -65,10 +65,18 @@ export class SiteService {
 
   /** 本次会话解析出的真实站点 origin（域名轮换后可能变化） */
   private static activeBase: string = '';
+  /** 会话代次：切换线路后，旧请求的完成回调不得再把 activeBase 钉回旧 origin。 */
+  private static session: number = 0;
 
   /** 切换线路/手动同步后清空会话内的 activeBase 与线路缓存 */
-  static resetSession(): void {
+  static resetActive(): void {
+    SiteService.session++;
     SiteService.activeBase = '';
+  }
+
+  /** 清空 activeBase 并丢弃线路解析缓存（重解析/清除缓存时使用） */
+  static resetSession(): void {
+    SiteService.resetActive();
     DomainResolver.invalidate();
   }
 
@@ -86,6 +94,7 @@ export class SiteService {
    */
   private static async request(path: string, requireContent: boolean = true,
     allowCacheFallback: boolean = true, retried: boolean = false): Promise<string> {
+    const session: number = SiteService.session;
     const seeds: string[] = [];
     const custom: string = Store.customLine();
     // 重试轮不再优先不可用的自定义线路
@@ -102,15 +111,8 @@ export class SiteService {
       seeds.push(routes[i]);
     }
     seeds.push(Store.baseUrl());
-    for (let i = 0; i < Store.SEEDS.length; i++) {
-      seeds.push(Store.SEEDS[i]);
-    }
-    const generated: string[] = DomainResolver.generatedSeeds();
-    for (let i = 0; i < generated.length; i++) {
-      seeds.push(generated[i]);
-    }
-    for (let i = 0; i < Store.MIRRORS.length; i++) {
-      seeds.push(Store.MIRRORS[i]);
+    for (let i = 0; i < Store.OFFICIAL_LINES.length; i++) {
+      seeds.push(Store.OFFICIAL_LINES[i]);
     }
     const t0: number = Date.now();
     const tried: string[] = [];
@@ -121,10 +123,6 @@ export class SiteService {
       if (tried.indexOf(seed) >= 0) {
         continue;
       }
-      // 网关只对首页有意义；深层 path 交给 canonical/内容域，避免空跑两跳
-      if (path !== '/' && DomainResolver.isGateway(seed)) {
-        continue;
-      }
       tried.push(seed);
       attempts++;
       if (attempts > 10) {
@@ -132,23 +130,31 @@ export class SiteService {
       }
       try {
         const ttl: number = path.startsWith('/archives/') ? 15 * 60 * 1000 : 5 * 60 * 1000;
-        const r: Fetched = await HttpClient.getPageCached(seed + path, seed + '/', path, ttl,
-          (html: string) => !requireContent || DomainResolver.isContent(html), allowCacheFallback,
-          retried ? 0 : 4000);
+        // 详情页内嵌带时效签名的视频地址，绝不能复用旧 HTML：缓存命中会让下载拿到过期 m3u8。
+        const r: Fetched = path.startsWith('/archives/') ?
+          await HttpClient.fetchPage(seed + path, seed + '/') :
+          await HttpClient.getPageCached(seed + path, seed + '/', path, ttl,
+            (html: string) => !requireContent || DomainResolver.isContent(html), allowCacheFallback,
+            retried ? 0 : 4000);
         if (requireContent && !SiteService.looksLikeContent(r.html)) {
           last = '非内容页';
           continue;
         }
         let origin: string = HttpClient.declaredOrigin(r.html);
-        if (origin.length === 0 || DomainResolver.isGateway(origin)) {
+        if (origin.length === 0) {
           origin = HttpClient.originOf(r.url);
         }
-        if (origin.length > 0 && !DomainResolver.isGateway(origin)) {
-          if (origin !== SiteService.activeBase) {
+        // 走官方入口成功时记住入口本身：国内访问的落地域会轮换，钉住随机内容域反而更脆。
+        const official: string = DomainResolver.lineOf(seed);
+        if (official.length > 0) {
+          origin = official;
+        }
+        if (origin.length > 0) {
+          if (session === SiteService.session && origin !== SiteService.activeBase) {
             SiteService.activeBase = origin;
             console.info('active base -> ' + origin);
           }
-          DomainResolver.reportSuccess(origin);
+          DomainResolver.reportSuccess();
         }
         if (path === '/') {
           console.info('first screen ok in ' + (Date.now() - t0).toString() + 'ms');
@@ -198,14 +204,8 @@ export class SiteService {
    */
   static async discoverLatest(): Promise<string[]> {
     const candidates: string[] = [];
-    for (let i = 0; i < Store.SEEDS.length; i++) {
-      candidates.push(Store.SEEDS[i]);
-    }
-    const generated: string[] = DomainResolver.generatedSeeds();
-    for (let i = 0; i < generated.length; i++) {
-      if (candidates.indexOf(generated[i]) < 0) {
-        candidates.push(generated[i]);
-      }
+    for (let i = 0; i < Store.OFFICIAL_LINES.length; i++) {
+      candidates.push(Store.OFFICIAL_LINES[i]);
     }
     const tasks: Promise<string>[] = [];
     for (let i = 0; i < candidates.length && i < 12; i++) {
@@ -220,22 +220,6 @@ export class SiteService {
       }
     }
     return working;
-  }
-
-  private static async checkContentHost(origin: string): Promise<string> {
-    try {
-      const r = await HttpClient.fetchPageQuick(origin + '/', origin + '/');
-      if (SiteService.looksLikeContent(r.html)) {
-        const declared: string = HttpClient.declaredOrigin(r.html);
-        const finalOrigin: string = declared.length > 0 ? declared : HttpClient.originOf(r.url);
-        if (finalOrigin.length > 0 && !DomainResolver.isGateway(finalOrigin)) {
-          return finalOrigin;
-        }
-      }
-    } catch (e) {
-      console.info('discover skip ' + origin);
-    }
-    return '';
   }
 
   /** 解析详情页全部 dplayer data-config（可能 1–2 段视频） */
@@ -301,6 +285,7 @@ export class SiteService {
     let clean: string = body
       .replace(new RegExp('<script[\\s\\S]*?</script>', 'gi'), '')
       .replace(new RegExp('<style[\\s\\S]*?</style>', 'gi'), '')
+      .replace(new RegExp('<blockquote class="article-address"[\\s\\S]*?</blockquote>', 'g'), '')
       .replace(new RegExp('<div class="article-ads-btn"[\\s\\S]*?</div>', 'g'), '')
       .replace(new RegExp('<div class="article-download"[\\s\\S]*?</div>', 'g'), '')
       .replace(new RegExp('<video[\\s\\S]*?</video>', 'gi'), '')
@@ -357,7 +342,11 @@ export class SiteService {
       cover = ogCover;
     }
 
-    const tagBlock: string = HtmlUtil.pick(html, 'class="keywords[^"]*"[^>]*>([\\s\\S]*?)</div>');
+    let tagBlock: string = HtmlUtil.pick(html, 'id="article-tags"[^>]*>([\\s\\S]*?)</nav>');
+    if (tagBlock.length === 0) {
+      // 旧模板兜底：tests/fixtures/detail.html 仍是 class="keywords"。
+      tagBlock = HtmlUtil.pick(html, 'class="keywords[^"]*"[^>]*>([\\s\\S]*?)</div>');
+    }
     const tags: string[] = [];
     const rawTags: string[] = HtmlUtil.all(tagBlock, '<a[^>]*>([^<]+)</a>', 20);
     for (let i = 0; i < rawTags.length; i++) {

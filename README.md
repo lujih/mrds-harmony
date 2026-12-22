@@ -37,6 +37,8 @@
 
 **下载 v1.8.5**：[Mrds-HarmonyOS-1.8.5.hap](https://github.com/lujih/mrds-harmony/releases/download/v1.8.5/Mrds-HarmonyOS-1.8.5.hap) · [GitHub 发布页](https://github.com/lujih/mrds-harmony/releases/tag/v1.8.5)
 
+> **本地未发布 v1.8.6 / 1000031（沉浸光感适配 + 向下兼容API20 + 下载中心重构）**：沉浸光感应用级 metadata `enable` + target26；`MaterialPolicy` 按 `deviceInfo.sdkApiVersion` 分级，API26+ 设置页原生 Toggle 接入 `systemMaterial`、真机 `immersiveSupported=true globalLevel=1`，旧系统保留品牌色自绘回退；HDS页签 API23+ 保持 IMMERSIVE+ADAPTIVE，API20~22 降级基础HdsTabs；AVDownloader/亮度读取同样版本守卫。按用户决定向下兼容基线为 **HarmonyOS 6.0.0(20)**，debug manifest实测 `minAPI=60000020 / targetAPI=260000026`；不进商店，不申请正式证书/profile，继续使用调试证书签名的自发行HAP；旧系统分支尚未在API20~25真机实测，工具链Beta/alpha升级在现有环境受阻。**下载中心**：启用`DOWNLOAD_ENABLED`，以系统AVDownloaderManager为API26后端重构为应用内离线库：默认仅Wi-Fi可切换、串行队列、20条/2GB软上限、事件+轮询、速度/已缓存量、暂停/继续/失败重试/删除/清完成、重启迁移、完成后持久复制并释放系统缓存；详情页状态化操作，设置页独立离线视频管理；移除对外导出。真机定位并修复缺失的 `GET_NETWORK_INFO` 权限与详情页缓存导致的过期签名地址；离线播放改由 `LocalMediaServer` 回环提供本地分片和 AES-128 密钥，真机完成 408.4MB/657.5MB 两条视频的下载与连续播放。详见 [DOWNLOAD-REDESIGN-1.8.6.md](docs/DOWNLOAD-REDESIGN-1.8.6.md)、[COMPAT-API20-1.8.6.md](docs/COMPAT-API20-1.8.6.md)、[IMMERSIVE-MATERIAL-1.8.6.md](docs/IMMERSIVE-MATERIAL-1.8.6.md)。未提交、未推送、未发包。
+
 ### v1.8.5 · 当前公开版本（增量步进系统音量、无黑膜播控、静音与长按倍速）
 
 已发布。ArkTS warnings 71→9：异常处理59→0、deprecated onScroll 3→0；剩余9条均为 `module.json5` 已声明的 INTERNET×8/VIBRATE×1 权限静态提醒（[WARNINGS-1.8.5.md](docs/WARNINGS-1.8.5.md)）。播放器右侧手势采用**增量步进**：自适应步长 `max(20vp, 屏高/档位数)`，真机 `52.31vp/档`、16档，`rawSteps=trunc(-dy/step)` 每跨完整步长才 `delta=rawSteps-appliedSteps` 并在当前档位增减；实测4→5→…→8逐档、≥15溢出档位不累积、最大档反向一步立即14/15。`AVVolumePanel.volumeLevel` 真实写系统音量，`position {-1,-1}` + `height(1)` 常驻挂载隐藏原生条，仅显示自定义胶囊；`updateUi=true` 隐藏自定义 HUD。不叠加 AVPlayer.setVolume。左侧窗口亮度 HUD/缓存/退出-1保持。**播控全屏旁扬声器已修为真实系统静音切换**：常驻隐藏 AVVolumePanel 写入，真机4/15→0/15→4/15并收到系统事件。**UI 最终版**：彻底移除上下黑色渐变蒙层，控件直接悬浮在画面上；进度行40vp+操作行42vp，底距6vp、底栏预留84vp，移除深色胶囊底与锁钮圆底，竖屏/横屏原生快照确认无黑膜且更紧凑（[UI-1.8.5.md](docs/UI-1.8.5.md)）。**长按临时2.0×倍速**：LongPressGesture 500ms 触发，`onActionEnd` 与 `onActionCancel` 共用恢复用户原选倍速；`speedDone` 真机确认 1.5×→2.0×→1.5×，HUD显示“2.0× 长按倍速中”（[PLAYER-LONGPRESS-1.8.5.md](docs/PLAYER-LONGPRESS-1.8.5.md)）。已通过 release 构建、签名校验与 Mate 60 Pro release 真机复测（[PLAYER-1.8.5.md](docs/PLAYER-1.8.5.md)）。
@@ -124,10 +126,10 @@
 | --- | --- |
 | 首页 / 频道 / 搜索 | 分页信息流、下拉刷新、搜索历史、频道切换；Feed 使用 LazyForEach + 请求代次 + 跨页去重；搜索仍只支持提交关键词后的列表，无自动补全接口 |
 | 详情 | 标题/元信息/正文图文按原顺序渲染、图集全屏、相关推荐、站点评论（拉取/提交/楼中楼，提交需站点审核）；视频不在详情内联播放 |
-| 播放 | v1.8.4 自研 `PlayerEngine`（Media Kit AVPlayer）+ `XComponentType.SURFACE` + 现代播控 UI：播放/暂停/重播、缓冲双轨进度条与拖动预览气泡、自动隐藏、单击显隐/双击两侧 ±10s/中央播放暂停、横滑 seek、左亮度（HUD/起点为屏幕真实 `brightnessPosition`）、右侧 **只调 AVPlayer 的连续无级应用内音量**（跟手仅本地 UI、手势结束一次 setVolume）、底部扬声器独立打开 `AVVolumePanel` 由用户调系统音量、单行紧凑 HUD、0.5×–3.0× 倍速、适应/铺满/拉伸、锁屏、横竖屏/退出全屏、音频焦点、错误重试、毫秒续播；页面存续保持常亮、退页固定 `setWindowBrightness(-1)` 交还系统；仍**没有**画中画、后台/锁屏播放、播控中心会话、视频离线下载；单条视频无“下一集”实际对象 |
+| 播放 | v1.8.4 自研 `PlayerEngine`（Media Kit AVPlayer）+ `XComponentType.SURFACE` + 现代播控 UI：播放/暂停/重播、缓冲双轨进度条与拖动预览气泡、自动隐藏、单击显隐/双击两侧 ±10s/中央播放暂停、横滑 seek、左亮度（HUD/起点为屏幕真实 `brightnessPosition`）、右侧 **只调 AVPlayer 的连续无级应用内音量**（跟手仅本地 UI、手势结束一次 setVolume）、底部扬声器独立打开 `AVVolumePanel` 由用户调系统音量、单行紧凑 HUD、0.5×–3.0× 倍速、适应/铺满/拉伸、锁屏、横竖屏/退出全屏、音频焦点、错误重试、毫秒续播；页面存续保持常亮、退页固定 `setWindowBrightness(-1)` 交还系统；视频离线库可播；仍**没有**画中画、后台/锁屏播放、播控中心会话；单条视频无“下一集”实际对象 |
 | 收藏 / 稍后再看 / 历史 | preferences 持久化 + 串行写队列；收藏会自动加入图文离线队列；取消收藏不再删除已离线文件 |
-| 离线缓存 | 封面+正文图片本机落盘；部分失败会有限重试并在未完整时不标完成；仅图文离线，视频下载入口保持关闭（`SiteConfig.DOWNLOAD_ENABLED=false`，旧 `VideoDownloadService` 仍未启用且需要重写） |
-| 设置 | 线路切换/自定义线路/自动同步/健康检查、HTTP 代理、封面隐私模糊、离线/缓存/历史/搜索清理、诊断信息；无“自动播放”开关、无伪造线路正常状态 |
+| 离线缓存 | 封面+正文图片本机落盘；部分失败会有限重试并在未完整时不标完成；图文离线缓存之外，视频离线库已启用（`SiteConfig.DOWNLOAD_ENABLED=true`，系统 AVDownloaderManager 下载，完成后由本机回环服务播放） |
+| 设置 | 线路切换/自定义线路/自动同步/健康检查、HTTP 代理、封面隐私模糊、离线视频入口、缓存/历史/搜索清理、诊断信息；关于入口在我的页；无“自动播放”开关、无伪造线路正常状态 |
 | 关于 / 隐私 | 版本/构建号取 bundleManager；检查更新对接 GitHub Releases；首次 18+ 确认；封面隐私模糊；备份关闭；清单权限仅 `INTERNET` 和 `VIBRATE`（收藏/复制 12ms 触感） |
 | 主题 / 语言 | ARENA v5 夜间赛场 + 沉浸光感，强制深色；界面仅简体中文，不随系统语言切换 |
 
@@ -137,7 +139,7 @@
 - 公开 HAP 使用开发者调试证书签名，不是应用市场正式发布证书；`entry` 的 release 混淆开关仍关闭（详见 [docs/RELEASE.md](docs/RELEASE.md)）。
 - Node 解析 fixtures 是**合成数据**，测试通过不替代真机站点/播放器行为测试；生产 ArkTS 解析器的直接单测仍待补。
 - UI 仍有历史令牌硬编码债务（`tools/lint_ui_baseline.json` 登记，门禁只阻断新增）。
-- 远端解析规则（`CHANNEL_PARSER_URL`）默认关闭；下载服务未启用；权限/隐私与第三方来源详见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
+- 远端解析规则（`CHANNEL_PARSER_URL`）默认关闭；视频下载仅在本机离线库内使用；权限/隐私与第三方来源详见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
 
 ## 源码运行
 

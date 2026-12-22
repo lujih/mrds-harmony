@@ -1,21 +1,5 @@
 import { C, Light } from '../common/Theme';
 import { SymIcon } from './SymIcon';
-import { hdsMaterial } from '@kit.UIDesignKit';
-
-/**
- * 沉浸材质等级（官方建议先检测设备能力）：设备支持 IMMERSIVE 时随系统策略（ADAPTIVE），
- * 不支持则降级 SMOOTH，避免在弱设备上强制精细材质导致卡顿发热。结果缓存，只查一次。
- */
-let cachedImmersiveLevel: hdsMaterial.MaterialLevel | undefined = undefined;
-
-export function immersiveLevel(): hdsMaterial.MaterialLevel {
-  if (cachedImmersiveLevel === undefined) {
-    const types: hdsMaterial.MaterialType[] = hdsMaterial.getSystemMaterialTypes();
-    cachedImmersiveLevel = types.indexOf(hdsMaterial.MaterialType.IMMERSIVE) >= 0 ?
-      hdsMaterial.MaterialLevel.ADAPTIVE : hdsMaterial.MaterialLevel.SMOOTH;
-  }
-  return cachedImmersiveLevel;
-}
 
 /**
  * 沉浸光感共享件（鸿蒙7 光感语言的本仓实现）：

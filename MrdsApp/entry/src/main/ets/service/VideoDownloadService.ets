@@ -1,96 +1,141 @@
 import { media } from '@kit.MediaKit';
 import { fileIo as fs } from '@kit.CoreFileKit';
 import { common } from '@kit.AbilityKit';
-import { picker } from '@kit.CoreFileKit';
-import { cryptoFramework } from '@kit.CryptoArchitectureKit';
-import { http } from '@kit.NetworkKit';
+import { deviceInfo } from '@kit.BasicServicesKit';
+import { HttpClient } from '../net/HttpClient';
 
+/**
+ * 应用内离线视频条目。
+ * status: queued | running | paused | completed | failed
+ */
 export class VideoDownload {
   itemId: string = '';
-  taskId: string = '';
+  url: string = '';
   title: string = '';
+  taskId: string = '';
   dir: string = '';
   cache: string = '';
   status: string = 'queued';
   progress: number = 0;
-  ivHex: string = '';
+  size: number = 0;
+  speedBps: number = 0;
+  error: string = '';
+  createdAt: number = 0;
+  updatedAt: number = 0;
+  sampleBytes: number = 0;
+  sampleAt: number = 0;
+}
+
+interface DownloadSettings {
+  wifiOnly: boolean;
 }
 
 /**
- * 离线视频：走系统 AVDownloaderManager（API 26）。
- * - 系统缓存目录可能被清理，完成后复制到 filesDir/videos/<itemId>；
- * - 播放时用 media.createMediaSourceWithDirectory(dir) 交给 AVPlayer；
- * - 进度/状态通过 AppStorage 暴露给设置页。
+ * 离线视频下载中心（HarmonyOS 7 / API 26 系统 AVDownloaderManager 后端）。
+ *
+ * 产品规则：
+ * - 只做应用沙箱内离线库，不导出到公共目录；卸载应用/清除数据即清除。
+ * - 串行队列：同一时间只提交一个系统下载任务，其余在应用队列等待，节省流量/功耗。
+ * - 默认仅 Wi-Fi；可显式允许蜂窝网络。AVDownloaderManager 自身负责断点/暂停恢复。
+ * - 运行时状态由 onProgressChange/onStatusChange 驱动，1秒轮询兜底；进度/状态变化发布 downloadRev。
+ * - completed 后把系统缓存复制到 filesDir/videos/<safeId> 持久目录，再释放系统任务，播放器走目录离线源。
+ * - API 20~25 没有 AVDownloaderManager：视频离线能力明确降级为不可用；图文离线缓存仍由 OfflineService 提供。
  */
 export class VideoDownloadService {
-  private static dir: string = '';
+  static readonly MAX_TASKS: number = 20;
+  static readonly STORAGE_SOFT_LIMIT_BYTES: number = 2 * 1024 * 1024 * 1024;
+
+  private static rootDir: string = '';
   private static manager: media.AVDownloaderManager | null = null;
   private static tasks: VideoDownload[] = [];
   private static ready: boolean = false;
+  private static supported: boolean = false;
+  private static wifiOnly: boolean = true;
   private static timer: number = -1;
+  private static rev: number = 0;
+  private static lastActionMessage: string = '';
+  private static finishing: string[] = [];
+  private static submittingItemId: string = '';
+  private static lastPublishAt: number = 0;
+  private static progressCallback: ((taskId: string, progress: number) => void) | null = null;
+  private static statusCallback: ((taskId: string, state: media.AVDownloadTaskState) => void) | null = null;
 
   static async init(ctx: common.UIAbilityContext): Promise<void> {
-    VideoDownloadService.dir = ctx.filesDir + '/videos';
+    VideoDownloadService.rootDir = ctx.filesDir + '/videos';
     try {
-      if (!fs.accessSync(VideoDownloadService.dir)) {
-        fs.mkdirSync(VideoDownloadService.dir);
+      if (!fs.accessSync(VideoDownloadService.rootDir)) {
+        fs.mkdirSync(VideoDownloadService.rootDir);
       }
     } catch (e) {
-      console.warn('VDL create dir failed');
+      console.warn('[VDL] create dir failed');
     }
+    VideoDownloadService.loadSettings();
     VideoDownloadService.load();
+    VideoDownloadService.supported = deviceInfo.sdkApiVersion >= 26;
+    if (!VideoDownloadService.supported) {
+      // API20~25：不触碰 API26 media.createAVDownloaderManager。
+      VideoDownloadService.ready = false;
+      VideoDownloadService.manager = null;
+      VideoDownloadService.lastActionMessage = '离线视频需要 HarmonyOS 7，当前系统可使用图文离线缓存';
+      console.info('[VDL] AVDownloader unavailable below API 26; video offline disabled');
+      VideoDownloadService.publish();
+      return;
+    }
     try {
       const mgr: media.AVDownloaderManager = await media.createAVDownloaderManager();
       VideoDownloadService.manager = mgr;
-      mgr.onProgressChange((taskId: string, progress: number) => {
-        const t: VideoDownload | null = VideoDownloadService.byTask(taskId);
-        if (t !== null) {
-          t.progress = progress;
-          t.status = 'running';
-          console.info('VDL progress ' + t.itemId + ' ' + progress.toString());
-          if (t.cache.length === 0 && VideoDownloadService.manager !== null) {
-            try {
-              t.cache = VideoDownloadService.manager.getTaskCacheDirectory(taskId);
-            } catch (e) {
-              console.warn('cache dir not ready');
-            }
-          }
-          VideoDownloadService.persist();
-          VideoDownloadService.publish();
-        }
-      });
-      mgr.onStatusChange((taskId: string, state: media.AVDownloadTaskState) => {
-        const t: VideoDownload | null = VideoDownloadService.byTask(taskId);
-        if (t === null) {
-          return;
-        }
-        t.status = state.toString();
-        console.info('VDL state ' + t.itemId + ' ' + t.status + ' cache=' + t.cache);
-        if (VideoDownloadService.manager !== null && t.cache.length === 0) {
-          try {
-            t.cache = VideoDownloadService.manager.getTaskCacheDirectory(taskId);
-          } catch (e) {
-            console.warn('cache dir missing at state ' + t.status);
-          }
-        }
-        VideoDownloadService.persist();
-        VideoDownloadService.publish();
-        if (t.status === 'completed') {
-          VideoDownloadService.finish(t);
-        }
-      });
-      mgr.allowsCellularAccess(true);
+      mgr.setRequestTimeout(30000);
+      mgr.allowsCellularAccess(!VideoDownloadService.wifiOnly);
+      VideoDownloadService.progressCallback = (taskId: string, progress: number): void => {
+        VideoDownloadService.onProgress(taskId, progress);
+      };
+      VideoDownloadService.statusCallback = (taskId: string, state: media.AVDownloadTaskState): void => {
+        VideoDownloadService.onState(taskId, state);
+      };
+      mgr.onProgressChange(VideoDownloadService.progressCallback);
+      mgr.onStatusChange(VideoDownloadService.statusCallback);
       VideoDownloadService.ready = true;
-      VideoDownloadService.startPoll();
-      console.info('VDL manager ready');
+      VideoDownloadService.recover();
+      console.info('[VDL] manager ready wifiOnly=' + String(VideoDownloadService.wifiOnly));
+      VideoDownloadService.publish();
+      VideoDownloadService.pump();
     } catch (e) {
-      console.warn('VDL init failed: ' + JSON.stringify(e));
+      VideoDownloadService.ready = false;
+      VideoDownloadService.manager = null;
+      VideoDownloadService.lastActionMessage = '离线下载服务暂时不可用，请稍后重试';
+      console.warn('[VDL] init failed: ' + JSON.stringify(e));
+      VideoDownloadService.publish();
     }
-    VideoDownloadService.publish();
   }
 
   static isReady(): boolean {
-    return VideoDownloadService.ready;
+    return VideoDownloadService.ready && VideoDownloadService.manager !== null;
+  }
+
+  static isSupported(): boolean {
+    return VideoDownloadService.supported;
+  }
+
+  static getLastMessage(): string {
+    return VideoDownloadService.lastActionMessage;
+  }
+
+  static getWifiOnly(): boolean {
+    return VideoDownloadService.wifiOnly;
+  }
+
+  static setWifiOnly(onlyWifi: boolean): void {
+    VideoDownloadService.wifiOnly = onlyWifi;
+    if (VideoDownloadService.manager !== null) {
+      try {
+        VideoDownloadService.manager.allowsCellularAccess(!onlyWifi);
+      } catch (e) {
+        console.warn('[VDL] allowsCellularAccess failed');
+      }
+    }
+    VideoDownloadService.saveSettings();
+    console.info('[VDL] wifiOnly=' + String(onlyWifi));
+    VideoDownloadService.publish();
   }
 
   static list(): VideoDownload[] {
@@ -98,21 +143,93 @@ export class VideoDownloadService {
   }
 
   static count(): number {
-    let n: number = 0;
+    let done: number = 0;
     for (let i = 0; i < VideoDownloadService.tasks.length; i++) {
       if (VideoDownloadService.tasks[i].status === 'completed') {
+        done++;
+      }
+    }
+    return done;
+  }
+
+  static activeCount(): number {
+    let n: number = 0;
+    for (let i = 0; i < VideoDownloadService.tasks.length; i++) {
+      const s: string = VideoDownloadService.tasks[i].status;
+      if (s === 'queued' || s === 'running' || s === 'paused') {
         n++;
       }
     }
     return n;
   }
 
-  static dirOf(itemId: string): string {
+  static totalBytes(): number {
+    let total: number = 0;
     for (let i = 0; i < VideoDownloadService.tasks.length; i++) {
       const t: VideoDownload = VideoDownloadService.tasks[i];
-      if (t.itemId === itemId && t.status === 'completed' && t.dir.length > 0) {
+      if (t.status === 'completed') {
+        total += Math.max(0, t.size);
+      } else if (t.status === 'running' || t.status === 'paused') {
+        total += Math.max(0, t.sampleBytes);
+      }
+    }
+    return total;
+  }
+
+  static dirOf(itemId: string): string {
+    const t: VideoDownload | null = VideoDownloadService.taskOf(itemId);
+    if (t === null || t.status !== 'completed' || t.dir.length === 0) {
+      return '';
+    }
+    try {
+      if (fs.accessSync(t.dir) && fs.statSync(t.dir).isDirectory()) {
         return t.dir;
       }
+    } catch (e) {
+    }
+    return '';
+  }
+
+  /** 离线播放列表路径：原始 m3u8 由本机回环服务按本地分片重写后提供给 AVPlayer。 */
+  static playlistOf(itemId: string): string {
+    const t: VideoDownload | null = VideoDownloadService.taskOf(itemId);
+    if (t === null || t.status !== 'completed' || t.dir.length === 0) {
+      return '';
+    }
+    try {
+      if (!fs.accessSync(t.dir) || !fs.statSync(t.dir).isDirectory()) {
+        return '';
+      }
+    } catch (e) {
+      return '';
+    }
+    return VideoDownloadService.findFile(t.dir, '.m3u8', 0);
+  }
+
+  private static findFile(path: string, suffix: string, depth: number): string {
+    if (depth > 3) {
+      return '';
+    }
+    try {
+      const names: string[] = fs.listFileSync(path);
+      for (let i = 0; i < names.length; i++) {
+        if (names[i].endsWith(suffix)) {
+          return path + '/' + names[i];
+        }
+      }
+      for (let i = 0; i < names.length; i++) {
+        const p: string = path + '/' + names[i];
+        try {
+          if (fs.statSync(p).isDirectory()) {
+            const found: string = VideoDownloadService.findFile(p, suffix, depth + 1);
+            if (found.length > 0) {
+              return found;
+            }
+          }
+        } catch (e) {
+        }
+      }
+    } catch (e) {
     }
     return '';
   }
@@ -127,319 +244,186 @@ export class VideoDownloadService {
   }
 
   static async enqueue(itemId: string, url: string, title: string): Promise<boolean> {
-    if (VideoDownloadService.manager === null || itemId.length === 0 || url.length === 0) {
+    if (!VideoDownloadService.isReady()) {
+      VideoDownloadService.lastActionMessage = VideoDownloadService.supported ?
+        '下载服务尚未就绪，请稍后重试' : '离线视频需要 HarmonyOS 7，当前系统可使用图文离线缓存';
+      return false;
+    }
+    if (itemId.length === 0 || url.length === 0) {
+      VideoDownloadService.lastActionMessage = '没有可下载的视频';
       return false;
     }
     if (VideoDownloadService.taskOf(itemId) !== null) {
+      VideoDownloadService.lastActionMessage = '该视频已在离线列表';
+      return false;
+    }
+    if (VideoDownloadService.tasks.length >= VideoDownloadService.MAX_TASKS) {
+      VideoDownloadService.lastActionMessage = '离线列表已满，请先删除部分下载';
+      return false;
+    }
+    if (VideoDownloadService.totalBytes() >= VideoDownloadService.STORAGE_SOFT_LIMIT_BYTES) {
+      VideoDownloadService.lastActionMessage = '离线视频已超过 2GB，请先清理后再下载';
+      return false;
+    }
+    const t: VideoDownload = new VideoDownload();
+    t.itemId = itemId;
+    t.url = url;
+    t.title = title;
+    t.status = 'queued';
+    t.createdAt = Date.now();
+    t.updatedAt = t.createdAt;
+    VideoDownloadService.tasks.push(t);
+    VideoDownloadService.lastActionMessage = '已加入离线队列';
+    VideoDownloadService.persist();
+    VideoDownloadService.publish();
+    VideoDownloadService.pump();
+    return true;
+  }
+
+  /** 串行队列：仅当没有 running 任务时提交队首等待任务。 */
+  private static pump(): void {
+    if (!VideoDownloadService.isReady() || VideoDownloadService.manager === null) {
+      return;
+    }
+    let running: number = 0;
+    let next: VideoDownload | null = null;
+    for (let i = 0; i < VideoDownloadService.tasks.length; i++) {
+      const t: VideoDownload = VideoDownloadService.tasks[i];
+      if (t.status === 'running') {
+        running++;
+      }
+      if (next === null && t.status === 'queued' && t.taskId.length === 0) {
+        next = t;
+      }
+    }
+    if (running > 0 || next === null) {
+      if (running > 0) {
+        VideoDownloadService.startPoll();
+      }
+      return;
+    }
+    try {
+      console.info('[VDL] source ' + VideoDownloadService.sourceSummary(next.url));
+      const source: media.MediaSource = media.createMediaSourceWithUrl(next.url, { 'User-Agent': 'Mozilla/5.0' });
+      VideoDownloadService.submittingItemId = next.itemId;
+      // Beta NAPI 可能以数值返回内部 taskId；统一转字符串，避免 === 比较失配导致事件丢失。
+      const taskId: string = String(VideoDownloadService.manager.addAVDownloadTask(source));
+      VideoDownloadService.submittingItemId = '';
+      next.taskId = taskId;
+      try {
+        const cachePath: string = VideoDownloadService.manager.getTaskCacheDirectory(taskId);
+        next.cache = typeof cachePath === 'string' ? cachePath : '';
+      } catch (e) {
+      }
+      if (next.status !== 'failed') {
+        next.status = 'running';
+        next.error = '';
+        next.progress = 0;
+        next.sampleBytes = 0;
+        next.sampleAt = Date.now();
+        next.updatedAt = next.sampleAt;
+      }
+      console.info('[VDL] add ' + next.itemId + ' task=' + taskId);
+      VideoDownloadService.persist();
+      VideoDownloadService.publish();
+      VideoDownloadService.startPoll();
+      if (next.status === 'failed') {
+        VideoDownloadService.pump();
+      }
+    } catch (e) {
+      VideoDownloadService.submittingItemId = '';
+      next.status = 'failed';
+      next.error = '创建下载任务失败，请重试';
+      next.updatedAt = Date.now();
+      console.warn('[VDL] add failed ' + JSON.stringify(e));
+      VideoDownloadService.persist();
+      VideoDownloadService.publish();
+      VideoDownloadService.pump();
+    }
+  }
+
+  static pause(itemId: string): boolean {
+    const t: VideoDownload | null = VideoDownloadService.taskOf(itemId);
+    const mgr: media.AVDownloaderManager | null = VideoDownloadService.manager;
+    if (t === null || mgr === null || t.taskId.length === 0 || t.status !== 'running') {
+      VideoDownloadService.lastActionMessage = '当前任务无法暂停';
       return false;
     }
     try {
-      const source: media.MediaSource = media.createMediaSourceWithUrl(url, { 'User-Agent': 'Mozilla/5.0' });
-      const taskId: string = VideoDownloadService.manager.addAVDownloadTask(source);
-      console.info('VDL add ' + itemId + ' task=' + taskId);
-      const t: VideoDownload = new VideoDownload();
-      t.itemId = itemId;
-      t.taskId = taskId;
-      t.title = title;
-      t.status = 'queued';
-      VideoDownloadService.tasks.push(t);
-      VideoDownloadService.captureKey(t, url);
+      mgr.pauseDownloadTask(t.taskId);
+      t.status = 'paused';
+      t.speedBps = 0;
+      t.updatedAt = Date.now();
+      VideoDownloadService.lastActionMessage = '已暂停下载';
+      VideoDownloadService.persist();
+      VideoDownloadService.publish();
+      VideoDownloadService.pump();
+      return true;
+    } catch (e) {
+      VideoDownloadService.lastActionMessage = '暂停失败，请稍后重试';
+      console.warn('[VDL] pause failed ' + JSON.stringify(e));
+      return false;
+    }
+  }
+
+  static resume(itemId: string): boolean {
+    const t: VideoDownload | null = VideoDownloadService.taskOf(itemId);
+    const mgr: media.AVDownloaderManager | null = VideoDownloadService.manager;
+    if (t === null || mgr === null || t.taskId.length === 0 || t.status !== 'paused') {
+      VideoDownloadService.lastActionMessage = '当前任务无法继续';
+      return false;
+    }
+    try {
+      mgr.resumeDownloadTask(t.taskId);
+      t.status = 'running';
+      t.updatedAt = Date.now();
+      t.sampleAt = t.updatedAt;
+      VideoDownloadService.lastActionMessage = '继续下载';
       VideoDownloadService.persist();
       VideoDownloadService.publish();
       VideoDownloadService.startPoll();
       return true;
     } catch (e) {
-      console.warn('video download add failed: ' + JSON.stringify(e));
+      VideoDownloadService.lastActionMessage = '恢复下载失败，请重试';
+      console.warn('[VDL] resume failed ' + JSON.stringify(e));
       return false;
     }
   }
 
-  /** 把下载目录里的 ts 分片解密后按序合并成单个 video.ts，供导出 */
-  static async mergedPath(itemId: string): Promise<string> {
-    const dir: string = VideoDownloadService.dirOf(itemId);
-    if (dir.length === 0) {
-      return '';
+  static retry(itemId: string, freshUrl: string = ''): boolean {
+    const t: VideoDownload | null = VideoDownloadService.taskOf(itemId);
+    if (t === null || !VideoDownloadService.isReady() || t.url.length === 0) {
+      VideoDownloadService.lastActionMessage = '任务已失效，请在详情页重新发起下载';
+      return false;
     }
-    const out: string = dir + '/video.ts';
-    const parts: string[] = [];
-    VideoDownloadService.collectTs(dir, parts);
-    parts.sort((a: string, b: string) => VideoDownloadService.tsIndex(a) - VideoDownloadService.tsIndex(b));
-    if (parts.length === 0) {
-      return '';
+    if (t.status !== 'failed') {
+      return false;
     }
-    try {
-      let expected: number = 0;
-      for (let i = 0; i < parts.length; i++) {
-        expected += fs.statSync(parts[i]).size;
-      }
-      if (fs.accessSync(out) && fs.statSync(out).size > expected * 0.9) {
-        // 已合并（解密后体积会略小于密文总和）
-        return out;
-      }
-    } catch (e) {
-      return '';
+    if (freshUrl.length > 0) {
+      t.url = freshUrl;
     }
-    const task: VideoDownload | null = VideoDownloadService.taskOf(itemId);
-    if (task === null) {
-      return '';
-    }
-    const keyInfo: HlsKey = await VideoDownloadService.readKey(dir, task);
-    try {
-      if (fs.accessSync(out)) {
-        fs.unlinkSync(out);
-      }
-      const w = fs.openSync(out, fs.OpenMode.READ_WRITE | fs.OpenMode.CREATE | fs.OpenMode.TRUNC);
-      for (let i = 0; i < parts.length; i++) {
-        await VideoDownloadService.appendDecrypted(parts[i], w.fd, keyInfo);
-      }
-      fs.closeSync(w);
-      return out;
-    } catch (e) {
-      console.warn('merge ts failed ' + JSON.stringify(e));
-      return '';
-    }
-  }
-
-  private static async readKey(dir: string, task: VideoDownload): Promise<HlsKey> {
-    const info: HlsKey = new HlsKey();
-    const m3u8: string = VideoDownloadService.findM3u8(dir);
-    if (m3u8.length === 0) {
-      return info;
-    }
-    try {
-      const text: string = fs.readTextSync(m3u8);
-      const uri: RegExpMatchArray | null = text.match(/URI="([^"]+)"/);
-      const iv: RegExpMatchArray | null = text.match(/IV=0x([0-9a-fA-F]+)/);
-      if (uri !== null) {
-        info.uri = uri[1];
-      }
-      if (iv !== null) {
-        info.iv = iv[1];
-      }
-      if (task.ivHex.length > 0) {
-        info.iv = task.ivHex;
-      }
-      const keyFile: string = dir + '/key.bin';
-      if (fs.accessSync(keyFile)) {
-        const kf = fs.openSync(keyFile, fs.OpenMode.READ_ONLY);
-        const kb: ArrayBuffer = new ArrayBuffer(16);
-        fs.readSync(kf.fd, kb);
-        fs.closeSync(kf);
-        info.key = new Uint8Array(kb);
-        return info;
-      }
-      if (info.uri.length > 0) {
-        info.key = await VideoDownloadService.fetchKey(info.uri);
-        if (info.key.length === 16) {
-          const kf = fs.openSync(keyFile, fs.OpenMode.READ_WRITE | fs.OpenMode.CREATE | fs.OpenMode.TRUNC);
-          fs.writeSync(kf.fd, info.key.buffer as ArrayBuffer);
-          fs.closeSync(kf);
-        }
-      }
-    } catch (e) {
-      console.warn('read key failed ' + JSON.stringify(e));
-    }
-    return info;
-  }
-
-  private static findM3u8(dir: string): string {
-    try {
-      const names: string[] = fs.listFileSync(dir);
-      for (let i = 0; i < names.length; i++) {
-        const p: string = dir + '/' + names[i];
-        if (fs.statSync(p).isDirectory()) {
-          const found: string = VideoDownloadService.findM3u8(p);
-          if (found.length > 0) {
-            return found;
-          }
-        } else if (names[i].endsWith('.m3u8')) {
-          return p;
-        }
-      }
-    } catch (e) {
-    }
-    return '';
-  }
-
-  /** 下载开始时就抓取 key 并落盘，避免导出时 token 过期 */
-  private static async captureKey(task: VideoDownload, playlist: string): Promise<void> {
-    try {
-      const req = http.createHttp();
-      const res: http.HttpResponse = await req.request(playlist, {
-        method: http.RequestMethod.GET,
-        expectDataType: http.HttpDataType.STRING,
-        connectTimeout: 10000,
-        readTimeout: 15000
-      });
-      req.destroy();
-      if (res.responseCode < 200 || res.responseCode >= 300 || typeof res.result !== 'string') {
-        return;
-      }
-      const text: string = res.result as string;
-      const uri: RegExpMatchArray | null = text.match(/URI="([^"]+)"/);
-      const iv: RegExpMatchArray | null = text.match(/IV=0x([0-9a-fA-F]+)/);
-      if (iv !== null) {
-        task.ivHex = iv[1];
-      }
-      if (uri === null) {
-        return;
-      }
-      const key: Uint8Array = await VideoDownloadService.fetchKey(uri[1]);
-      if (key.length !== 16) {
-        return;
-      }
-      const dir: string = VideoDownloadService.dir + '/' + task.itemId;
-      if (!fs.accessSync(dir)) {
-        fs.mkdirSync(dir);
-      }
-      const kf = fs.openSync(dir + '/key.bin', fs.OpenMode.READ_WRITE | fs.OpenMode.CREATE | fs.OpenMode.TRUNC);
-      fs.writeSync(kf.fd, key.buffer as ArrayBuffer);
-      fs.closeSync(kf);
-      VideoDownloadService.persist();
-      console.info('VDL key captured ' + task.itemId);
-    } catch (e) {
-      console.warn('VDL key capture failed');
-    }
-  }
-
-  private static async fetchKey(uri: string): Promise<Uint8Array> {
-    const req = http.createHttp();
-    try {
-      const res: http.HttpResponse = await req.request(uri, {
-        method: http.RequestMethod.GET,
-        expectDataType: http.HttpDataType.ARRAY_BUFFER,
-        connectTimeout: 10000,
-        readTimeout: 15000
-      });
-      if (res.responseCode >= 200 && res.responseCode < 300 && res.result instanceof ArrayBuffer) {
-        return new Uint8Array(res.result as ArrayBuffer);
-      }
-    } catch (e) {
-      console.warn('fetch key failed');
-    } finally {
-      req.destroy();
-    }
-    return new Uint8Array(0);
-  }
-
-  private static async appendDecrypted(src: string, dstFd: number, info: HlsKey): Promise<void> {
-    let size: number = 0;
-    try {
-      size = fs.statSync(src).size;
-    } catch (e) {
-      console.warn('VDL stat segment failed');
-      return;
-    }
-    if (size <= 0) {
-      return;
-    }
-    const buf: ArrayBuffer = new ArrayBuffer(size);
-    let r: fs.File | null = null;
-    let n: number = 0;
-    try {
-      r = fs.openSync(src, fs.OpenMode.READ_ONLY);
-      n = fs.readSync(r.fd, buf);
-    } catch (e) {
-      console.warn('VDL read segment failed');
-      return;
-    } finally {
-      if (r !== null) {
-        try {
-          fs.closeSync(r);
-        } catch (e) {
-          console.warn('VDL close segment failed');
-        }
+    if (t.taskId.length > 0 && VideoDownloadService.manager !== null) {
+      try {
+        VideoDownloadService.manager.removeDownloadTask(t.taskId);
+      } catch (e) {
       }
     }
-    if (n <= 0) {
-      return;
-    }
-    if (info.key.length !== 16) {
-      VideoDownloadService.writeSegment(dstFd, buf, 0, n);
-      return;
-    }
-    try {
-      const generator: cryptoFramework.SymKeyGenerator = cryptoFramework.createSymKeyGenerator('AES128');
-      const symKey: cryptoFramework.SymKey = await generator.convertKey({ data: info.key });
-      const cipher: cryptoFramework.Cipher = cryptoFramework.createCipher('AES128|CBC|PKCS7');
-      const iv: Uint8Array = VideoDownloadService.hexToBytes(info.iv);
-      const spec: cryptoFramework.IvParamsSpec = {
-        algName: 'IvParamsSpec',
-        iv: { data: iv }
-      };
-      await cipher.init(cryptoFramework.CryptoMode.DECRYPT_MODE, symKey, spec);
-      const out: cryptoFramework.DataBlob = await cipher.doFinal({ data: new Uint8Array(buf, 0, n) });
-      if (out.data !== undefined && out.data.length > 0) {
-        VideoDownloadService.writeSegment(dstFd, out.data.buffer as ArrayBuffer, 0, out.data.length);
-      }
-    } catch (e) {
-      console.warn('decrypt segment failed');
-      VideoDownloadService.writeSegment(dstFd, buf, 0, n);
-    }
-  }
-
-  private static writeSegment(fd: number, data: ArrayBuffer, offset: number, length: number): void {
-    try {
-      fs.writeSync(fd, data, { offset: offset, length: length });
-    } catch (e) {
-      console.warn('VDL write segment failed');
-    }
-  }
-
-  private static hexToBytes(hex: string): Uint8Array {
-    const out: Uint8Array = new Uint8Array(16);
-    for (let i = 0; i < 16 && i * 2 + 1 < hex.length; i++) {
-      out[i] = parseInt(hex.substring(i * 2, i * 2 + 2), 16);
-    }
-    return out;
-  }
-
-  private static collectTs(dir: string, out: string[]): void {
-    try {
-      const names: string[] = fs.listFileSync(dir);
-      for (let i = 0; i < names.length; i++) {
-        const p: string = dir + '/' + names[i];
-        const stat = fs.statSync(p);
-        if (stat.isDirectory()) {
-          VideoDownloadService.collectTs(p, out);
-        } else if (names[i].endsWith('.ts')) {
-          out.push(p);
-        }
-      }
-    } catch (e) {
-    }
-  }
-
-  private static tsIndex(path: string): number {
-    const name: string = path.substring(path.lastIndexOf('/') + 1);
-    let i: number = name.length - 1;
-    while (i >= 0 && name.charAt(i) >= '0' && name.charAt(i) <= '9') {
-      i--;
-    }
-    const num: number = parseInt(name.substring(i + 1).replace('.ts', ''), 10);
-    return isNaN(num) ? 0 : num;
-  }
-
-  /** 导出合并后的 video.ts 到用户选择的位置 */
-  static async exportVideo(itemId: string, ctx: common.UIAbilityContext): Promise<string> {
-    const src: string = await VideoDownloadService.mergedPath(itemId);
-    if (src.length === 0) {
-      return '';
-    }
-    try {
-      const documentPicker = new picker.DocumentViewPicker(ctx);
-      const uris: string[] = await documentPicker.save({
-        newFileNames: ['mrds-' + itemId + '.ts']
-      });
-      if (uris.length === 0) {
-        return '';
-      }
-      fs.copyFileSync(src, uris[0]);
-      return uris[0];
-    } catch (e) {
-      console.warn('export failed ' + JSON.stringify(e));
-      return '';
-    }
+    t.taskId = '';
+    t.cache = '';
+    t.dir = '';
+    t.progress = 0;
+    t.size = 0;
+    t.sampleBytes = 0;
+    t.sampleAt = 0;
+    t.speedBps = 0;
+    t.error = '';
+    t.status = 'queued';
+    t.updatedAt = Date.now();
+    VideoDownloadService.lastActionMessage = '已重新加入离线队列';
+    VideoDownloadService.persist();
+    VideoDownloadService.publish();
+    VideoDownloadService.pump();
+    return true;
   }
 
   static remove(itemId: string): void {
@@ -451,51 +435,555 @@ export class VideoDownloadService {
       try {
         VideoDownloadService.manager.removeDownloadTask(t.taskId);
       } catch (e) {
-        console.warn('remove task failed');
+        console.warn('[VDL] remove system task failed');
       }
     }
-    if (t.dir.length > 0) {
+    if (t.dir.length > 0 && VideoDownloadService.isOwnedDir(t.dir)) {
       VideoDownloadService.removeDir(t.dir);
     }
     const idx: number = VideoDownloadService.tasks.indexOf(t);
     if (idx >= 0) {
       VideoDownloadService.tasks.splice(idx, 1);
     }
+    VideoDownloadService.lastActionMessage = '已删除离线视频';
+    console.info('[VDL] removed ' + itemId);
+    VideoDownloadService.persist();
+    VideoDownloadService.publish();
+    VideoDownloadService.pump();
+  }
+
+  static clearCompleted(): number {
+    const ids: string[] = [];
+    for (let i = 0; i < VideoDownloadService.tasks.length; i++) {
+      if (VideoDownloadService.tasks[i].status === 'completed') {
+        ids.push(VideoDownloadService.tasks[i].itemId);
+      }
+    }
+    for (let i = 0; i < ids.length; i++) {
+      VideoDownloadService.remove(ids[i]);
+    }
+    return ids.length;
+  }
+
+  static removeMissingFiles(): void {
+    for (let i = VideoDownloadService.tasks.length - 1; i >= 0; i--) {
+      const t: VideoDownload = VideoDownloadService.tasks[i];
+      if (t.status === 'completed' && t.dir.length > 0) {
+        let ok: boolean = false;
+        try {
+          ok = fs.accessSync(t.dir) && fs.statSync(t.dir).isDirectory();
+        } catch (e) {
+        }
+        if (!ok) {
+          VideoDownloadService.tasks.splice(i, 1);
+        }
+      }
+    }
+  }
+
+  private static onProgress(taskId: string, progress: number): void {
+    let t: VideoDownload | null = VideoDownloadService.byTask(String(taskId));
+    if (t === null && VideoDownloadService.submittingItemId.length > 0) {
+      t = VideoDownloadService.taskOf(VideoDownloadService.submittingItemId);
+    }
+    if (t === null || t.status === 'completed' || t.status === 'failed') {
+      return;
+    }
+    const p: number = Number.isFinite(progress) ? Math.max(0, Math.min(1, progress)) : t.progress;
+    if (t.status === 'queued') {
+      t.status = 'running';
+    }
+    t.progress = Math.max(t.progress, p);
+    const now: number = Date.now();
+    if (now - VideoDownloadService.lastPublishAt >= 180 || p >= 1) {
+      VideoDownloadService.lastPublishAt = now;
+      VideoDownloadService.publish();
+    }
+  }
+
+  private static onState(taskId: string, state: media.AVDownloadTaskState): void {
+    const raw: string = state.toString();
+    console.info('[VDL] event task=' + taskId + ' raw=' + raw);
+    let t: VideoDownload | null = VideoDownloadService.byTask(String(taskId));
+    if (t === null && VideoDownloadService.submittingItemId.length > 0) {
+      t = VideoDownloadService.taskOf(VideoDownloadService.submittingItemId);
+    }
+    if (t === null || t.status === 'completed') {
+      console.info('[VDL] event ignored task=' + String(taskId) + ' found=' + String(t !== null) +
+        ' submitting=' + VideoDownloadService.submittingItemId + ' count=' + VideoDownloadService.tasks.length.toString() +
+        ' firstTask=' + (VideoDownloadService.tasks.length > 0 ? String(VideoDownloadService.tasks[0].taskId) : '') +
+        ' firstStatus=' + (VideoDownloadService.tasks.length > 0 ? VideoDownloadService.tasks[0].status : ''));
+      return;
+    }
+    const s: string = VideoDownloadService.stateName(state);
+    console.info('[VDL] state ' + t.itemId + ' ' + s);
+    if (s === 'running') {
+      t.status = 'running';
+      t.sampleAt = Date.now();
+      VideoDownloadService.startPoll();
+    } else if (s === 'paused') {
+      t.status = 'paused';
+      t.speedBps = 0;
+    } else if (s === 'queued' || s === 'init') {
+      if (t.status !== 'paused') {
+        t.status = 'queued';
+      }
+    } else if (s === 'completed') {
+      t.progress = 1;
+      VideoDownloadService.startFinish(t);
+      return;
+    } else if (s === 'error') {
+      t.status = 'failed';
+      t.error = VideoDownloadService.errorText(t);
+      t.speedBps = 0;
+      if (VideoDownloadService.submittingItemId.length === 0) {
+        VideoDownloadService.pump();
+      }
+    }
+    t.updatedAt = Date.now();
     VideoDownloadService.persist();
     VideoDownloadService.publish();
   }
 
-  private static async finish(t: VideoDownload): Promise<void> {
-    if (VideoDownloadService.manager === null || t.dir.length > 0) {
+  private static errorText(t: VideoDownload): string {
+    if (VideoDownloadService.wifiOnly) {
+      return '下载中断：请检查网络，或连接 Wi-Fi 后重试';
+    }
+    return '下载失败，请检查网络或存储空间后重试';
+  }
+
+  /** 诊断日志只输出协议、主机与路径扩展名，不记录签名 query/token。 */
+  private static sourceSummary(raw: string): string {
+    const q: number = raw.indexOf('?');
+    const base: string = q >= 0 ? raw.substring(0, q) : raw;
+    const schemeEnd: number = base.indexOf('://');
+    const scheme: string = schemeEnd > 0 ? base.substring(0, schemeEnd) : 'unknown';
+    const hostStart: number = schemeEnd > 0 ? schemeEnd + 3 : 0;
+    const slash: number = base.indexOf('/', hostStart);
+    const host: string = slash > hostStart ? base.substring(hostStart, slash) : '';
+    const dot: number = base.lastIndexOf('.');
+    const ext: string = dot >= 0 ? base.substring(dot).substring(0, 8) : '';
+    return 'scheme=' + scheme + ' host=' + host + ' ext=' + ext + ' query=' + String(q >= 0);
+  }
+
+  /** 兼容正式版的字符串联合与部分 Beta 运行时透传的内部数值状态。 */
+  private static stateName(state: media.AVDownloadTaskState): string {
+    const raw: string = state.toString();
+    if (raw === 'init' || raw === 'queued' || raw === 'running' || raw === 'completed' || raw === 'paused' ||
+      raw === 'removing' || raw === 'error') {
+      return raw;
+    }
+    // 当前 Beta1 NAPI 透传原生枚举：1=queued/init，6=running；其余按失败处理，等待后续事件校正。
+    if (raw === '0' || raw === '1') {
+      return 'queued';
+    }
+    if (raw === '6') {
+      return 'running';
+    }
+    return 'error';
+  }
+
+  /** 从系统缓存复制到应用持久目录；成功后释放系统任务和重复缓存。 */
+  private static startFinish(t: VideoDownload): void {
+    if (VideoDownloadService.finishing.indexOf(t.itemId) >= 0) {
       return;
     }
+    VideoDownloadService.finishing.push(t.itemId);
+    VideoDownloadService.finish(t).then((): void => {
+      const idx: number = VideoDownloadService.finishing.indexOf(t.itemId);
+      if (idx >= 0) {
+        VideoDownloadService.finishing.splice(idx, 1);
+      }
+    }).catch((): void => {
+      const idx: number = VideoDownloadService.finishing.indexOf(t.itemId);
+      if (idx >= 0) {
+        VideoDownloadService.finishing.splice(idx, 1);
+      }
+    });
+  }
+
+  private static async finish(t: VideoDownload): Promise<void> {
+    const mgr: media.AVDownloaderManager | null = VideoDownloadService.manager;
+    if (mgr === null || t.status === 'completed') {
+      return;
+    }
+    const taskId: string = t.taskId;
+    const staging: string = VideoDownloadService.rootDir + '/.staging-' + VideoDownloadService.safeName(t.itemId) + '-' +
+      Date.now().toString();
     try {
-      const cache: string = t.cache.length > 0 ? t.cache :
-        VideoDownloadService.manager.getTaskCacheDirectory(t.taskId);
-      const target: string = VideoDownloadService.dir + '/' + t.itemId;
+      const cache: string = t.cache.length > 0 ? t.cache : mgr.getTaskCacheDirectory(taskId);
+      if (cache.length === 0 || !fs.accessSync(cache)) {
+        throw new Error('cache missing');
+      }
+      fs.mkdirSync(staging);
+      VideoDownloadService.copyDir(cache, staging);
+      const copied: number = VideoDownloadService.dirSize(staging);
+      if (copied <= 0) {
+        throw new Error('empty offline copy');
+      }
+      const target: string = VideoDownloadService.rootDir + '/' + VideoDownloadService.safeName(t.itemId);
       if (fs.accessSync(target)) {
         VideoDownloadService.removeDir(target);
       }
-      fs.mkdirSync(target);
-      VideoDownloadService.copyDir(cache, target);
+      fs.renameSync(staging, target);
+      await VideoDownloadService.cacheKey(target);
       t.dir = target;
+      t.cache = '';
+      t.taskId = '';
       t.progress = 1;
-      console.info('VDL copied ' + t.itemId + ' -> ' + target);
-      VideoDownloadService.persist();
-      VideoDownloadService.publish();
-      console.info('video downloaded ' + t.itemId + ' -> ' + target);
+      t.status = 'completed';
+      t.error = '';
+      t.size = copied;
+      t.sampleBytes = copied;
+      t.speedBps = 0;
+      t.updatedAt = Date.now();
+      VideoDownloadService.lastActionMessage = '下载完成：' + t.title;
+      console.info('[VDL] completed ' + t.itemId + ' bytes=' + copied.toString() + ' dir=' + target);
+      try {
+        mgr.removeDownloadTask(taskId);
+      } catch (e) {
+      }
     } catch (e) {
-      // 复制失败时退回系统缓存目录，至少能立即播放；缓存可能被系统清理
-      if (t.cache.length > 0) {
-        t.dir = t.cache;
-        t.status = 'completed';
-        console.info('VDL fallback cache ' + t.itemId + ' -> ' + t.cache);
+      try {
+        if (fs.accessSync(staging)) {
+          VideoDownloadService.removeDir(staging);
+        }
+      } catch (ignored) {
+      }
+      t.status = 'failed';
+      t.error = '保存离线视频失败，请检查存储空间后重试';
+      t.speedBps = 0;
+      t.updatedAt = Date.now();
+      console.warn('[VDL] finish failed ' + t.itemId + ' ' + JSON.stringify(e));
+    }
+    VideoDownloadService.persist();
+    VideoDownloadService.publish();
+    VideoDownloadService.pump();
+  }
+
+  private static startPoll(): void {
+    if (VideoDownloadService.timer >= 0) {
+      return;
+    }
+    VideoDownloadService.timer = setInterval((): void => {
+      VideoDownloadService.poll();
+    }, 1000);
+  }
+
+  /** 轮询兜底并采集缓存目录字节数计算平均速度；事件仍是主驱动。 */
+  private static poll(): void {
+    const mgr: media.AVDownloaderManager | null = VideoDownloadService.manager;
+    if (mgr === null) {
+      return;
+    }
+    let active: number = 0;
+    let changed: boolean = false;
+    for (let i = 0; i < VideoDownloadService.tasks.length; i++) {
+      const t: VideoDownload = VideoDownloadService.tasks[i];
+      if (t.taskId.length === 0 || t.status === 'completed' || t.status === 'failed') {
+        continue;
+      }
+      active++;
+    let stage: string = 'status';
+    try {
+      const state: string = VideoDownloadService.stateName(mgr.getTaskStatus(t.taskId));
+      stage = 'progress';
+      let p: number = t.progress;
+      try {
+        p = mgr.getTaskProgress(t.taskId);
+        } catch (e) {
+        }
+        if (Number.isFinite(p)) {
+          t.progress = Math.max(t.progress, Math.max(0, Math.min(1, p)));
+        }
+      stage = 'cache';
+      if (t.cache.length === 0) {
+          try {
+            t.cache = mgr.getTaskCacheDirectory(t.taskId);
+          } catch (e) {
+          }
+        }
+      stage = 'bytes';
+      const now: number = Date.now();
+        if ((t.status === 'running' || t.status === 'queued') && t.cache.length > 0) {
+          const bytes: number = VideoDownloadService.dirSize(t.cache);
+          if (t.sampleAt > 0 && now > t.sampleAt && bytes >= t.sampleBytes) {
+            t.speedBps = Math.round((bytes - t.sampleBytes) * 1000 / (now - t.sampleAt));
+          }
+          if (bytes > t.sampleBytes) {
+            t.sampleBytes = bytes;
+          }
+          t.sampleAt = now;
+        }
+      stage = 'transition';
+      if (state === 'completed') {
+          t.progress = 1;
+          t.speedBps = 0;
+          VideoDownloadService.startFinish(t);
+          changed = true;
+        } else if (state === 'error') {
+          t.status = 'failed';
+          t.error = VideoDownloadService.errorText(t);
+          t.speedBps = 0;
+          t.updatedAt = now;
+          changed = true;
+          active--;
+        } else if (state === 'paused') {
+          if (t.status !== 'paused') {
+            t.status = 'paused';
+            changed = true;
+          }
+          t.speedBps = 0;
+        } else if (state === 'running') {
+          if (t.status !== 'running') {
+            t.status = 'running';
+            changed = true;
+          }
+        } else if (state === 'queued' || state === 'init') {
+          if (t.status !== 'queued' && t.status !== 'paused') {
+            t.status = 'queued';
+            changed = true;
+          }
+        }
+        t.updatedAt = now;
+      } catch (e) {
+        // 系统已不认识该 taskId（进程重启/缓存被清理）：给出明确失败态供重试。
+        console.warn('[VDL] poll failed ' + t.itemId + ' stage=' + stage + ' ' + JSON.stringify(e));
+        t.status = 'failed';
+        t.error = VideoDownloadService.errorText(t);
+        t.taskId = '';
+        t.speedBps = 0;
+        t.updatedAt = Date.now();
+        changed = true;
+        active--;
+      }
+    }
+    if (changed) {
+      VideoDownloadService.persist();
+      VideoDownloadService.pump();
+    }
+    VideoDownloadService.publish();
+    if (active === 0 && VideoDownloadService.timer >= 0) {
+      clearInterval(VideoDownloadService.timer);
+      VideoDownloadService.timer = -1;
+    }
+  }
+
+  private static recover(): void {
+    const mgr: media.AVDownloaderManager | null = VideoDownloadService.manager;
+    let changed: boolean = false;
+    for (let i = VideoDownloadService.tasks.length - 1; i >= 0; i--) {
+      const t: VideoDownload = VideoDownloadService.tasks[i];
+      if (t.status === 'completed') {
+        // 系统 taskId 每个管理器实例从1递增；已完成条目只保留持久目录，绝不保留旧 taskId 与新任务冲突。
+        if (t.taskId.length > 0 || t.cache.length > 0) {
+          t.taskId = '';
+          t.cache = '';
+          changed = true;
+        }
+        let ok: boolean = false;
+        let existingSize: number = 0;
+        try {
+          existingSize = t.dir.length > 0 && fs.accessSync(t.dir) && fs.statSync(t.dir).isDirectory() ?
+            VideoDownloadService.dirSize(t.dir) : 0;
+          ok = existingSize > 0;
+        } catch (e) {
+        }
+        if (!ok) {
+          VideoDownloadService.tasks.splice(i, 1);
+          changed = true;
+        } else if (t.size !== existingSize) {
+          // 旧版只记了目录未记大小，统一以磁盘实测回填。
+          t.size = existingSize;
+          t.progress = 1;
+          changed = true;
+        }
+        try {
+          if (!fs.accessSync(t.dir + '/crypt.key')) {
+            // 旧版离线库没有缓存密钥：联网时补一次，失败不影响已有分片。
+            VideoDownloadService.cacheKey(t.dir).catch((): void => {
+            });
+          }
+        } catch (e) {
+        }
+        continue;
+      }
+      if (t.status === 'failed') {
+        if (t.url.length === 0) {
+          // 旧原型没有持久化 URL，无法重试；迁移时移除，避免永久占位。
+          VideoDownloadService.tasks.splice(i, 1);
+          changed = true;
+          continue;
+        }
+        t.taskId = '';
+        t.speedBps = 0;
+        continue;
+      }
+      if (mgr !== null && t.taskId.length > 0) {
+        try {
+          const state: string = VideoDownloadService.stateName(mgr.getTaskStatus(t.taskId));
+          if (state === 'completed') {
+            t.progress = 1;
+            VideoDownloadService.startFinish(t);
+            continue;
+          } else if (state === 'running' || state === 'paused' || state === 'queued' || state === 'init') {
+            t.status = state === 'paused' ? 'paused' : 'running';
+            continue;
+          }
+        } catch (e) {
+          // 旧任务已失效，落到下面按待下载恢复。
+        }
+      }
+      t.taskId = '';
+      t.cache = '';
+      t.speedBps = 0;
+      t.sampleBytes = 0;
+      t.sampleAt = 0;
+      if (t.url.length > 0) {
+        t.status = 'queued';
+        t.progress = 0;
+        t.error = '';
       } else {
         t.status = 'failed';
+        t.error = '旧版任务缺少下载地址，请删除后重新下载';
       }
+      changed = true;
+    }
+    if (changed) {
       VideoDownloadService.persist();
-      VideoDownloadService.publish();
-      console.warn('VDL move failed: ' + JSON.stringify(e));
+    }
+  }
+
+  private static byTask(taskId: string): VideoDownload | null {
+    const key: string = String(taskId);
+    for (let i = 0; i < VideoDownloadService.tasks.length; i++) {
+      if (VideoDownloadService.tasks[i].taskId === key && key.length > 0 &&
+        VideoDownloadService.tasks[i].status !== 'completed') {
+        return VideoDownloadService.tasks[i];
+      }
+    }
+    return null;
+  }
+
+  private static publish(): void {
+    VideoDownloadService.rev++;
+    let running: number = 0;
+    let done: number = 0;
+    let activeItem: VideoDownload | null = null;
+    for (let i = 0; i < VideoDownloadService.tasks.length; i++) {
+      const t: VideoDownload = VideoDownloadService.tasks[i];
+      if (t.status === 'running') {
+        running++;
+      }
+      if (t.status === 'completed') {
+        done++;
+      }
+      if (activeItem === null && (t.status === 'running' || t.status === 'paused')) {
+        activeItem = t;
+      }
+    }
+    AppStorage.setOrCreate<number>('videoDownloads', done);
+    AppStorage.setOrCreate<number>('videoDownloading', running);
+    AppStorage.setOrCreate<number>('downloadRev', VideoDownloadService.rev);
+    AppStorage.setOrCreate<number>('videoDownloadTaskCount', VideoDownloadService.tasks.length);
+    AppStorage.setOrCreate<number>('videoDownloadBytes', VideoDownloadService.totalBytes());
+    AppStorage.setOrCreate<boolean>('videoDownloadSupported', VideoDownloadService.supported);
+    AppStorage.setOrCreate<boolean>('downloadWifiOnly', VideoDownloadService.wifiOnly);
+    if (activeItem !== null) {
+      AppStorage.setOrCreate<string>('videoDlItem', activeItem.itemId);
+      AppStorage.setOrCreate<string>('videoDlStatus', activeItem.status);
+      AppStorage.setOrCreate<number>('videoDlProgress', activeItem.progress);
+    } else if (VideoDownloadService.tasks.length > 0) {
+      const last: VideoDownload = VideoDownloadService.tasks[VideoDownloadService.tasks.length - 1];
+      AppStorage.setOrCreate<string>('videoDlItem', last.itemId);
+      AppStorage.setOrCreate<string>('videoDlStatus', last.status);
+      AppStorage.setOrCreate<number>('videoDlProgress', last.progress);
+    } else {
+      AppStorage.setOrCreate<string>('videoDlItem', '');
+      AppStorage.setOrCreate<string>('videoDlStatus', '');
+      AppStorage.setOrCreate<number>('videoDlProgress', 0);
+    }
+  }
+
+  static statusLabel(t: VideoDownload): string {
+    if (t.status === 'completed') {
+      const text: string = '已离线缓存 · ' + VideoDownloadService.formatBytes(t.size);
+      return VideoDownloadService.keyReady(t) ? text : text + ' · 密钥缺失，请重新下载';
+    }
+    if (t.status === 'paused') {
+      return '已暂停 · ' + Math.round(t.progress * 100).toString() + '%';
+    }
+    if (t.status === 'failed') {
+      return t.error.length > 0 ? t.error : '下载失败';
+    }
+    if (t.status === 'queued') {
+      return t.taskId.length === 0 ? '排队等待' : '等待网络…';
+    }
+    if (t.status === 'running') {
+      const speed: string = t.speedBps > 0 ? ' · ' + VideoDownloadService.formatBytes(t.speedBps) + '/s' : '';
+      const size: string = t.sampleBytes > 0 ? ' · ' + VideoDownloadService.formatBytes(t.sampleBytes) : '';
+      return '下载中 ' + Math.round(t.progress * 100).toString() + '%' + size + speed;
+    }
+    return t.status;
+  }
+
+  /** 旧离线条目可能没有缓存 AES-128 密钥：远端密钥过期后无法播放，需要重新下载。 */
+  private static keyReady(t: VideoDownload): boolean {
+    if (t.dir.length === 0) {
+      return true;
+    }
+    try {
+      return fs.accessSync(t.dir + '/crypt.key');
+    } catch (e) {
+      return false;
+    }
+  }
+
+  static formatBytes(bytes: number): string {
+    if (!Number.isFinite(bytes) || bytes <= 0) {
+      return '0 MB';
+    }
+    if (bytes >= 1073741824) {
+      return (bytes / 1073741824).toFixed(2) + ' GB';
+    }
+    return (bytes / 1048576).toFixed(1) + ' MB';
+  }
+
+  private static safeName(id: string): string {
+    let out: string = '';
+    for (let i = 0; i < id.length && i < 96; i++) {
+      const c: string = id.charAt(i);
+      if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c === '_' || c === '-') {
+        out += c;
+      }
+    }
+    return out.length > 0 ? out : 'video';
+  }
+
+  private static isOwnedDir(path: string): boolean {
+    return path.length > VideoDownloadService.rootDir.length &&
+      path.startsWith(VideoDownloadService.rootDir + '/');
+  }
+
+  private static dirSize(path: string): number {
+    try {
+      let total: number = 0;
+      const names: string[] = fs.listFileSync(path);
+      for (let i = 0; i < names.length; i++) {
+        const p: string = path + '/' + names[i];
+        try {
+          const stat = fs.statSync(p);
+          if (stat.isDirectory()) {
+            total += VideoDownloadService.dirSize(p);
+          } else {
+            total += Math.max(0, stat.size);
+          }
+        } catch (e) {
+        }
+      }
+      return total;
+    } catch (e) {
+      return 0;
     }
   }
 
@@ -516,11 +1004,15 @@ export class VideoDownloadService {
         }
       }
     } catch (e) {
-      console.warn('VDL copy dir failed');
+      const err: Error = e as Error;
+      throw err;
     }
   }
 
   private static removeDir(path: string): void {
+    if (!VideoDownloadService.isOwnedDir(path)) {
+      return;
+    }
     try {
       const names: string[] = fs.listFileSync(path);
       for (let i = 0; i < names.length; i++) {
@@ -534,139 +1026,145 @@ export class VideoDownloadService {
       }
       fs.rmdirSync(path);
     } catch (e) {
-      console.warn('remove video dir failed ' + path);
+      console.warn('[VDL] remove dir failed ' + path);
     }
   }
 
-  /** 轮询兜底：部分设备 onStatusChange/onProgressChange 不稳定 */
-  private static startPoll(): void {
-    if (VideoDownloadService.timer >= 0) {
-      return;
-    }
-    VideoDownloadService.timer = setInterval(() => {
-      VideoDownloadService.poll();
-    }, 2000);
+  private static tasksPath(): string {
+    return VideoDownloadService.rootDir + '/tasks.json';
   }
 
-  private static poll(): void {
-    const mgr: media.AVDownloaderManager | null = VideoDownloadService.manager;
-    if (mgr === null) {
-      return;
-    }
-    let active: number = 0;
-    for (let i = 0; i < VideoDownloadService.tasks.length; i++) {
-      const t: VideoDownload = VideoDownloadService.tasks[i];
-      if (t.status === 'completed' || t.status === 'failed') {
-        continue;
-      }
-      active++;
-      try {
-        const state: media.AVDownloadTaskState = mgr.getTaskStatus(t.taskId);
-        t.status = state.toString();
-        try {
-          t.progress = mgr.getTaskProgress(t.taskId);
-        } catch (e) {
-        }
-        if (t.cache.length === 0) {
-          try {
-            t.cache = mgr.getTaskCacheDirectory(t.taskId);
-          } catch (e) {
-          }
-        }
-        console.info('VDL poll ' + t.itemId + ' ' + t.status + ' ' + t.progress.toString());
-        if (t.status === 'completed') {
-          VideoDownloadService.finish(t);
-        }
-        VideoDownloadService.persist();
-        VideoDownloadService.publish();
-      } catch (e) {
-        // 任务终态后系统可能已清理：有缓存目录就复制，否则标记失败
-        if (t.cache.length > 0) {
-          VideoDownloadService.finish(t);
-        } else {
-          t.status = 'failed';
-          VideoDownloadService.persist();
-          VideoDownloadService.publish();
-        }
-      }
-    }
-    if (active === 0 && VideoDownloadService.timer >= 0) {
-      clearInterval(VideoDownloadService.timer);
-      VideoDownloadService.timer = -1;
-    }
-  }
-
-  private static byTask(taskId: string): VideoDownload | null {
-    for (let i = 0; i < VideoDownloadService.tasks.length; i++) {
-      if (VideoDownloadService.tasks[i].taskId === taskId) {
-        return VideoDownloadService.tasks[i];
-      }
-    }
-    return null;
-  }
-
-  private static publish(): void {
-    let running: number = 0;
-    let done: number = 0;
-    for (let i = 0; i < VideoDownloadService.tasks.length; i++) {
-      if (VideoDownloadService.tasks[i].status === 'running') {
-        running++;
-      }
-      if (VideoDownloadService.tasks[i].status === 'completed') {
-        done++;
-      }
-    }
-    AppStorage.setOrCreate<number>('videoDownloads', done);
-    AppStorage.setOrCreate<number>('videoDownloading', running);
-    let last: VideoDownload | null = null;
-    for (let i = 0; i < VideoDownloadService.tasks.length; i++) {
-      last = VideoDownloadService.tasks[i];
-    }
-    if (last !== null) {
-      AppStorage.setOrCreate<string>('videoDlItem', last.itemId);
-      AppStorage.setOrCreate<string>('videoDlStatus', last.status);
-      AppStorage.setOrCreate<number>('videoDlProgress', last.progress);
-    } else {
-      AppStorage.setOrCreate<string>('videoDlItem', '');
-      AppStorage.setOrCreate<string>('videoDlStatus', '');
-      AppStorage.setOrCreate<number>('videoDlProgress', 0);
-    }
-  }
-
-  private static path(): string {
-    return VideoDownloadService.dir + '/tasks.json';
+  private static settingsPath(): string {
+    return VideoDownloadService.rootDir + '/settings.json';
   }
 
   private static load(): void {
     try {
-      if (!fs.accessSync(VideoDownloadService.path())) {
+      if (!fs.accessSync(VideoDownloadService.tasksPath())) {
         return;
       }
-      const raw: string = fs.readTextSync(VideoDownloadService.path());
+      const raw: string = fs.readTextSync(VideoDownloadService.tasksPath());
       const arr: VideoDownload[] = JSON.parse(raw) as VideoDownload[];
-      if (arr !== undefined && arr !== null) {
-        VideoDownloadService.tasks = arr;
+      if (arr === undefined || arr === null) {
+        return;
       }
+      const clean: VideoDownload[] = [];
+      for (let i = 0; i < arr.length; i++) {
+        const src: VideoDownload = arr[i];
+        if (src === undefined || src === null || src.itemId === undefined || src.itemId.length === 0) {
+          continue;
+        }
+        const t: VideoDownload = new VideoDownload();
+        t.itemId = src.itemId;
+        t.url = src.url ?? '';
+        t.title = src.title ?? '';
+        t.taskId = src.taskId ?? '';
+        t.dir = src.dir ?? '';
+        t.cache = src.cache ?? '';
+        t.status = src.status ?? 'queued';
+        t.progress = Number.isFinite(src.progress) ? src.progress : 0;
+        t.size = Number.isFinite(src.size) ? src.size : 0;
+        t.speedBps = Number.isFinite(src.speedBps) ? src.speedBps : 0;
+        t.error = src.error ?? '';
+        t.createdAt = Number.isFinite(src.createdAt) && src.createdAt > 0 ? src.createdAt : Date.now();
+        t.updatedAt = Number.isFinite(src.updatedAt) ? src.updatedAt : t.createdAt;
+        clean.push(t);
+      }
+      VideoDownloadService.tasks = clean;
     } catch (e) {
       VideoDownloadService.tasks = [];
     }
   }
 
   private static persist(): void {
+    VideoDownloadService.writeText(VideoDownloadService.tasksPath(), JSON.stringify(VideoDownloadService.tasks));
+  }
+
+  private static loadSettings(): void {
     try {
-      const file = fs.openSync(VideoDownloadService.path(),
-        fs.OpenMode.READ_WRITE | fs.OpenMode.CREATE | fs.OpenMode.TRUNC);
-      fs.writeSync(file.fd, JSON.stringify(VideoDownloadService.tasks));
-      fs.closeSync(file);
+      if (fs.accessSync(VideoDownloadService.settingsPath())) {
+        const cfg: DownloadSettings = JSON.parse(fs.readTextSync(VideoDownloadService.settingsPath())) as DownloadSettings;
+        VideoDownloadService.wifiOnly = cfg === undefined || cfg === null || cfg.wifiOnly === undefined ?
+          true : cfg.wifiOnly;
+      }
     } catch (e) {
-      console.warn('video tasks persist failed');
+      VideoDownloadService.wifiOnly = true;
     }
   }
-}
 
+  private static saveSettings(): void {
+    const cfg: DownloadSettings = { wifiOnly: VideoDownloadService.wifiOnly };
+    VideoDownloadService.writeText(VideoDownloadService.settingsPath(), JSON.stringify(cfg));
+  }
 
-class HlsKey {
-  uri: string = '';
-  iv: string = '';
-  key: Uint8Array = new Uint8Array(0);
+  private static writeText(path: string, text: string): void {
+    let file: fs.File | null = null;
+    try {
+      file = fs.openSync(path, fs.OpenMode.READ_WRITE | fs.OpenMode.CREATE | fs.OpenMode.TRUNC);
+      fs.writeSync(file.fd, text);
+    } catch (e) {
+      console.warn('[VDL] persist failed ' + path);
+    } finally {
+      if (file !== null) {
+        try {
+          fs.closeSync(file);
+        } catch (e) {
+        }
+      }
+    }
+  }
+
+  private static writeBytes(path: string, data: ArrayBuffer): void {
+    let file: fs.File | null = null;
+    try {
+      file = fs.openSync(path, fs.OpenMode.READ_WRITE | fs.OpenMode.CREATE | fs.OpenMode.TRUNC);
+      fs.writeSync(file.fd, data);
+    } catch (e) {
+      console.warn('[VDL] key persist failed');
+    } finally {
+      if (file !== null) {
+        try {
+          fs.closeSync(file);
+        } catch (e) {
+        }
+      }
+    }
+  }
+
+  /** 下载完成后缓存 AES-128 密钥，离线播放时由本机回环服务提供，不再依赖远端。 */
+  private static async cacheKey(dir: string): Promise<void> {
+    const list: string = VideoDownloadService.findFile(dir, '.m3u8', 0);
+    if (list.length === 0) {
+      return;
+    }
+    try {
+      const text: string = fs.readTextSync(list);
+      const at: number = text.indexOf('#EXT-X-KEY');
+      if (at < 0) {
+        return;
+      }
+      const lineEnd: number = text.indexOf('\n', at);
+      const line: string = lineEnd > at ? text.substring(at, lineEnd) : text.substring(at);
+      const uriAt: number = line.indexOf('URI="');
+      if (uriAt < 0) {
+        return;
+      }
+      const end: number = line.indexOf('"', uriAt + 5);
+      if (end < 0) {
+        return;
+      }
+      const uri: string = line.substring(uriAt + 5, end);
+      if (!uri.startsWith('http')) {
+        return;
+      }
+      const key: ArrayBuffer = await HttpClient.fetchBytes(uri);
+      if (key.byteLength > 0) {
+        VideoDownloadService.writeBytes(dir + '/crypt.key', key);
+        console.info('[VDL] key cached bytes=' + key.byteLength.toString());
+        VideoDownloadService.publish();
+      }
+    } catch (e) {
+      console.warn('[VDL] key cache failed ' + (e as Error).message);
+    }
+  }
 }

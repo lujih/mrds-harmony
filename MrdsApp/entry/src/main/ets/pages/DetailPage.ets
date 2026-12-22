@@ -1,6 +1,6 @@
 import { Nav } from '../service/Nav';
 import { OfflineService } from '../service/OfflineService';
-import { VideoDownloadService } from '../service/VideoDownloadService';
+import { VideoDownload, VideoDownloadService } from '../service/VideoDownloadService';
 import { common, Want } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { pasteboard } from '@kit.BasicServicesKit';
@@ -68,9 +68,7 @@ export struct DetailPage {
   @State commentText: string = '';
   @State commentLimit: number = 20;
   @State offline: boolean = false;
-  @StorageProp('videoDlItem') dlItem: string = '';
-  @StorageProp('videoDlStatus') dlStatus: string = '';
-  @StorageProp('videoDlProgress') dlProgress: number = 0;
+  @StorageProp('downloadRev') dlRev: number = 0;
   private disposed: boolean = false;
   /** 评论列表请求代际：只有最新一轮且页面仍存活时才允许写入列表/提示错误 */
   private commentSeq: number = 0;
@@ -102,39 +100,51 @@ export struct DetailPage {
   }
 
   private dlLabel(): string {
-    if (VideoDownloadService.dirOf(this.itemId).length > 0) {
-      return '已下载视频';
+    // 读取响应式 revision，确保服务状态变化时重新计算按钮文案。
+    if (this.dlRev < 0) {
+      return '';
     }
-    if (this.dlItem === this.itemId) {
-      if (this.dlStatus === 'running') {
-        return '下载中 ' + Math.round(this.dlProgress * 100).toString() + '%';
-      }
-      if (this.dlStatus === 'queued') {
-        return '等待下载';
-      }
-      if (this.dlStatus === 'failed') {
-        return '下载失败，点击重试';
-      }
+    if (!VideoDownloadService.isSupported()) {
+      return '离线视频需 HarmonyOS 7';
     }
-    return '下载视频';
+    const task: VideoDownload | null = VideoDownloadService.taskOf(this.itemId);
+    return task === null ? '缓存到本机' : VideoDownloadService.statusLabel(task);
   }
 
   private downloadVideo(): void {
-    this.toast('开始下载视频…');
+    if (!VideoDownloadService.isSupported()) {
+      this.toast('离线视频需要 HarmonyOS 7；当前系统仍可缓存图文');
+      return;
+    }
     const url: string = this.detail.videoUrls.length > this.activeVideo ?
       this.detail.videoUrls[this.activeVideo] : this.detail.videoUrl;
     if (url.length === 0) {
       this.toast('没有可下载的视频');
       return;
     }
+    const existing: VideoDownload | null = VideoDownloadService.taskOf(this.itemId);
+    if (existing !== null) {
+      if (existing.status === 'completed') {
+        this.toast('正在播放离线视频');
+        this.openPlayer();
+      } else if (existing.status === 'running') {
+        VideoDownloadService.pause(this.itemId);
+        this.toast(VideoDownloadService.getLastMessage());
+      } else if (existing.status === 'paused') {
+        VideoDownloadService.resume(this.itemId);
+        this.toast(VideoDownloadService.getLastMessage());
+      } else if (existing.status === 'failed') {
+        VideoDownloadService.retry(this.itemId, url);
+        this.toast(VideoDownloadService.getLastMessage());
+      } else {
+        this.toast(existing.taskId.length === 0 ? '排队等待中，可在设置管理下载' : '等待 Wi-Fi 网络继续下载');
+      }
+      return;
+    }
     VideoDownloadService.enqueue(this.itemId, url, this.detail.title.length > 0 ? this.detail.title : this.fallbackTitle)
-      .then((ok: boolean) => {
-        this.getUIContext().getPromptAction().showToast({
-          message: ok ? '已加入视频下载' :
-            (VideoDownloadService.isReady() ? '已在下载列表' : '下载器未就绪'),
-          duration: 1800
-        });
-      });
+    .then((ok: boolean) => {
+      this.toast(ok ? '已加入离线队列' : VideoDownloadService.getLastMessage());
+    });
   }
 
   private loadComments(): void {
@@ -242,8 +252,9 @@ export struct DetailPage {
    */
   private openPlayer(): void {
     const params: PlayerParams = new PlayerParams();
-    params.url = this.detail.videoUrls.length > 0 ?
-      this.detail.videoUrls[this.activeVideo] : this.detail.videoUrl;
+    params.videoDir = VideoDownloadService.playlistOf(this.itemId);
+    params.url = params.videoDir.length > 0 ? '' : (this.detail.videoUrls.length > 0 ?
+      this.detail.videoUrls[this.activeVideo] : this.detail.videoUrl);
     params.title = this.detail.title.length > 0 ? this.detail.title : this.fallbackTitle;
     params.id = this.itemId;
     params.startMs = this.inlineStartMs();
@@ -848,30 +859,6 @@ export struct DetailPage {
                       .onClick(() => {
                         this.downloadVideo();
                       })
-                      if (VideoDownloadService.dirOf(this.itemId).length > 0) {
-                        Row() {
-                          Text('导出视频到文件')
-                            .fontSize(13)
-                            .fontWeight(600)
-                            .fontColor(C.paper)
-                            .maxFontScale(1.2)
-                        }
-                        .width('100%')
-                        .height(44)
-                        .justifyContent(FlexAlign.Center)
-                        .borderRadius(C.radiusM)
-                        .backgroundColor(C.surface)
-                        .border({ width: 1, color: C.line })
-                        .onClick(() => {
-                          const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
-                          VideoDownloadService.exportVideo(this.itemId, ctx).then((uri: string) => {
-                            this.getUIContext().getPromptAction().showToast({
-                              message: uri.length > 0 ? '已导出到所选位置' : '导出失败或未选择位置',
-                              duration: 1800
-                            });
-                          });
-                        })
-                      }
                     }
                     .width('100%')
                     .margin({ top: 10 })

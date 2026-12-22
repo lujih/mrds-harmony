@@ -18,7 +18,7 @@ interface MrdsImageDiskEntry {
 
 /**
  * 图片加载器：
- * 站点图床（pic.sugfew.cn）返回的是 AES-128-CBC 加密后的图片字节（站点前端用 CryptoJS 解密），
+ * 站点图床（pic.utukdp.cn）返回的是 AES-128-CBC 加密后的图片字节（站点前端用 CryptoJS 解密），
  * 因此这里做 下载 -> AES 解密 -> ImageKit 解码 -> LRU 内存 + 磁盘缓存。
  * 密钥/IV 与站点 /usr/plugins/tbxw/js/zzz.js 中 decryptImage 保持一致。
  */

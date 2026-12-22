@@ -44,8 +44,8 @@ export interface ParserRules {
 }
 
 export const DEFAULT_PARSER_RULES: ParserRules = {
-  version: 2,
-  updatedAt: '2026-11-08',
+  version: 4,
+  updatedAt: '2026-12-22',
   list: {
     title: [
       '<h2[^>]*class="[^"]*post-card-title[^"]*"[^>]*>([\\s\\S]*?)</h2>',
@@ -69,7 +69,7 @@ export const DEFAULT_PARSER_RULES: ParserRules = {
   detail: {
     title: ['<h1[^>]*>([\\s\\S]*?)</h1>', '<meta property="og:title" content="([^"]+)"'],
     bodyStart: 'itemprop="articleBody"',
-    bodyEnd: ['<div class="tags"', '<footer'],
+    bodyEnd: ['id="content_end"', '<div class="post-near"', '<div class="tags"', '<footer'],
     imageAttrs: ['data-xkrkllgl', 'data-src', 'data-original', 'src'],
     videoConfig: "data-config='([\\s\\S]*?)'",
     videoUrl: '"url"\\s*:\\s*"(https?:[^"]+\\.m3u8[^"]*)"'
@@ -78,9 +78,10 @@ export const DEFAULT_PARSER_RULES: ParserRules = {
     next: 'class="next"[\\s\\S]{0,120}?href="([^"]+)"'
   },
   routes: {
-    homeway: ['https://breast.txapgzcyw.cc/ybml.html', 'https://www.mrds66.com/ybml.html'],
+    homeway: ['https://wnjxth5jqz1.mpogxmco.cc/ybml.html', 'https://actual.ehgqjcwz.cc/ybml.html',
+      'https://breast.txapgzcyw.cc/ybml.html'],
     canonical: ['https://www.mrds66.com', 'https://mrds.com'],
-    suffixes: ['baabfkmxe.cc', 'txapgzcyw.cc', 'kgkwmqvvs.cc']
+    suffixes: ['ehgqjcwz.cc', 'mvcoqqar.cc', 'baabfkmxe.cc', 'txapgzcyw.cc', 'kgkwmqvvs.cc']
   }
 };
 

@@ -1,6 +1,6 @@
 {
-  "version": 2,
-  "updatedAt": "2026-11-08",
+  "version": 4,
+  "updatedAt": "2026-12-22",
   "list": {
     "title": [
       "<h2[^>]*class=\"[^\"]*post-card-title[^\"]*\"[^>]*>([\\s\\S]*?)</h2>",
@@ -28,6 +28,8 @@
     ],
     "bodyStart": "itemprop=\"articleBody\"",
     "bodyEnd": [
+      "id=\"content_end\"",
+      "<div class=\"post-near\"",
       "<div class=\"tags\"",
       "<footer"
     ],
@@ -45,14 +47,17 @@
   },
   "routes": {
     "homeway": [
-      "https://breast.txapgzcyw.cc/ybml.html",
-      "https://www.mrds66.com/ybml.html"
+      "https://wnjxth5jqz1.mpogxmco.cc/ybml.html",
+      "https://actual.ehgqjcwz.cc/ybml.html",
+      "https://breast.txapgzcyw.cc/ybml.html"
     ],
     "canonical": [
       "https://www.mrds66.com",
       "https://mrds.com"
     ],
     "suffixes": [
+      "ehgqjcwz.cc",
+      "mvcoqqar.cc",
       "baabfkmxe.cc",
       "txapgzcyw.cc",
       "kgkwmqvvs.cc"

@@ -21,6 +21,9 @@
 | [PLAYER-1.8.5.md](PLAYER-1.8.5.md) | **v1.8.5 当前公开最新 播放器路线**：华为视频式右侧手势驱动 AVVolumePanel 真实系统档位、不叠加 AVPlayer.setVolume；左侧窗口亮度 HUD/缓存/退出-1；真机日志；待发布 |
 | [UI-1.8.5.md](UI-1.8.5.md) | **v1.8.5 当前公开最新 播控UI/静音修复**：隐藏面板常驻挂载+真实系统静音/恢复上次档位；华为视频式无黑膜轻量悬浮层、无深色胶囊底、进度行40vp/操作行42vp更紧凑；原生快照与日志 |
 | [PLAYER-LONGPRESS-1.8.5.md](PLAYER-LONGPRESS-1.8.5.md) | **v1.8.5 当前公开最新 长按倍速**：LongPressGesture 500ms临时2.0×、speedDone确认、onActionEnd/Cancel恢复用户原选倍速（真机1.5×→2.0×→1.5×）及紧凑HUD |
+| [IMMERSIVE-MATERIAL-1.8.6.md](IMMERSIVE-MATERIAL-1.8.6.md) | **v1.8.6 当前公开最新 / 1000031**：应用级enable+能力分级MaterialPolicy；原生Toggle systemMaterial品牌降级；HDS底部页签保留IMMERSIVE+ADAPTIVE；功耗边界与真机日志 |
+| [COMPAT-API20-1.8.6.md](COMPAT-API20-1.8.6.md) | **v1.8.6 当前公开最新 向下兼容整改**：compatible 6.0.0(20)保留target26；HDS页签/材质/AVDownloader/亮度版本守卫；不申请商店签名；旧系统真机与正式Release工具链仍待补齐 |
+| [DOWNLOAD-REDESIGN-1.8.6.md](DOWNLOAD-REDESIGN-1.8.6.md) | **v1.8.6 当前公开最新 下载中心重构**：联网调研成熟离线做法+AVDownloaderManager官方约束；串行队列/Wi-Fi策略/暂停恢复/持久复制/应用内管理/离线播放；真机Wi-Fi限制与Beta源拒绝限制如实记录 |
 | [TESTING.md](TESTING.md) | 测试入口、真实基线、更新检查/播放器行为测试、必跑真机清单 |
 | [RELEASE.md](RELEASE.md) | 版本不可变、release 构建/签名、GitHub Release 发包步骤 |
 | [distribution.md](distribution.md) | 发布流程已迁移到 RELEASE.md 的入口说明 |
