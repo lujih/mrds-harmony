@@ -2,7 +2,8 @@ import { media } from '@kit.MediaKit';
 import { fileIo as fs } from '@kit.CoreFileKit';
 import { common } from '@kit.AbilityKit';
 import { deviceInfo } from '@kit.BasicServicesKit';
-import { HttpClient } from '../net/HttpClient';
+import { Fetched, HttpClient } from '../net/HttpClient';
+import { HtmlUtil } from '../common/HtmlUtil';
 
 /**
  * 应用内离线视频条目。
@@ -799,7 +800,8 @@ export class VideoDownloadService {
           changed = true;
         }
         try {
-          if (!fs.accessSync(t.dir + '/crypt.key')) {
+          const keyPath: string = VideoDownloadService.keyPathOf(t);
+          if (keyPath.length === 0 || !fs.accessSync(keyPath)) {
             // 旧版离线库没有缓存密钥：联网时补一次，失败不影响已有分片。
             VideoDownloadService.cacheKey(t.dir).catch((): void => {
             });
@@ -929,13 +931,97 @@ export class VideoDownloadService {
 
   /** 旧离线条目可能没有缓存 AES-128 密钥：远端密钥过期后无法播放，需要重新下载。 */
   private static keyReady(t: VideoDownload): boolean {
-    if (t.dir.length === 0) {
-      return true;
+    const keyPath: string = VideoDownloadService.keyPathOf(t);
+    if (keyPath.length === 0) {
+      return false;
     }
     try {
-      return fs.accessSync(t.dir + '/crypt.key');
+      // 只有非空的 16 字节密钥才算可用：历史失败可能留下 0 字节文件。
+      const stat = fs.statSync(keyPath);
+      return stat.isFile() && stat.size === 16;
     } catch (e) {
       return false;
+    }
+  }
+
+  /** 密钥与 m3u8 同目录：播放列表可能在下载目录的子目录里。 */
+  private static keyPathOf(t: VideoDownload): string {
+    const list: string = t.dir.length > 0 ? VideoDownloadService.findFile(t.dir, '.m3u8', 0) : '';
+    if (list.length === 0) {
+      return '';
+    }
+    const slash: number = list.lastIndexOf('/');
+    return slash > 0 ? list.substring(0, slash) + '/crypt.key' : '';
+  }
+
+  /** 离线条目的密钥是否已缓存（无目录视为可用） */
+  static keyReadyOf(itemId: string): boolean {
+    const t: VideoDownload | null = VideoDownloadService.taskOf(itemId);
+    return t === null || VideoDownloadService.keyReady(t);
+  }
+
+  /**
+   * 播放前确保离线密钥可用：先用下载时保存的密钥地址，失败再用当前在线播放列表刷新。
+   * 返回密钥是否可用。
+   */
+  static async ensureKey(itemId: string, onlineUrl: string): Promise<boolean> {
+    const t: VideoDownload | null = VideoDownloadService.taskOf(itemId);
+    if (t === null || t.dir.length === 0) {
+      return false;
+    }
+    if (VideoDownloadService.keyReady(t)) {
+      return true;
+    }
+    if (await VideoDownloadService.cacheKey(t.dir)) {
+      return true;
+    }
+    if (onlineUrl.length === 0) {
+      return false;
+    }
+    const keyUri: string = await VideoDownloadService.keyUriOf(onlineUrl);
+    if (keyUri.length === 0) {
+      return false;
+    }
+    try {
+      const key: ArrayBuffer = await HttpClient.fetchBytes(keyUri);
+      if (key.byteLength !== 16) {
+        return false;
+      }
+      const keyPath: string = VideoDownloadService.keyPathOf(t);
+      if (keyPath.length === 0) {
+        return false;
+      }
+      VideoDownloadService.writeBytes(keyPath, key);
+      console.info('[VDL] key refreshed bytes=' + key.byteLength.toString());
+      VideoDownloadService.publish();
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  /** 从在线 m3u8 里取 AES-128 密钥地址 */
+  private static async keyUriOf(playlistUrl: string): Promise<string> {
+    try {
+      const base: string = HttpClient.originOf(playlistUrl) + '/';
+      const page: Fetched = await HttpClient.fetchPageQuick(playlistUrl, base);
+      const at: number = page.html.indexOf('#EXT-X-KEY');
+      if (at < 0) {
+        return '';
+      }
+      const lineEnd: number = page.html.indexOf('\n', at);
+      const line: string = lineEnd > at ? page.html.substring(at, lineEnd) : page.html.substring(at);
+      const uriAt: number = line.indexOf('URI="');
+      if (uriAt < 0) {
+        return '';
+      }
+      const end: number = line.indexOf('"', uriAt + 5);
+      if (end < 0) {
+        return '';
+      }
+      return HtmlUtil.abs(page.url, line.substring(uriAt + 5, end));
+    } catch (e) {
+      return '';
     }
   }
 
@@ -1132,39 +1218,43 @@ export class VideoDownloadService {
   }
 
   /** 下载完成后缓存 AES-128 密钥，离线播放时由本机回环服务提供，不再依赖远端。 */
-  private static async cacheKey(dir: string): Promise<void> {
+  private static async cacheKey(dir: string): Promise<boolean> {
     const list: string = VideoDownloadService.findFile(dir, '.m3u8', 0);
     if (list.length === 0) {
-      return;
+      return false;
     }
     try {
       const text: string = fs.readTextSync(list);
       const at: number = text.indexOf('#EXT-X-KEY');
       if (at < 0) {
-        return;
+        return false;
       }
       const lineEnd: number = text.indexOf('\n', at);
       const line: string = lineEnd > at ? text.substring(at, lineEnd) : text.substring(at);
       const uriAt: number = line.indexOf('URI="');
       if (uriAt < 0) {
-        return;
+        return false;
       }
       const end: number = line.indexOf('"', uriAt + 5);
       if (end < 0) {
-        return;
+        return false;
       }
       const uri: string = line.substring(uriAt + 5, end);
       if (!uri.startsWith('http')) {
-        return;
+        return false;
       }
       const key: ArrayBuffer = await HttpClient.fetchBytes(uri);
-      if (key.byteLength > 0) {
-        VideoDownloadService.writeBytes(dir + '/crypt.key', key);
+      if (key.byteLength === 16) {
+        const slash: number = list.lastIndexOf('/');
+        const keyPath: string = slash > 0 ? list.substring(0, slash) + '/crypt.key' : dir + '/crypt.key';
+        VideoDownloadService.writeBytes(keyPath, key);
         console.info('[VDL] key cached bytes=' + key.byteLength.toString());
         VideoDownloadService.publish();
+        return true;
       }
     } catch (e) {
       console.warn('[VDL] key cache failed ' + (e as Error).message);
     }
+    return false;
   }
 }

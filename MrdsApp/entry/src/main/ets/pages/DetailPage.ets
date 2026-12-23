@@ -108,6 +108,10 @@ export struct DetailPage {
       return '离线视频需 HarmonyOS 7';
     }
     const task: VideoDownload | null = VideoDownloadService.taskOf(this.itemId);
+    if (task !== null && task.status === 'completed' &&
+      !VideoDownloadService.keyReadyOf(this.itemId)) {
+      return '离线密钥缺失 · 点击在线播放';
+    }
     return task === null ? '缓存到本机' : VideoDownloadService.statusLabel(task);
   }
 
@@ -250,11 +254,25 @@ export struct DetailPage {
    * 进入全屏页：全屏按钮只留控制条内一个（原浮层按钮与控制条按钮重复，且其一未接线）。
    * landscape 按内联画面比例预判，播放器页据此在画面创建前定好方向，避免旋转后缓冲拉伸变形。
    */
-  private openPlayer(): void {
+  private async openPlayer(): Promise<void> {
+    const playlist: string = VideoDownloadService.playlistOf(this.itemId);
+    const online: string = this.detail.videoUrls.length > this.activeVideo ?
+      this.detail.videoUrls[this.activeVideo] : this.detail.videoUrl;
+    let videoDir: string = playlist;
+    if (videoDir.length > 0 && !VideoDownloadService.keyReadyOf(this.itemId)) {
+      const ready: boolean = await VideoDownloadService.ensureKey(this.itemId, online);
+      if (!ready) {
+        videoDir = '';
+        if (online.length === 0) {
+          this.toast('离线缓存缺少密钥，请联网后重新下载');
+          return;
+        }
+        this.toast('离线密钥缺失，已切换在线播放');
+      }
+    }
     const params: PlayerParams = new PlayerParams();
-    params.videoDir = VideoDownloadService.playlistOf(this.itemId);
-    params.url = params.videoDir.length > 0 ? '' : (this.detail.videoUrls.length > 0 ?
-      this.detail.videoUrls[this.activeVideo] : this.detail.videoUrl);
+    params.videoDir = videoDir;
+    params.url = videoDir.length > 0 ? '' : online;
     params.title = this.detail.title.length > 0 ? this.detail.title : this.fallbackTitle;
     params.id = this.itemId;
     params.startMs = this.inlineStartMs();

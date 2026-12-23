@@ -305,7 +305,9 @@ export class SiteService {
       for (let ai = 0; ai < detailRules.imageAttrs.length && src.length === 0; ai++) {
         src = HtmlUtil.attr(tag, detailRules.imageAttrs[ai]);
       }
-      if (src.length > 0 && src.indexOf('/usr/plugins/') < 0 && src.indexOf('zw.png') < 0) {
+      // 跳过主题占位图与顶部广告位（广告图也带懒加载地址，但标了 no-zoom / article-top-banner）
+      if (src.length > 0 && src.indexOf('/usr/plugins/') < 0 && src.indexOf('zw.png') < 0 &&
+        tag.indexOf('no-zoom') < 0 && tag.indexOf('article-top-banner') < 0) {
         refs.push(new BlockRef(im.index, 'image', '', HtmlUtil.abs(base, src)));
       }
       im = imgReg.exec(clean);

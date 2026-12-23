@@ -44,8 +44,8 @@ export interface ParserRules {
 }
 
 export const DEFAULT_PARSER_RULES: ParserRules = {
-  version: 4,
-  updatedAt: '2026-12-22',
+  version: 5,
+  updatedAt: '2026-12-23',
   list: {
     title: [
       '<h2[^>]*class="[^"]*post-card-title[^"]*"[^>]*>([\\s\\S]*?)</h2>',
@@ -53,12 +53,14 @@ export const DEFAULT_PARSER_RULES: ParserRules = {
       '<img[^>]*alt="([^"]+)"[^>]*>'
     ],
     cover: [
+      'z-bg-loader-url="([^"]+)"',
       "loadBannerDirect\\('([^']+)'",
       'loadBannerDirect\\("([^"]+)"',
       'data-bg="([^"]+)"',
       'data-original="([^"]+)"',
       'data-src="([^"]+)"',
-      '<img[^>]*src="([^"]+)"'
+      '<img[^>]*src="([^"]+)"',
+      'itemprop="image" content="([^"]+)"'
     ],
     infoBlock: '<div[^>]*class="?post-card-info"?[^>]*>([\\s\\S]*?)</div>',
     author: 'itemprop="author"[^>]*>([\\s\\S]*?)</span>',
@@ -70,7 +72,7 @@ export const DEFAULT_PARSER_RULES: ParserRules = {
     title: ['<h1[^>]*>([\\s\\S]*?)</h1>', '<meta property="og:title" content="([^"]+)"'],
     bodyStart: 'itemprop="articleBody"',
     bodyEnd: ['id="content_end"', '<div class="post-near"', '<div class="tags"', '<footer'],
-    imageAttrs: ['data-xkrkllgl', 'data-src', 'data-original', 'src'],
+    imageAttrs: ['z-image-loader-url', 'data-xkrkllgl', 'data-src', 'data-original', 'src'],
     videoConfig: "data-config='([\\s\\S]*?)'",
     videoUrl: '"url"\\s*:\\s*"(https?:[^"]+\\.m3u8[^"]*)"'
   },
@@ -103,7 +105,8 @@ export class ParserConfig {
       const raw: string = ParserConfig.pref.getSync('rules', '') as string;
       if (raw.length > 0) {
         const parsed: ParserRules | null = ParserConfig.parse(raw);
-        if (parsed !== null) {
+        // 内置规则版本更新时丢弃旧缓存：站点改版后新增的选择器不能被旧规则挡住。
+        if (parsed !== null && parsed.version >= DEFAULT_PARSER_RULES.version) {
           ParserConfig.rules = parsed;
         }
       }

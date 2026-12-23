@@ -2,6 +2,13 @@
 
 > 从 1.7.0 起按版本记录净变化。仓库自 1.7.0 起全量开源（GPL-3.0），此前内部迭代历史不再随公开源码树分发。
 
+## [1.8.7] - 2026-12-23（站点改版与离线密钥修复）
+
+- **站点图片懒加载改版适配**：列表封面新增 `z-bg-loader-url` / `itemprop="image"`，详情正文新增 `z-image-loader-url`；保留旧 `data-xkrkllgl` / `data-src` 规则兜底，顶部广告位（`no-zoom` / `article-top-banner`）不再混入正文图。
+- **内置解析规则版本保护**：启动时丢弃低于内置版本的本地规则缓存，避免旧规则挡住站点改版后的新选择器；规则版本升至 5（2026-12-23）。
+- **离线视频密钥修复**：密钥文件改为与 m3u8 同目录解析，只有 16 字节密钥才算可用；详情页明确显示「离线密钥缺失 · 点击在线播放」，播放前先用在线播放列表刷新密钥，刷新失败且有网络时自动切在线播放。
+- **v1.8.7 发布事实**：versionCode 1000032 / versionName 1.8.7；release 模式构建（manifest `debug=false`、`buildMode=release`、minAPI 60000020、targetAPI 260000026、compileSdk 26.0.1.120），维护者本地调试证书签名，并在 Mate 60 Pro 安装启动。`devecocli check arkts` 0 error；`npm run check` 全 PASS；GitHub Release 唯一资产 `Mrds-HarmonyOS-1.8.7.hap`，1,041,192 bytes，SHA-256 `dbe5e250db3451f6cf0b66feb3e9c4ac30404803819f053997e0506a33a8786f`。
+
 ## [1.8.6] - 2026-12-23（沉浸光感、API20兼容与下载中心重构）
 
 - **应用级与能力分级**：保留 entry `module.json5` 的 `ohos.arkui.UIMaterial.state=enable` 与 targetSdkVersion26.0.0；新增 `common/MaterialPolicy.ets`，通过 `uiMaterial.isImmersiveMaterialSupported()` 判断支持、`getGlobalMaterialLevel()` 记录系统材质档位、支持时缓存 `uiMaterial.Material`，不支持/异常安全回退。启动日志真机 `[MrdsMaterial] immersiveSupported=true globalLevel=1 appMetadata=enable`。

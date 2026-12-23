@@ -22,6 +22,7 @@ export class LocalMediaServer {
   /** 同时处理的响应上限：播放器会并行预取大量分片，不限流会瞬时堆出 GB 级内存。 */
   private activeResponses: number = 0;
   private waiting: (() => void)[] = [];
+  private servedSegments: number = 0;
 
   /** 启动服务并返回可直接交给 AVPlayer 的播放地址；失败抛错。 */
   async start(playlistPath: string): Promise<string> {
@@ -45,13 +46,22 @@ export class LocalMediaServer {
       throw new Error('local server port unavailable');
     }
     this.playlistText = this.rewrite(raw);
+    let local: number = 0;
+    for (let i = 0; i < this.segmentCount; i++) {
+      if (this.exists(this.dir + '/' + this.prefix + i.toString() + '.ts')) {
+        local++;
+      }
+    }
     console.info('[LMS] start segments=' + this.segmentCount.toString() +
+      ' local=' + local.toString() +
+      ' key=' + this.fileSize(this.keyPath).toString() +
       ' endlist=' + (raw.indexOf('#EXT-X-ENDLIST') >= 0 ? 'yes' : 'no') +
       ' port=' + this.port.toString());
     return 'http://127.0.0.1:' + this.port.toString() + '/index.m3u8';
   }
 
   async stop(): Promise<void> {
+    console.info('[LMS] stop served=' + this.servedSegments.toString());
     const server: socket.TCPSocketServer | null = this.server;
     this.server = null;
     this.buffers.clear();
@@ -80,7 +90,7 @@ export class LocalMediaServer {
         continue;
       }
       if (line.startsWith('#EXT-X-KEY')) {
-        if (this.exists(this.keyPath)) {
+        if (this.fileSize(this.keyPath) > 0) {
           line = this.replaceUri(line, this.base() + '/key');
         }
         out += line + '\n';
@@ -166,6 +176,10 @@ export class LocalMediaServer {
           const filePath: string = this.dir + '/' + this.prefix + index.toString() + '.ts';
           const size: number = this.fileSize(filePath);
           if (size > 0) {
+            if (index < 3) {
+              console.info('[LMS] seg ' + index.toString() + ' size=' + size.toString());
+            }
+            this.servedSegments++;
             let start: number = 0;
             let end: number = size - 1;
             let partial: boolean = false;
@@ -206,6 +220,9 @@ export class LocalMediaServer {
         mime = 'application/vnd.apple.mpegurl';
       } else if (path === '/key') {
         body = this.readFile(this.keyPath);
+        if (body !== null) {
+          console.info('[LMS] key served bytes=' + body.byteLength.toString());
+        }
       }
 
       if (body === null) {
