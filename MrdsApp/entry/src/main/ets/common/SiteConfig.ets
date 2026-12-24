@@ -39,5 +39,5 @@ export class SiteConfig {
 
   static readonly CHANNEL_PARSER_URL: string = '';
 
-  static readonly APP_VERSION: string = '1.8.7';
+  static readonly APP_VERSION: string = '1.8.8';
 }

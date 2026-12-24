@@ -1,5 +1,6 @@
 import { C, Fmt, T } from '../common/Theme';
 import { NetImage } from './NetImage';
+import { StringSource } from './StringSource';
 
 /**
  * 详情图集缩略条（对齐设计稿 .gallery-head 465–468 + .gallery 469–475）
@@ -15,11 +16,20 @@ import { NetImage } from './NetImage';
  */
 @Component
 export struct DetailGalleryStrip {
-  @Prop images: string[] = [];
+  @Prop @Watch('onImagesChanged') images: string[] = [];
   @Prop current: number = 0;
   /** 站点标签，非空时在图集下补一行小字，保持数据不丢 */
   @Prop tags: string = '';
   onSelect: (index: number) => void = () => {};
+  private source: StringSource = new StringSource();
+
+  aboutToAppear(): void {
+    this.source.setItems(this.images);
+  }
+
+  onImagesChanged(): void {
+    this.source.setItems(this.images);
+  }
 
   private countLabel(): string {
     return '图集 · ' + this.images.length.toString();
@@ -50,9 +60,9 @@ export struct DetailGalleryStrip {
         .width('100%')
         .margin({ top: 16 })
 
-        Scroll() {
-          Row({ space: 8 }) {
-            ForEach(this.images, (src: string, idx: number) => {
+        List({ space: 8 }) {
+          LazyForEach(this.source, (src: string, idx: number) => {
+            ListItem() {
               Stack({ alignContent: Alignment.BottomEnd }) {
                 NetImage({ src: src, cover: true, targetWidth: 240 })
                 if (idx === this.current) {
@@ -74,13 +84,14 @@ export struct DetailGalleryStrip {
               .onClick(() => {
                 this.onSelect(idx);
               })
-            }, (src: string) => src)
-          }
-          .padding({ right: 4 })
+            }
+          }, (src: string) => src)
         }
-        .scrollable(ScrollDirection.Horizontal)
+        .listDirection(Axis.Horizontal)
+        .cachedCount(2)
         .scrollBar(BarState.Off)
         .width('100%')
+        .height(72)
         .margin({ top: 8 })
       }
 

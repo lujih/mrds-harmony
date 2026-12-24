@@ -2,7 +2,7 @@ import { Fetched, HttpClient } from '../net/HttpClient';
 import { DomainResolver } from './DomainResolver';
 import { DetailRules, ParserConfig } from './ParserConfig';
 import { HtmlUtil } from '../common/HtmlUtil';
-import { CategoryInfo, ContentBlock, PostDetail } from '../model/Models';
+import { CategoryInfo, ContentBlock, ContentSegment, PostDetail } from '../model/Models';
 import { Store } from './Store';
 import { Fmt } from '../common/Theme';
 
@@ -12,6 +12,7 @@ class BlockRef {
   kind: string = 'text';
   text: string = '';
   src: string = '';
+  html: string = '';
 
   constructor(index: number, kind: string, text: string, src: string) {
     this.index = index;
@@ -317,7 +318,9 @@ export class SiteService {
     while (pm !== null) {
       const text: string = HtmlUtil.strip(pm[1]);
       if (!SiteService.isNoise(text)) {
-        refs.push(new BlockRef(pm.index, 'text', text, ''));
+        const ref: BlockRef = new BlockRef(pm.index, 'text', text, '');
+        ref.html = pm[1];
+        refs.push(ref);
       }
       pm = pReg.exec(clean);
     }
@@ -334,7 +337,7 @@ export class SiteService {
           cover = r.src;
         }
       } else {
-        blocks.push({ kind: 'text', text: r.text, src: '' });
+        blocks.push({ kind: 'text', text: r.text, src: '', segments: SiteService.segmentsOf(r.html, base) });
       }
       if (blocks.length >= 120) {
         break;
@@ -374,6 +377,52 @@ export class SiteService {
       imageCount: imageCount
     };
     return detail;
+  }
+
+  /** 段落片段转纯文本：保留段内空白（分段拼接时链接前后的空格不丢），再由渲染端折叠。 */
+  private static plainOf(fragment: string): string {
+    const noTags: string = fragment.replace(new RegExp('<[^>]+>', 'g'), ' ');
+    return HtmlUtil.decode(noTags).replace(new RegExp('\\s+', 'g'), ' ');
+  }
+
+  /** 把段落 HTML 拆成「文本 / 链接」分段；只认 <a href>，其余标签一律当纯文本。 */
+  private static segmentsOf(html: string, base: string): ContentSegment[] {
+    const out: ContentSegment[] = [];
+    // 绝大多数段落没有链接：先做一次廉价判断，避免重复 strip 整段文本。
+    if (html.length === 0 || (html.indexOf('<a') < 0 && html.indexOf('<A') < 0)) {
+      return out;
+    }
+    const re = new RegExp('<a\\b[^>]*href\\s*=\\s*"([^"]*)"[^>]*>([\\s\\S]*?)</a>', 'gi');
+    let last: number = 0;
+    let m = re.exec(html);
+    while (m !== null) {
+      const before: string = SiteService.plainOf(html.substring(last, m.index));
+      if (before.length > 0) {
+        out.push({ text: before, href: '' });
+      }
+      const label: string = SiteService.plainOf(m[2]);
+      if (label.length > 0) {
+        out.push({ text: label, href: HtmlUtil.abs(base, m[1]) });
+      }
+      last = re.lastIndex;
+      m = re.exec(html);
+    }
+    const tail: string = SiteService.plainOf(html.substring(last));
+    if (tail.length > 0) {
+      out.push({ text: tail, href: '' });
+    }
+    if (out.length > 0) {
+      out[0].text = out[0].text.replace(new RegExp('^\\s+'), '');
+      const end: ContentSegment = out[out.length - 1];
+      end.text = end.text.replace(new RegExp('\\s+$'), '');
+    }
+    const clean: ContentSegment[] = [];
+    for (let i = 0; i < out.length; i++) {
+      if (out[i].text.length > 0) {
+        clean.push(out[i]);
+      }
+    }
+    return clean;
   }
 
   private static isNoise(text: string): boolean {

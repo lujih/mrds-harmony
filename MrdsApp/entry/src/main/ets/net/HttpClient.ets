@@ -1,4 +1,5 @@
 import { connection, http } from '@kit.NetworkKit';
+import { cryptoFramework } from '@kit.CryptoArchitectureKit';
 import { Diag } from '../service/Diag';
 import { CachedPage, HttpCache } from '../service/HttpCache';
 import { Store } from '../service/Store';
@@ -37,6 +38,12 @@ export class HttpClient {
   static readonly UA: string =
     'Mozilla/5.0 (Linux; Android 14; HarmonyOS; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) ' +
       'Chrome/124.0.0.0 Mobile Safari/537.36 MrdsHarmony/1.2';
+  /** 内容域 CloudFront 反爬挑战：通过 SHA-256 工作量证明换取的 mdv Cookie（按 origin 存活 24h） */
+  private static readonly COOKIE_NAME: string = 'mdv';
+  private static readonly COOKIE_TTL_MS: number = 24 * 60 * 60 * 1000;
+  private static readonly CHALLENGE_MAX_NONCE: number = 2000000;
+  private static cookies: Map<string, string> = new Map<string, string>();
+  private static cookieExpires: Map<string, number> = new Map<string, number>();
 
   static async fetchPage(url: string, referer: string = '',
     extraHeaders: Record<string, string> = {}): Promise<Fetched> {
@@ -45,7 +52,8 @@ export class HttpClient {
 
   /** 快速探测版本：短超时，用于线路/域名发现 */
   static async fetchPageQuick(url: string, referer: string = ''): Promise<Fetched> {
-    return HttpClient.fetchInternal(url, referer, 5000, 7000, {});
+    // 必须带总预算：无预算时每次快速探测遇到超时会内部重试两轮，变成 14s+ 的假“快速”。
+    return HttpClient.fetchInternal(url, referer, 5000, 7000, {}, 8000);
   }
 
   private static async fetchInternal(url: string, referer: string,
@@ -54,9 +62,10 @@ export class HttpClient {
     let current: string = url;
     let ref: string = referer;
     let lastError: string = '网络请求失败';
+    let challengeRetries: number = 0;
     const budget: RequestBudget | null = budgetMs > 0 ? new RequestBudget(budgetMs) : null;
     try {
-      for (let hop = 0; hop < 6; hop++) {
+      for (let hop = 0; hop < 8; hop++) {
         if (budget !== null && budget.isExpired()) {
           throw new Error('budget timeout');
         }
@@ -67,6 +76,7 @@ export class HttpClient {
             throw new Error('budget timeout');
           }
           const code: number = resp.responseCode;
+          const body: string = typeof resp.result === 'string' ? resp.result as string : '';
           if (code === 304) {
             return new Fetched(current, '', 304, HttpClient.headerOf(resp, 'etag'),
               HttpClient.headerOf(resp, 'last-modified'), true);
@@ -80,10 +90,23 @@ export class HttpClient {
             ref = HttpClient.originOf(current) + '/';
             continue;
           }
+          // 站点 CloudFront 边缘会返回 403 + JS 证明页；原生客户端不执行 JS，需自行求 nonce 并带 mdv Cookie 重试。
+          if (HttpClient.isChallenge(body)) {
+            if (challengeRetries >= 2) {
+              throw new Error('HTTP ' + code.toString());
+            }
+            challengeRetries++;
+            if (budget !== null && budget.remaining() <= 0) {
+              throw new Error('budget timeout');
+            }
+            if (!HttpClient.solveChallenge(body, current)) {
+              throw new Error('HTTP ' + code.toString());
+            }
+            continue;
+          }
           if (code < 200 || code >= 300) {
             throw new Error('HTTP ' + code.toString());
           }
-          const body: string = typeof resp.result === 'string' ? resp.result as string : '';
           const gateway: string = HttpClient.gatewayTarget(body);
           if (gateway.length > 0) {
             current = HttpClient.abs(gateway, current);
@@ -259,6 +282,10 @@ export class HttpClient {
       'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.6',
       'Cache-Control': 'no-cache'
     };
+    const cookie: string = HttpClient.cookieFor(url);
+    if (cookie.length > 0) {
+      header['Cookie'] = cookie;
+    }
     if (referer.length > 0) {
       header['Referer'] = referer;
     }
@@ -339,6 +366,104 @@ export class HttpClient {
     } finally {
       HttpClient.destroyQuietly(req);
     }
+  }
+
+  /** 识别 CloudFront 反爬证明页（403 小页面，含 mdv Cookie 与 sha256 工作量证明脚本）。 */
+  private static isChallenge(html: string): boolean {
+    return html.length > 200 && html.length < 20000 &&
+      html.indexOf('mdv=') >= 0 && html.indexOf('document.cookie') >= 0 &&
+      html.indexOf('sha256(') >= 0;
+  }
+
+  /** 取当前 origin 仍在有效期内的反爬 Cookie；过期条目直接删除。 */
+  private static cookieFor(url: string): string {
+    const origin: string = HttpClient.originOf(url).toLowerCase();
+    if (origin.length === 0) {
+      return '';
+    }
+    const cookie: string | undefined = HttpClient.cookies.get(origin);
+    const expiresAt: number | undefined = HttpClient.cookieExpires.get(origin);
+    if (cookie === undefined || expiresAt === undefined) {
+      return '';
+    }
+    if (Date.now() >= expiresAt) {
+      HttpClient.cookies.delete(origin);
+      HttpClient.cookieExpires.delete(origin);
+      return '';
+    }
+    return cookie;
+  }
+
+  private static putCookie(url: string, nonce: number): void {
+    const origin: string = HttpClient.originOf(url).toLowerCase();
+    if (origin.length === 0) {
+      return;
+    }
+    HttpClient.cookies.set(origin, HttpClient.COOKIE_NAME + '=' + nonce.toString());
+    HttpClient.cookieExpires.set(origin, Date.now() + HttpClient.COOKIE_TTL_MS);
+  }
+
+  /** 解析并完成页面内 PoW：sha256(c + ':' + n) 前缀匹配后写 mdv=n。 */
+  private static solveChallenge(body: string, url: string): boolean {
+    const tokenMatch: RegExpExecArray | null =
+      new RegExp("var\\s+c\\s*=\\s*[\"']([0-9a-fA-F]+)[\"']").exec(body);
+    if (tokenMatch === null) {
+      return false;
+    }
+    const token: string = tokenMatch[1];
+    let prefix: string = '000';
+    const rule: RegExpExecArray | null =
+      new RegExp("slice\\s*\\(\\s*0\\s*,\\s*(\\d+)\\s*\\)\\s*===\\s*[\"']([0-9a-fA-F]+)[\"']").exec(body);
+    if (rule !== null && rule[2].length > 0) {
+      prefix = rule[2].toLowerCase();
+    }
+    const target: number[] = [];
+    for (let i = 0; i < prefix.length; i++) {
+      const nibble: number = parseInt(prefix.charAt(i), 16);
+      if (!Number.isFinite(nibble)) {
+        return false;
+      }
+      target.push(nibble);
+    }
+    const startedAt: number = Date.now();
+    try {
+      for (let n = 0; n < HttpClient.CHALLENGE_MAX_NONCE; n++) {
+        const message: string = token + ':' + n.toString();
+        const bytes: Uint8Array = new Uint8Array(message.length);
+        for (let b = 0; b < message.length; b++) {
+          bytes[b] = message.charCodeAt(b);
+        }
+        const input: cryptoFramework.DataBlob = { data: bytes };
+        // digestSync 后实例不复位，每次尝试必须新建 Md，否则后续摘要会叠加上一次消息。
+        const md: cryptoFramework.Md = cryptoFramework.createMd('SHA256');
+        md.updateSync(input);
+        const digest: cryptoFramework.DataBlob = md.digestSync();
+        if (HttpClient.digestMatches(digest.data, target)) {
+          HttpClient.putCookie(url, n);
+          console.info('[HttpChallenge] solved host=' + HttpClient.originOf(url) + ' nonce=' + n.toString() +
+            ' attempts=' + (n + 1).toString() + ' ms=' + (Date.now() - startedAt).toString());
+          return true;
+        }
+      }
+    } catch (e) {
+      console.warn('[HttpChallenge] solve failed: ' + JSON.stringify(e));
+    }
+    return false;
+  }
+
+  /** 比较 SHA-256 输出的十六进制前缀，不构造整串 hex。 */
+  private static digestMatches(data: Uint8Array, target: number[]): boolean {
+    if (data.length * 2 < target.length) {
+      return false;
+    }
+    for (let i = 0; i < target.length; i++) {
+      const byte: number = data[i >> 1];
+      const nibble: number = (i % 2 === 0) ? (byte >> 4) : (byte & 0x0f);
+      if (nibble !== target[i]) {
+        return false;
+      }
+    }
+    return true;
   }
 
   private static applyProxy(options: http.HttpRequestOptions): void {

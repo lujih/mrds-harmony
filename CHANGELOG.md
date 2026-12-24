@@ -2,6 +2,15 @@
 
 > 从 1.7.0 起按版本记录净变化。仓库自 1.7.0 起全量开源（GPL-3.0），此前内部迭代历史不再随公开源码树分发。
 
+## [1.8.8] - 2026-12-24（加载稳定性、详情性能与多视频离线）
+
+- **修复帖子偶发打不开**：站点 CloudFront 边缘会按风控返回 HTTP 403 + JavaScript 工作量证明页，要求求出 `sha256(c+":"+n)` 前缀后写入 `mdv` Cookie。原生 `http` 不执行 JS，导致同一条帖子有时秒开、有时一直失败；`HttpClient` 现在本地用 SHA-256 求 nonce、按 origin 缓存 `mdv` Cookie 24h 并通过 `Cookie` 头重试，同时给线路探测 `fetchPageQuick` 补 8s 总预算，避免死域拖到十几秒。
+- **详情页大评论量性能**：单条评论数千楼中楼时主线程会被一次性创建数千 Text 卡住；`CommentService.capForList()` 每行仅保留前 8 条纯文本回复并记录真实总数，`CommentRow` 首屏 3 条、按 20 条展开；`HtmlUtil.strip()` 对纯文本走单次空白折叠快路径；图集缩略条改横向 `List + LazyForEach`，全屏图集改 `LazyForEach + cachedCount(1)`。真机 3736 条评论页从 5163ms 卡顿降到 394ms 可交互，`vSyncTask` 阻塞消失。
+- **正文内链可跳转**：段落保留 `<a href>` 分段（`ContentSegment`），`DetailBody` 用 `Span` 渲染朱砂下划线链接；`DetailPage.openContentLink()` 将站内 `/archives/` 压入详情路由，站外 http(s) 交系统浏览器。汇总帖正文「点我跳转」在真机可正常打开目标文章。
+- **多视频帖解析与离线适配**：源站单帖多个 `data-config` 已能解析出多条 HLS；修复下载任务/播放/续播/密钥/删除只按 `itemId` 冲突的问题，全部按 `(itemId, videoIndex)` 隔离。目录视频 1 保持 `itemId`，视频 2 起为 `itemId-vN`；`PlayerParams` 增 `resumeId`（`itemId#vN`），详情页切换视频时按钮、任务、进度同步切换，离线列表标题标注「· 视频 N」。真机 207543 视频 2 缓存 204.2 MB（目录 `207543-v2`、key=16）并离线播放成功，视频 1 仍保持未缓存。
+- **悬浮底栏对齐 HDS 官方推荐**：`HdsTabs` 显式 `barHeight(56)`，`barBottomMargin` 动态取底部避让高度（导航指示条/三键导航栏，回退 `sys.float.padding_level8`），材质改 `ADAPTIVE + ADAPTIVE`，开启 `adaptToHandedness(true)`，并移除页面锁定的 `barWidth`/`barSideMargin` 改用 HDS 断点默认值；`EntryAbility` 的 `bottomAvoid` 补齐 `TYPE_SYSTEM.bottomRect`。真机测得胶囊 328vp × 56vp、距屏底 28vp。
+- **v1.8.8 发布事实**：versionCode 1000033 / versionName 1.8.8；`devecocli check arkts` 0 error（57 文件）、`npm run check` 全 PASS、release clean build 成功、`hap-sign-tool verify-app` 验签通过；Mate 60 Pro 安装 release HAP 启动正常（`first screen ok in 4033ms`）。GitHub Release 唯一资产 `Mrds-HarmonyOS-1.8.8.hap`，1,060,275 bytes，SHA-256 `9eb8ddd9bde9a3839420b54bc99c12585cc21810628219f245ac49a6a3fb2259`。
+
 ## [1.8.7] - 2026-12-23（站点改版与离线密钥修复）
 
 - **站点图片懒加载改版适配**：列表封面新增 `z-bg-loader-url` / `itemprop="image"`，详情正文新增 `z-image-loader-url`；保留旧 `data-xkrkllgl` / `data-src` 规则兜底，顶部广告位（`no-zoom` / `article-top-banner`）不再混入正文图。

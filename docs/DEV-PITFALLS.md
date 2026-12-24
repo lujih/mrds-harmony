@@ -151,9 +151,9 @@
 - **原因**：根容器底 padding 把内容视口截在栏上方够不到栏，栏后只剩地面色。
 - **解法**：根容器不留底 padding（保持全高出血），净空垫在各滚动末尾（`FeedList.bottomInset`、面板/页脚底边距、网格 padding.bottom）；滚动容器需 `clip(false)` 才画得到栏下。
 
-### 23. HdsTabs 没有 `barHeight`，悬浮栏实测 56vp 不是默认 48vp
-- **事实**：HdsTabs 属性只有 vertical/barPosition/scrollable/barWidth；横向默认 TabBar 高 48vp 是非浮动样式，`barFloatingStyle` 的图标+文字胶囊栏真机量得 182px = 56vp（密度 3.25）。
-- **影响**：凡按栏高估算滚动末尾净空的常量都要用实测值（本仓 `Light.tabFloatClearance` 由 132 校准为 118 = 56 + 18 + 手势避让 + 呼吸）。整体高度由父容器约束，`barOverlap(true)` 时内容自动延伸到栏后。
+### 23. HdsTabs 悬浮栏：高度 56vp 是官方值，底边距不会自动避让导航指示条
+- **事实**：`barHeight` 是 HdsTabs 属性；非浮动横向默认 48vp，`barFloatingStyle` 悬浮胶囊默认 56vp（真机 182px @ 3.25）。`barBottomMargin` 默认 0，需显式取底部避让高度（手势条本机 28vp，三键导航更大），否则会压住小白条。
+- **影响**：滚动末尾净空 = 56 + 底部避让 + 呼吸。本仓 `Light.tabFloatClearance` 取 118，覆盖到约 48vp 避让的机型；改栏高或边距时要同步。`barOverlap(true)` 时内容自动延伸到栏后。
 
 ### 24. 竖滑调音量「一直为 7」：只改本地显示数、且逐帧取整被抹平
 - **症状**：全屏左右竖滑，音量 OSD 恒显 7（初始假值），系统音量纹丝不动。
@@ -219,3 +219,25 @@
 - **症状**：代码里明明挂了系统音量面板，滑动时屏幕上什么都不出现（只有自画 OSD）。
 - **原因**：示例位置 `y: 1000` 若按 vp 解读已超出横屏高度（388vp），面板画在屏外。
 - **解法**：位置取两端单位（vp/px）都落屏内的值（如 `x:24, y:180`），并以真机截图确认浮现（左侧白色竖条随音量升降填充）。注：播放器后按官方示例重构，此面板已随手势层一并移除，本条仅作记录。
+
+### 35. 单条评论上千楼中楼：外层 LazyForEach 也救不了，主线程会卡数秒
+- **症状**：打开评论数千条的详情页，评论数据到达后整页卡死约 4–5 秒（XCollie BlockMonitor `vSyncTask` 4410–4996ms），`devecocli ui scrolltoend` 30 秒超时。
+- **原因**：`CommentRow` 在单个 ListItem 内对 `children` 全量 `ForEach`。实测第一条评论带 4719 条回复、第二条 1473 条；外层列表虽然是 LazyForEach，单个可见行仍一次性创建数千个 Text。
+- **解法**：数据层 `CommentService.capForList()` 每行只保留前 8 条纯文本回复并记录 `childTotal` 真实总数；行内首屏只渲染 3 条，按 20 条步进展开，超出时提示「共 N 条回复，仅显示前 8 条」。同一页面实测从开始加载评论到可交互 5163ms → 394ms，`vSyncTask` 阻塞消失。
+
+### 36. `HtmlUtil.strip()` 会把 `<p>` 里的链接一起删成纯文本
+- **症状**：汇总帖正文「原文章跳转。 👉点我跳转」能看到文字，但点了没有反应。
+- **原因**：解析把每个 `<p>` 统一 `strip()` 成字符串写入 `ContentBlock.text`，`<a href>` 被 `<[^>]+>` 正则吞掉，组件只剩 `Text(block.text)`。
+- **解法**：`SiteService.segmentsOf()` 只从段落 HTML 提取 `<a href>` 为 `ContentSegment { text, href }`，其余标签仍走纯文本；`DetailBody` 对含链接的段用 `Text + Span.onClick` 渲染（链接朱砂色加下划线），回调 `DetailPage.openContentLink()`：站内 `/archives/` 压 `detail` 路由，站外 http(s) 发 `ohos.want.action.viewData`。无链接段落不拆 Span，保持单 `Text` 性能。
+
+### 37. 多视频内容只按内容 id 存离线任务和断点会互相覆盖
+- **症状**：同一帖子有「视频 1 / 视频 2」时，缓存按钮只反映第一段；下载第二段会提示“该视频已在离线列表”，或两段共用同一目录/续播进度。
+- **原因**：`VideoDownloadService` 的 `taskOf / playlistOf / enqueue / pause / resume / retry / remove / keyReadyOf / ensureKey` 和持久目录名都只以 `itemId` 为键；`PlayerPage` 的断点键也只有 `itemId`。
+- **解法**：`VideoDownload` 增 `videoIndex / videoTotal`，全部任务 API 增加 `videoIndex`（默认 0 兼容旧调用）；目录视频 1 保持 `safeName(itemId)`，视频 2 起为 `safeName(itemId)-vN`；详情页切视频后按钮/播放/缓存按当前 `activeVideo` 取任务；`PlayerParams` 增 `resumeId`（`itemId#vN`，单视频保持 `itemId`），`OfflineVideoPage` 重试按 `task.videoIndex` 取对应 m3u8 并在多视频行标题后标「· 视频 N」。
+
+### 38. 同一帖子有时秒开、有时死活加载不出来：CloudFront 403 JS 挑战页
+- **症状**：同一条 `/archives/…/` 请求一次 0.5s 返回 200，过一会儿反复 HTTP 403 / Operation timeout；重开应用或换网络又恢复。与帖子内容/图片数量无关。
+- **证据**：桌面 `curl` 对 `account.psstbmvbc.cc/archives/169384/`、`allow.psstbmvbc.cc/…` 均返回 HTTP 403、1608 字节的 `<title>Loading</title>` 页面：`var c="e6eee64c2f7fcb3e85c7317c"; … sha256(c+":"+n).slice(0,3)==="000" … document.cookie="mdv="+n+"; path=/; max-age=86400"`；算出 nonce=1009 后带 `Cookie: mdv=1009` 再请求即返回 200、约 174KB 正文页。App 日志对应 `http hop … msg=HTTP 403` / `HTTP 404` / `Operation timeout` 交替出现，说明请求命中哪个 CDN 边缘/域决定成败。
+- **原因**：原生 `http` 不执行页面 JS，无法写入 `mdv` Cookie；`HttpClient` 把 403 当作普通失败并在多个轮换域间顺序重试。另一个放大器：`fetchPageQuick` 没有总预算，遇到超时会在 `fetchInternal` 内重试两轮，每个死入口拖 14s+。
+- **解法**：`HttpClient` 在状态码判定前读取响应体；识别含 `mdv=`、`document.cookie`、`sha256(` 的挑战页，解析 `var c` 与难度前缀，用 `cryptoFramework.createMd('SHA256')` 在本地枚举 nonce（实测 1010 次/14ms），把 `mdv=<nonce>` 按 origin 缓存 24h，下一次请求通过 `Cookie` 头自动带上并重试（最多 2 次，不执行远端脚本）。`fetchPageQuick` 改为带 8000ms 总预算。
+- **验证**：用本机回环测试服务器模拟 403 挑战链：App 首次请求无 Cookie 得 403，本机求解 `nonce=1009`（14ms），第二次带 `Cookie: mdv=1009` 请求返回 200（len=2262、含 articleBody），无人工介入。`devecocli check arkts` 0 error、构建/启动 Smoke PASS、`npm run check` 全 PASS。

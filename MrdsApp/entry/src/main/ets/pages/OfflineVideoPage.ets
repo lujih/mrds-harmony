@@ -64,27 +64,28 @@ export struct OfflineVideoPage {
 
   private async onTaskAction(task: VideoDownload): Promise<void> {
     if (task.status === 'running') {
-      VideoDownloadService.pause(task.itemId);
+      VideoDownloadService.pause(task.itemId, task.videoIndex);
     } else if (task.status === 'paused') {
-      VideoDownloadService.resume(task.itemId);
+      VideoDownloadService.resume(task.itemId, task.videoIndex);
     } else if (task.status === 'failed') {
       // 失败任务可能持有已过期的签名地址：重试前重新拉取详情，换取新的 m3u8。
       let freshUrl: string = '';
       if (this.isArchiveId(task.itemId)) {
         try {
           const detail = await SiteService.loadDetail(SiteService.resolvedBase() + '/archives/' + task.itemId);
-          freshUrl = detail.videoUrls.length > 0 ? detail.videoUrls[0] : detail.videoUrl;
+          freshUrl = detail.videoUrls.length > task.videoIndex ?
+            detail.videoUrls[task.videoIndex] : (task.videoIndex === 0 ? detail.videoUrl : '');
         } catch (e) {
           freshUrl = '';
         }
       }
-      VideoDownloadService.retry(task.itemId, freshUrl);
+      VideoDownloadService.retry(task.itemId, freshUrl, task.videoIndex);
     } else if (task.status === 'queued') {
-      VideoDownloadService.remove(task.itemId);
+      VideoDownloadService.remove(task.itemId, task.videoIndex);
       this.toast(VideoDownloadService.getLastMessage(), 1600);
       return;
     } else {
-      VideoDownloadService.remove(task.itemId);
+      VideoDownloadService.remove(task.itemId, task.videoIndex);
       this.toast('已删除离线视频', 1600);
       return;
     }
@@ -102,6 +103,12 @@ export struct OfflineVideoPage {
       }
     }
     return true;
+  }
+
+  /** 多视频内容的离线行要标明是哪一段，单视频保持原标题。 */
+  private taskTitle(task: VideoDownload): string {
+    const base: string = task.title.length > 0 ? task.title : '未命名视频';
+    return task.videoTotal > 1 ? base + ' · 视频 ' + (task.videoIndex + 1).toString() : base;
   }
 
   private toast(message: string, duration: number): void {
@@ -157,7 +164,8 @@ export struct OfflineVideoPage {
                       } else {
                         ForEach(this.downloadItems(), (task: VideoDownload) => {
                           this.taskRow(task)
-                        }, (task: VideoDownload) => task.itemId + ':' + task.updatedAt.toString() + ':' + task.status)
+                        }, (task: VideoDownload) => task.itemId + '#' + task.videoIndex.toString() + ':' +
+                          task.updatedAt.toString() + ':' + task.status)
                         if (VideoDownloadService.count() > 0) {
                           this.plainRow('清除已完成的离线视频',
                             () => '释放本地存储 · 不影响图文缓存',
@@ -395,7 +403,7 @@ export struct OfflineVideoPage {
     Column({ space: 8 }) {
       Row({ space: 10 }) {
         Column({ space: 4 }) {
-          Text(task.title.length > 0 ? task.title : '未命名视频')
+          Text(this.taskTitle(task))
             .fontSize(C.fsBody)
             .fontWeight(600)
             .fontColor(C.paperSoft)
@@ -420,7 +428,7 @@ export struct OfflineVideoPage {
           .maxFontScale(1.2)
           .padding({ left: 8, top: 14, bottom: 14 })
           .accessibilityText(this.actionLabel(task) + '离线视频：' +
-            (task.title.length > 0 ? task.title : '未命名视频'))
+            this.taskTitle(task))
           .onClick(() => {
             this.onTaskAction(task);
           })

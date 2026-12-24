@@ -16,8 +16,9 @@ const TAG = 'MrdsAbility';
 
 export default class EntryAbility extends UIAbility {
   private static startAt: number = 0;
-  /** 避让区三路原始值（px）：状态栏顶 / 指示条底 / 挖孔四向，合并后经 AppStorage 下发 */
+  /** 避让区原始值（px）：系统栏上下 / 指示条底 / 挖孔四向，合并后经 AppStorage 下发 */
   private sysTopPx: number = 0;
+  private sysBottomPx: number = 0;
   private navBottomPx: number = 0;
   private cutTopPx: number = 0;
   private cutBottomPx: number = 0;
@@ -127,11 +128,12 @@ export default class EntryAbility extends UIAbility {
       // 窗口背景色与页面地面同色：回弹过冲/边缘过渡区露出的都是这一色，不会出现异色边
       win.setWindowBackgroundColor('#0A0A0C');
 
-      // 避让区三路合并（官方沉浸式最佳实践）：状态栏 / 导航指示条 / 挖孔区，
+      // 避让区合并（官方沉浸式最佳实践）：状态栏 / 系统导航栏 / 导航指示条 / 挖孔区，
       // 挖孔按方向并入对应侧边取最大值，横屏时左右挖孔由 leftAvoid/rightAvoid 下发。
       const publishAvoid = (): void => {
         AppStorage.setOrCreate<number>('topAvoid', Math.max(this.sysTopPx, this.cutTopPx));
-        AppStorage.setOrCreate<number>('bottomAvoid', Math.max(this.navBottomPx, this.cutBottomPx));
+        AppStorage.setOrCreate<number>('bottomAvoid',
+          Math.max(Math.max(this.sysBottomPx, this.navBottomPx), this.cutBottomPx));
         AppStorage.setOrCreate<number>('leftAvoid', this.cutLeftPx);
         AppStorage.setOrCreate<number>('rightAvoid', this.cutRightPx);
       };
@@ -140,6 +142,7 @@ export default class EntryAbility extends UIAbility {
         win.getWindowAvoidArea(window.AvoidAreaType.TYPE_NAVIGATION_INDICATOR);
       const cutoutArea: window.AvoidArea = win.getWindowAvoidArea(window.AvoidAreaType.TYPE_CUTOUT);
       this.sysTopPx = systemArea.topRect.height;
+      this.sysBottomPx = systemArea.bottomRect.height;
       this.navBottomPx = indicatorArea.bottomRect.height;
       this.cutTopPx = cutoutArea.topRect.height;
       this.cutBottomPx = cutoutArea.bottomRect.height;
@@ -147,12 +150,14 @@ export default class EntryAbility extends UIAbility {
       this.cutRightPx = cutoutArea.rightRect.width;
       publishAvoid();
       hilog.info(DOMAIN, TAG, 'avoid top=%{public}d bottom=%{public}d left=%{public}d right=%{public}d',
-        Math.max(this.sysTopPx, this.cutTopPx), Math.max(this.navBottomPx, this.cutBottomPx),
+        Math.max(this.sysTopPx, this.cutTopPx),
+        Math.max(Math.max(this.sysBottomPx, this.navBottomPx), this.cutBottomPx),
         this.cutLeftPx, this.cutRightPx);
 
       win.on('avoidAreaChange', (data: window.AvoidAreaOptions) => {
         if (data.type === window.AvoidAreaType.TYPE_SYSTEM) {
           this.sysTopPx = data.area.topRect.height;
+          this.sysBottomPx = data.area.bottomRect.height;
         } else if (data.type === window.AvoidAreaType.TYPE_NAVIGATION_INDICATOR) {
           this.navBottomPx = data.area.bottomRect.height;
         } else if (data.type === window.AvoidAreaType.TYPE_CUTOUT) {

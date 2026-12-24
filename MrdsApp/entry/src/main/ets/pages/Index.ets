@@ -1,5 +1,5 @@
 import { common } from '@kit.AbilityKit';
-import { display, SymbolGlyphModifier } from '@kit.ArkUI';
+import { SymbolGlyphModifier } from '@kit.ArkUI';
 import { HdsNavigation, HdsTabs, HdsTabsController, hdsMaterial } from '@kit.UIDesignKit';
 import { C, T } from '../common/Theme';
 import { Nav } from '../service/Nav';
@@ -19,9 +19,10 @@ import { MineTab } from '../view/MineTab';
  * - 窗口全屏 + 透明系统栏（EntryAbility 已设），页面背景出血到状态栏与底栏之下；
  * - 顶部避让不再由容器统一 padding，改由各页签刊头自补状态栏高度
  *   （PageMasthead / SearchTab / MineTab 各读 topAvoid）；
- * - 底部 Tab 栏为悬浮玻璃栏（官方 HdsTabs「页签栏悬浮样式」示例三要素：
- *   barOverlap(true) + vertical(false) + barPosition=End）：barFloatingStyle 给系统沉浸材质
- *   （IMMERSIVE + ADAPTIVE 等级随系统策略）+ 左右/底部边距 + 栏宽锁定三断点；
+ * - 底部 Tab 栏为悬浮玻璃栏（官方 HdsTabs「页签栏悬浮样式」三要素：
+ *   barOverlap(true) + vertical(false) + barPosition=End）：栏高用官方 56vp，
+ *   barBottomMargin 动态取底部避让高度（导航指示条/三键导航栏），
+ *   材质用官方推荐的 ADAPTIVE 类型 + ADAPTIVE 等级（由系统按设备算力选档）；
  *   各页签滚动末尾留 Light.tabFloatClearance 净空，内容可延伸到栏下透出玻璃、停在栏上方；
  * - 页签图标走 BottomTabBarStyle + TabBarSymbol 双色渲染（未选暖白 / 选中朱砂），
  *   高亮胶囊由 HDS 系统原生渲染，不再自绘顶部短线书签。
@@ -30,8 +31,6 @@ import { MineTab } from '../view/MineTab';
 @Component
 struct Index {
   @State currentIndex: number = 0;
-  /** 屏幕宽度（vp）：悬浮栏 barWidth 三断点锁定时用（screenW - 2×边距），防系统默认值越界 */
-  @State screenW: number = 0;
   @StorageProp('ageAccepted') ageAccepted: boolean = false;
   @StorageProp('bottomAvoid') bottomAvoid: number = 0;
   private tabs: HdsTabsController = new HdsTabsController();
@@ -40,11 +39,6 @@ struct Index {
 
   aboutToAppear(): void {
     Nav.bind(this.pageStack);
-    try {
-      this.screenW = this.getUIContext().px2vp(display.getDefaultDisplaySync().width);
-    } catch (e) {
-      this.screenW = 390;
-    }
     MaterialPolicy.logStatus();
   }
 
@@ -53,7 +47,7 @@ struct Index {
     this.tabs.changeIndex(index);
   }
 
-  /** 手势条避让（vp）：叠进悬浮栏底边距，栏跟手势条之间始终留呼吸 */
+  /** 底部避让（vp）：导航指示条或三键导航栏高度，直接作为悬浮栏底边距 */
   private bottomVp(): number {
     return this.getUIContext().px2vp(this.bottomAvoid);
   }
@@ -109,18 +103,17 @@ struct Index {
             }
             .barOverlap(true)
             .vertical(false)
+            // 官方悬浮样式默认栏高即 56vp，显式固定便于与滚动净空常量对齐
+            .barHeight(56)
             .barFloatingStyle({
-              barSideMargin: 18,
-              barBottomMargin: 18 + this.bottomVp(),
-              barWidth: this.screenW > 0 ? {
-                smallWidth: this.screenW - 36,
-                mediumWidth: this.screenW - 36,
-                largeWidth: this.screenW - 36
-              } : undefined,
-              gradientMask: { maskColor: Color.Transparent, maskHeight: 0 },
-              // 官方页签栏悬浮样式示例配对：IMMERSIVE（沉浸材质）+ ADAPTIVE（等级随系统策略）
+              // 官方最佳实践：底边距取导航指示条高度，避免悬浮页签与小白条重叠；
+              // 取不到避让高度时回退系统间距资源（barBottomMargin 支持 Length/Resource）。
+              barBottomMargin: this.bottomVp() > 0 ? this.bottomVp() : $r('sys.float.padding_level8'),
+              // 智感握姿：页签跟随操作手左右布局（硬件不支持时由系统忽略）。
+              adaptToHandedness: true,
+              // 官方推荐：ADAPTIVE 材质 + ADAPTIVE 等级，由系统按设备算力自适应。
               systemMaterialEffect: {
-                materialType: hdsMaterial.MaterialType.IMMERSIVE,
+                materialType: hdsMaterial.MaterialType.ADAPTIVE,
                 materialLevel: hdsMaterial.MaterialLevel.ADAPTIVE
               }
             })
@@ -165,12 +158,6 @@ struct Index {
     .height('100%')
     .backgroundColor(C.ground)
     .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
-    .onAreaChange((_oldArea: Area, newArea: Area) => {
-      const width: number = Number(newArea.width);
-      if (width > 0) {
-        this.screenW = width;
-      }
-    })
   }
 
   /**

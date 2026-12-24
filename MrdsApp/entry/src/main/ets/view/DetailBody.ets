@@ -1,5 +1,5 @@
 import { C, Fmt, T } from '../common/Theme';
-import { ContentBlock } from '../model/Models';
+import { ContentBlock, ContentSegment } from '../model/Models';
 import { NetImage } from './NetImage';
 
 /**
@@ -21,6 +21,7 @@ export struct DetailBody {
   @Prop imageCount: number = 0;
   onImage: (index: number) => void = () => {};
   onLoadMore: () => void = () => {};
+  onLink: (url: string) => void = () => {};
 
   private imageOrdinal(index: number): number {
     let n: number = 0;
@@ -54,6 +55,20 @@ export struct DetailBody {
       }
     }
     return true;
+  }
+
+  /** 只有存在真实 href 时才走 Span 分段渲染，普通段落保持单 Text。 */
+  private hasLink(block: ContentBlock): boolean {
+    const segs: ContentSegment[] | undefined = block.segments;
+    if (segs === undefined) {
+      return false;
+    }
+    for (let i = 0; i < segs.length; i++) {
+      if (segs[i].href.length > 0) {
+        return true;
+      }
+    }
+    return false;
   }
 
   build() {
@@ -106,12 +121,35 @@ export struct DetailBody {
                 })
               }
             } else {
-              Text(block.text)
+              if (this.hasLink(block)) {
+                Text() {
+                  ForEach(block.segments, (seg: ContentSegment, si: number) => {
+                    Span(seg.text)
+                      .fontColor(seg.href.length > 0 ? C.flame :
+                        (this.isFirstText(index) ? C.paper : C.muted))
+                      .decoration({
+                        type: seg.href.length > 0 ? TextDecorationType.Underline : TextDecorationType.None,
+                        color: C.flame
+                      })
+                      .onClick(() => {
+                        if (seg.href.length > 0) {
+                          this.onLink(seg.href);
+                        }
+                      })
+                  }, (seg: ContentSegment, si: number) => si.toString() + seg.href)
+                }
                 .fontSize(C.fsBody)
                 .lineHeight(T.bodyLine)
-                .fontColor(this.isFirstText(index) ? C.paper : C.muted)
                 .width('100%')
                 .textAlign(TextAlign.Start)
+              } else {
+                Text(block.text)
+                  .fontSize(C.fsBody)
+                  .lineHeight(T.bodyLine)
+                  .fontColor(this.isFirstText(index) ? C.paper : C.muted)
+                  .width('100%')
+                  .textAlign(TextAlign.Start)
+              }
             }
           }, (block: ContentBlock, index: number) => {
             if (block.kind === 'image') {

@@ -22,6 +22,13 @@ export interface ContentBlock {
   kind: string; // 'text' | 'image'
   text: string;
   src: string;
+  /** 文本块的分段结构：href 非空表示该段是可点击链接；旧缓存没有此字段时退回 text */
+  segments?: ContentSegment[];
+}
+
+export interface ContentSegment {
+  text: string;
+  href: string;
 }
 
 export interface PostDetail {
@@ -97,4 +104,6 @@ export interface CommentItem {
   text: string;
   date: string;
   children: CommentItem[];
+  /** 原始楼中楼总数：children 为展示裁剪后的前若干条时用它显示真实条数 */
+  childTotal?: number;
 }

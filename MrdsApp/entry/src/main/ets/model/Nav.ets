@@ -24,5 +24,7 @@ export class PlayerParams {
   poster: string = '';
   title: string = '';
   id: string = '';
+  /** 断点键：多视频时用内容 id + 视频序号，单视频与旧版一致仍为 id */
+  resumeId: string = '';
   videoDir: string = '';
 }

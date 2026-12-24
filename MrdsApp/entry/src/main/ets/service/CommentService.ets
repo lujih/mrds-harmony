@@ -8,6 +8,8 @@ import { Diag } from './Diag';
 export class CommentService {
   static lastError: string = '';
   private static readonly MAX_DEPTH: number = 6;
+  /** 列表单行最多携带的回复数：评论可能带数千条楼中楼，全量复制进组件会阻塞主线程 */
+  static readonly ROW_CHILD_CAP: number = 8;
 
   /** 运行时校验并转换单条评论；非法条目/字段返回 null，由上层跳过 */
   private static toComment(raw: Object | null | undefined, fallbackId: string,
@@ -102,6 +104,33 @@ export class CommentService {
       CommentService.lastError = (e as Error).message ?? '评论加载失败';
       Diag.commentFail(CommentService.lastError);
       console.warn('load comments failed ' + JSON.stringify(e));
+    }
+    return CommentService.capForList(out);
+  }
+
+  /** 楼中楼只保留前 ROW_CHILD_CAP 条的一层纯文本，避免把整棵回复树复制进每个列表行 */
+  private static capForList(list: CommentItem[]): CommentItem[] {
+    const out: CommentItem[] = [];
+    for (let i = 0; i < list.length; i++) {
+      const c: CommentItem = list[i];
+      if (c.children.length === 0) {
+        out.push(c);
+        continue;
+      }
+      const kids: CommentItem[] = [];
+      const limit: number = Math.min(c.children.length, CommentService.ROW_CHILD_CAP);
+      for (let k = 0; k < limit; k++) {
+        const child: CommentItem = c.children[k];
+        kids.push({ id: child.id, author: child.author, text: child.text, date: child.date, children: [] });
+      }
+      out.push({
+        id: c.id,
+        author: c.author,
+        text: c.text,
+        date: c.date,
+        children: kids,
+        childTotal: c.children.length
+      });
     }
     return out;
   }

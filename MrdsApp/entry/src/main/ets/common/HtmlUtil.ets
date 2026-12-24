@@ -57,6 +57,10 @@ export class HtmlUtil {
 
   /** 去标签取纯文本（含脚本/样式清理、空白折叠） */
   static strip(input: string): string {
+    // 绝大多数评论是纯文本：没有标签和实体时只做一次空白折叠，跳过 8 次正则替换与解码。
+    if (input.indexOf('<') < 0 && input.indexOf('&') < 0) {
+      return input.replace(new RegExp(HtmlUtil.WS, 'g'), ' ').trim();
+    }
     const noScript: string = input
       .replace(new RegExp(HtmlUtil.SCRIPT, 'gi'), ' ')
       .replace(new RegExp(HtmlUtil.STYLE, 'gi'), ' ')

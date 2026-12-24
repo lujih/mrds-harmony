@@ -116,6 +116,7 @@ export struct PlayerPage {
   private url: string = '';
   private videoDir: string = '';
   private itemId: string = '';
+  private resumeId: string = '';
   private startMs: number = 0;
   private disposed: boolean = false;
 
@@ -185,6 +186,7 @@ export struct PlayerPage {
       this.videoDir = params.videoDir ?? '';
       this.title = params.title ?? '';
       this.itemId = params.id ?? '';
+      this.resumeId = params.resumeId !== undefined && params.resumeId.length > 0 ? params.resumeId : this.itemId;
       this.startMs = params.startMs ?? 0;
     }
     this.surfaceController.surfaceCreated = (surfaceId: string): void => {
@@ -396,10 +398,10 @@ export struct PlayerPage {
   }
 
   private saveResumeValue(ms: number): void {
-    if (this.itemId.length === 0) {
+    if (this.resumeId.length === 0) {
       return;
     }
-    Store.saveResume(this.itemId, ms).catch((): void => {
+    Store.saveResume(this.resumeId, ms).catch((): void => {
     });
   }
 
@@ -425,7 +427,7 @@ export struct PlayerPage {
     }
     const value: number = this.resumeCandidate();
     this.saveResumeValue(value);
-    AppStorage.setOrCreate<string>('playerLastId', this.itemId);
+    AppStorage.setOrCreate<string>('playerLastId', this.resumeId);
     AppStorage.setOrCreate<number>('playerLastPos', value);
     AppStorage.setOrCreate<number>('playerClosed', Date.now());
   }

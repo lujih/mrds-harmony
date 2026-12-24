@@ -11,6 +11,9 @@ import { HtmlUtil } from '../common/HtmlUtil';
  */
 export class VideoDownload {
   itemId: string = '';
+  /** 同一内容里的视频序号（0 起）与总数；单视频为 0 / 1 */
+  videoIndex: number = 0;
+  videoTotal: number = 1;
   url: string = '';
   title: string = '';
   taskId: string = '';
@@ -56,7 +59,7 @@ export class VideoDownloadService {
   private static rev: number = 0;
   private static lastActionMessage: string = '';
   private static finishing: string[] = [];
-  private static submittingItemId: string = '';
+  private static submittingTask: VideoDownload | null = null;
   private static lastPublishAt: number = 0;
   private static progressCallback: ((taskId: string, progress: number) => void) | null = null;
   private static statusCallback: ((taskId: string, state: media.AVDownloadTaskState) => void) | null = null;
@@ -177,8 +180,8 @@ export class VideoDownloadService {
     return total;
   }
 
-  static dirOf(itemId: string): string {
-    const t: VideoDownload | null = VideoDownloadService.taskOf(itemId);
+  static dirOf(itemId: string, videoIndex: number = 0): string {
+    const t: VideoDownload | null = VideoDownloadService.taskOf(itemId, videoIndex);
     if (t === null || t.status !== 'completed' || t.dir.length === 0) {
       return '';
     }
@@ -192,8 +195,8 @@ export class VideoDownloadService {
   }
 
   /** 离线播放列表路径：原始 m3u8 由本机回环服务按本地分片重写后提供给 AVPlayer。 */
-  static playlistOf(itemId: string): string {
-    const t: VideoDownload | null = VideoDownloadService.taskOf(itemId);
+  static playlistOf(itemId: string, videoIndex: number = 0): string {
+    const t: VideoDownload | null = VideoDownloadService.taskOf(itemId, videoIndex);
     if (t === null || t.status !== 'completed' || t.dir.length === 0) {
       return '';
     }
@@ -235,16 +238,18 @@ export class VideoDownloadService {
     return '';
   }
 
-  static taskOf(itemId: string): VideoDownload | null {
+  static taskOf(itemId: string, videoIndex: number = 0): VideoDownload | null {
     for (let i = 0; i < VideoDownloadService.tasks.length; i++) {
-      if (VideoDownloadService.tasks[i].itemId === itemId) {
+      if (VideoDownloadService.tasks[i].itemId === itemId &&
+        VideoDownloadService.tasks[i].videoIndex === videoIndex) {
         return VideoDownloadService.tasks[i];
       }
     }
     return null;
   }
 
-  static async enqueue(itemId: string, url: string, title: string): Promise<boolean> {
+  static async enqueue(itemId: string, url: string, title: string, videoIndex: number = 0,
+    videoTotal: number = 1): Promise<boolean> {
     if (!VideoDownloadService.isReady()) {
       VideoDownloadService.lastActionMessage = VideoDownloadService.supported ?
         '下载服务尚未就绪，请稍后重试' : '离线视频需要 HarmonyOS 7，当前系统可使用图文离线缓存';
@@ -254,7 +259,7 @@ export class VideoDownloadService {
       VideoDownloadService.lastActionMessage = '没有可下载的视频';
       return false;
     }
-    if (VideoDownloadService.taskOf(itemId) !== null) {
+    if (VideoDownloadService.taskOf(itemId, videoIndex) !== null) {
       VideoDownloadService.lastActionMessage = '该视频已在离线列表';
       return false;
     }
@@ -268,6 +273,8 @@ export class VideoDownloadService {
     }
     const t: VideoDownload = new VideoDownload();
     t.itemId = itemId;
+    t.videoIndex = videoIndex;
+    t.videoTotal = videoTotal;
     t.url = url;
     t.title = title;
     t.status = 'queued';
@@ -306,10 +313,10 @@ export class VideoDownloadService {
     try {
       console.info('[VDL] source ' + VideoDownloadService.sourceSummary(next.url));
       const source: media.MediaSource = media.createMediaSourceWithUrl(next.url, { 'User-Agent': 'Mozilla/5.0' });
-      VideoDownloadService.submittingItemId = next.itemId;
+      VideoDownloadService.submittingTask = next;
       // Beta NAPI 可能以数值返回内部 taskId；统一转字符串，避免 === 比较失配导致事件丢失。
       const taskId: string = String(VideoDownloadService.manager.addAVDownloadTask(source));
-      VideoDownloadService.submittingItemId = '';
+      VideoDownloadService.submittingTask = null;
       next.taskId = taskId;
       try {
         const cachePath: string = VideoDownloadService.manager.getTaskCacheDirectory(taskId);
@@ -332,7 +339,7 @@ export class VideoDownloadService {
         VideoDownloadService.pump();
       }
     } catch (e) {
-      VideoDownloadService.submittingItemId = '';
+      VideoDownloadService.submittingTask = null;
       next.status = 'failed';
       next.error = '创建下载任务失败，请重试';
       next.updatedAt = Date.now();
@@ -343,8 +350,8 @@ export class VideoDownloadService {
     }
   }
 
-  static pause(itemId: string): boolean {
-    const t: VideoDownload | null = VideoDownloadService.taskOf(itemId);
+  static pause(itemId: string, videoIndex: number = 0): boolean {
+    const t: VideoDownload | null = VideoDownloadService.taskOf(itemId, videoIndex);
     const mgr: media.AVDownloaderManager | null = VideoDownloadService.manager;
     if (t === null || mgr === null || t.taskId.length === 0 || t.status !== 'running') {
       VideoDownloadService.lastActionMessage = '当前任务无法暂停';
@@ -367,8 +374,8 @@ export class VideoDownloadService {
     }
   }
 
-  static resume(itemId: string): boolean {
-    const t: VideoDownload | null = VideoDownloadService.taskOf(itemId);
+  static resume(itemId: string, videoIndex: number = 0): boolean {
+    const t: VideoDownload | null = VideoDownloadService.taskOf(itemId, videoIndex);
     const mgr: media.AVDownloaderManager | null = VideoDownloadService.manager;
     if (t === null || mgr === null || t.taskId.length === 0 || t.status !== 'paused') {
       VideoDownloadService.lastActionMessage = '当前任务无法继续';
@@ -391,8 +398,8 @@ export class VideoDownloadService {
     }
   }
 
-  static retry(itemId: string, freshUrl: string = ''): boolean {
-    const t: VideoDownload | null = VideoDownloadService.taskOf(itemId);
+  static retry(itemId: string, freshUrl: string = '', videoIndex: number = 0): boolean {
+    const t: VideoDownload | null = VideoDownloadService.taskOf(itemId, videoIndex);
     if (t === null || !VideoDownloadService.isReady() || t.url.length === 0) {
       VideoDownloadService.lastActionMessage = '任务已失效，请在详情页重新发起下载';
       return false;
@@ -427,8 +434,8 @@ export class VideoDownloadService {
     return true;
   }
 
-  static remove(itemId: string): void {
-    const t: VideoDownload | null = VideoDownloadService.taskOf(itemId);
+  static remove(itemId: string, videoIndex: number = 0): void {
+    const t: VideoDownload | null = VideoDownloadService.taskOf(itemId, videoIndex);
     if (t === null) {
       return;
     }
@@ -454,16 +461,16 @@ export class VideoDownloadService {
   }
 
   static clearCompleted(): number {
-    const ids: string[] = [];
+    const done: VideoDownload[] = [];
     for (let i = 0; i < VideoDownloadService.tasks.length; i++) {
       if (VideoDownloadService.tasks[i].status === 'completed') {
-        ids.push(VideoDownloadService.tasks[i].itemId);
+        done.push(VideoDownloadService.tasks[i]);
       }
     }
-    for (let i = 0; i < ids.length; i++) {
-      VideoDownloadService.remove(ids[i]);
+    for (let i = 0; i < done.length; i++) {
+      VideoDownloadService.remove(done[i].itemId, done[i].videoIndex);
     }
-    return ids.length;
+    return done.length;
   }
 
   static removeMissingFiles(): void {
@@ -484,8 +491,8 @@ export class VideoDownloadService {
 
   private static onProgress(taskId: string, progress: number): void {
     let t: VideoDownload | null = VideoDownloadService.byTask(String(taskId));
-    if (t === null && VideoDownloadService.submittingItemId.length > 0) {
-      t = VideoDownloadService.taskOf(VideoDownloadService.submittingItemId);
+    if (t === null && VideoDownloadService.submittingTask !== null) {
+      t = VideoDownloadService.submittingTask;
     }
     if (t === null || t.status === 'completed' || t.status === 'failed') {
       return;
@@ -506,12 +513,13 @@ export class VideoDownloadService {
     const raw: string = state.toString();
     console.info('[VDL] event task=' + taskId + ' raw=' + raw);
     let t: VideoDownload | null = VideoDownloadService.byTask(String(taskId));
-    if (t === null && VideoDownloadService.submittingItemId.length > 0) {
-      t = VideoDownloadService.taskOf(VideoDownloadService.submittingItemId);
+    if (t === null && VideoDownloadService.submittingTask !== null) {
+      t = VideoDownloadService.submittingTask;
     }
     if (t === null || t.status === 'completed') {
       console.info('[VDL] event ignored task=' + String(taskId) + ' found=' + String(t !== null) +
-        ' submitting=' + VideoDownloadService.submittingItemId + ' count=' + VideoDownloadService.tasks.length.toString() +
+        ' submitting=' + (VideoDownloadService.submittingTask !== null ?
+          VideoDownloadService.submittingTask.itemId : '') + ' count=' + VideoDownloadService.tasks.length.toString() +
         ' firstTask=' + (VideoDownloadService.tasks.length > 0 ? String(VideoDownloadService.tasks[0].taskId) : '') +
         ' firstStatus=' + (VideoDownloadService.tasks.length > 0 ? VideoDownloadService.tasks[0].status : ''));
       return;
@@ -537,7 +545,7 @@ export class VideoDownloadService {
       t.status = 'failed';
       t.error = VideoDownloadService.errorText(t);
       t.speedBps = 0;
-      if (VideoDownloadService.submittingItemId.length === 0) {
+      if (VideoDownloadService.submittingTask === null) {
         VideoDownloadService.pump();
       }
     }
@@ -585,18 +593,23 @@ export class VideoDownloadService {
   }
 
   /** 从系统缓存复制到应用持久目录；成功后释放系统任务和重复缓存。 */
+  private static taskKey(t: VideoDownload): string {
+    return t.itemId + '#' + t.videoIndex.toString();
+  }
+
   private static startFinish(t: VideoDownload): void {
-    if (VideoDownloadService.finishing.indexOf(t.itemId) >= 0) {
+    const key: string = VideoDownloadService.taskKey(t);
+    if (VideoDownloadService.finishing.indexOf(key) >= 0) {
       return;
     }
-    VideoDownloadService.finishing.push(t.itemId);
+    VideoDownloadService.finishing.push(key);
     VideoDownloadService.finish(t).then((): void => {
-      const idx: number = VideoDownloadService.finishing.indexOf(t.itemId);
+      const idx: number = VideoDownloadService.finishing.indexOf(key);
       if (idx >= 0) {
         VideoDownloadService.finishing.splice(idx, 1);
       }
     }).catch((): void => {
-      const idx: number = VideoDownloadService.finishing.indexOf(t.itemId);
+      const idx: number = VideoDownloadService.finishing.indexOf(key);
       if (idx >= 0) {
         VideoDownloadService.finishing.splice(idx, 1);
       }
@@ -609,7 +622,8 @@ export class VideoDownloadService {
       return;
     }
     const taskId: string = t.taskId;
-    const staging: string = VideoDownloadService.rootDir + '/.staging-' + VideoDownloadService.safeName(t.itemId) + '-' +
+    const dirName: string = VideoDownloadService.dirNameOf(t);
+    const staging: string = VideoDownloadService.rootDir + '/.staging-' + dirName + '-' +
       Date.now().toString();
     try {
       const cache: string = t.cache.length > 0 ? t.cache : mgr.getTaskCacheDirectory(taskId);
@@ -622,7 +636,7 @@ export class VideoDownloadService {
       if (copied <= 0) {
         throw new Error('empty offline copy');
       }
-      const target: string = VideoDownloadService.rootDir + '/' + VideoDownloadService.safeName(t.itemId);
+      const target: string = VideoDownloadService.rootDir + '/' + dirName;
       if (fs.accessSync(target)) {
         VideoDownloadService.removeDir(target);
       }
@@ -660,6 +674,12 @@ export class VideoDownloadService {
     VideoDownloadService.persist();
     VideoDownloadService.publish();
     VideoDownloadService.pump();
+  }
+
+  /** 持久目录名：视频 1 沿用旧目录保证已下载内容可继续播放，视频 2 起加 -vN 后缀。 */
+  private static dirNameOf(t: VideoDownload): string {
+    const base: string = VideoDownloadService.safeName(t.itemId);
+    return t.videoIndex > 0 ? base + '-v' + (t.videoIndex + 1).toString() : base;
   }
 
   private static startPoll(): void {
@@ -955,8 +975,8 @@ export class VideoDownloadService {
   }
 
   /** 离线条目的密钥是否已缓存（无目录视为可用） */
-  static keyReadyOf(itemId: string): boolean {
-    const t: VideoDownload | null = VideoDownloadService.taskOf(itemId);
+  static keyReadyOf(itemId: string, videoIndex: number = 0): boolean {
+    const t: VideoDownload | null = VideoDownloadService.taskOf(itemId, videoIndex);
     return t === null || VideoDownloadService.keyReady(t);
   }
 
@@ -964,8 +984,8 @@ export class VideoDownloadService {
    * 播放前确保离线密钥可用：先用下载时保存的密钥地址，失败再用当前在线播放列表刷新。
    * 返回密钥是否可用。
    */
-  static async ensureKey(itemId: string, onlineUrl: string): Promise<boolean> {
-    const t: VideoDownload | null = VideoDownloadService.taskOf(itemId);
+  static async ensureKey(itemId: string, onlineUrl: string, videoIndex: number = 0): Promise<boolean> {
+    const t: VideoDownload | null = VideoDownloadService.taskOf(itemId, videoIndex);
     if (t === null || t.dir.length === 0) {
       return false;
     }
@@ -1142,6 +1162,8 @@ export class VideoDownloadService {
         }
         const t: VideoDownload = new VideoDownload();
         t.itemId = src.itemId;
+        t.videoIndex = Number.isFinite(src.videoIndex) ? src.videoIndex : 0;
+        t.videoTotal = Number.isFinite(src.videoTotal) && src.videoTotal > 0 ? src.videoTotal : 1;
         t.url = src.url ?? '';
         t.title = src.title ?? '';
         t.taskId = src.taskId ?? '';

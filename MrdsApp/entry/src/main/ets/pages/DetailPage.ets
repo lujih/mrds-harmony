@@ -21,6 +21,7 @@ import { DetailRelated } from '../view/DetailRelated';
 import { DetailComments } from '../view/DetailComments';
 import { DetailBody } from '../view/DetailBody';
 import { DetailGalleryStrip } from '../view/DetailGalleryStrip';
+import { StringSource } from '../view/StringSource';
 
 /**
  * 详情 / 播放页（设计稿 02 屏）
@@ -81,6 +82,10 @@ export struct DetailPage {
   private fallbackCats: string = '';
   private itemId: string = '';
   private scroller: Scroller = new Scroller();
+  /** 图集数据源：全屏 Swiper 用 LazyForEach，只创建当前页与相邻页 */
+  private gallerySource: StringSource = new StringSource();
+  /** 正文图片地址缓存：images() 在构建期被多处调用，避免反复遍历 blocks */
+  private imageList: string[] = [];
 
   aboutToAppear(): void {
     this.disposed = false;
@@ -107,9 +112,9 @@ export struct DetailPage {
     if (!VideoDownloadService.isSupported()) {
       return '离线视频需 HarmonyOS 7';
     }
-    const task: VideoDownload | null = VideoDownloadService.taskOf(this.itemId);
+    const task: VideoDownload | null = VideoDownloadService.taskOf(this.itemId, this.activeVideo);
     if (task !== null && task.status === 'completed' &&
-      !VideoDownloadService.keyReadyOf(this.itemId)) {
+      !VideoDownloadService.keyReadyOf(this.itemId, this.activeVideo)) {
       return '离线密钥缺失 · 点击在线播放';
     }
     return task === null ? '缓存到本机' : VideoDownloadService.statusLabel(task);
@@ -126,26 +131,27 @@ export struct DetailPage {
       this.toast('没有可下载的视频');
       return;
     }
-    const existing: VideoDownload | null = VideoDownloadService.taskOf(this.itemId);
+    const existing: VideoDownload | null = VideoDownloadService.taskOf(this.itemId, this.activeVideo);
     if (existing !== null) {
       if (existing.status === 'completed') {
         this.toast('正在播放离线视频');
         this.openPlayer();
       } else if (existing.status === 'running') {
-        VideoDownloadService.pause(this.itemId);
+        VideoDownloadService.pause(this.itemId, this.activeVideo);
         this.toast(VideoDownloadService.getLastMessage());
       } else if (existing.status === 'paused') {
-        VideoDownloadService.resume(this.itemId);
+        VideoDownloadService.resume(this.itemId, this.activeVideo);
         this.toast(VideoDownloadService.getLastMessage());
       } else if (existing.status === 'failed') {
-        VideoDownloadService.retry(this.itemId, url);
+        VideoDownloadService.retry(this.itemId, url, this.activeVideo);
         this.toast(VideoDownloadService.getLastMessage());
       } else {
         this.toast(existing.taskId.length === 0 ? '排队等待中，可在设置管理下载' : '等待 Wi-Fi 网络继续下载');
       }
       return;
     }
-    VideoDownloadService.enqueue(this.itemId, url, this.detail.title.length > 0 ? this.detail.title : this.fallbackTitle)
+    VideoDownloadService.enqueue(this.itemId, url, this.detail.title.length > 0 ? this.detail.title : this.fallbackTitle,
+      this.activeVideo, this.detail.videoUrls.length > 0 ? this.detail.videoUrls.length : 1)
     .then((ok: boolean) => {
       this.toast(ok ? '已加入离线队列' : VideoDownloadService.getLastMessage());
     });
@@ -234,15 +240,20 @@ export struct DetailPage {
    * 播放页从这儿接着播，不再每次从头开始。
    */
   /** 内联起播位置：从全屏页返回时优先用同步记录的断点，其次用持久化断点 */
+  private resumeKeyOf(index: number): string {
+    return index > 0 ? this.itemId + '#v' + (index + 1).toString() : this.itemId;
+  }
+
   private inlineStartMs(): number {
+    const resumeKey: string = this.resumeKeyOf(this.activeVideo);
     const lastId: string = AppStorage.get<string>('playerLastId') ?? '';
-    if (lastId === this.itemId) {
+    if (lastId === resumeKey) {
       const lastPos: number = AppStorage.get<number>('playerLastPos') ?? 0;
       if (lastPos > 3000) {
         return lastPos;
       }
     }
-    return Store.resumeOf(this.itemId);
+    return Store.resumeOf(resumeKey);
   }
   onPageHide(): void {
   }
@@ -255,12 +266,12 @@ export struct DetailPage {
    * landscape 按内联画面比例预判，播放器页据此在画面创建前定好方向，避免旋转后缓冲拉伸变形。
    */
   private async openPlayer(): Promise<void> {
-    const playlist: string = VideoDownloadService.playlistOf(this.itemId);
+    const playlist: string = VideoDownloadService.playlistOf(this.itemId, this.activeVideo);
     const online: string = this.detail.videoUrls.length > this.activeVideo ?
       this.detail.videoUrls[this.activeVideo] : this.detail.videoUrl;
     let videoDir: string = playlist;
-    if (videoDir.length > 0 && !VideoDownloadService.keyReadyOf(this.itemId)) {
-      const ready: boolean = await VideoDownloadService.ensureKey(this.itemId, online);
+    if (videoDir.length > 0 && !VideoDownloadService.keyReadyOf(this.itemId, this.activeVideo)) {
+      const ready: boolean = await VideoDownloadService.ensureKey(this.itemId, online, this.activeVideo);
       if (!ready) {
         videoDir = '';
         if (online.length === 0) {
@@ -275,13 +286,48 @@ export struct DetailPage {
     params.url = videoDir.length > 0 ? '' : online;
     params.title = this.detail.title.length > 0 ? this.detail.title : this.fallbackTitle;
     params.id = this.itemId;
+    params.resumeId = this.resumeKeyOf(this.activeVideo);
     params.startMs = this.inlineStartMs();
     Nav.push('player', params);
   }
   onPlayerClosed(): void {
     // 无内联播放器后无需交接时序：全屏页已把进度写回断点，直接刷新「继续播放」标签
     this.miniDismissed = false;
-    this.resumeMs = Store.resumeOf(this.itemId);
+    this.resumeMs = Store.resumeOf(this.resumeKeyOf(this.activeVideo));
+  }
+
+  /** 打开全屏图集：正文图与缩略条共用一个入口，保持索引同步 */
+  private openGallery(index: number): void {
+    this.galleryIndex = index;
+    this.showGallery = true;
+  }
+
+  /**
+   * 正文内链：站内 /archives/ 继续用详情页压栈，其余 http(s) 交给系统浏览器。
+   * 不支持的 scheme（mailto、javascript 等）只提示，不静默失败。
+   */
+  private openContentLink(href: string): void {
+    if (href.indexOf('/archives/') >= 0) {
+      const match: RegExpExecArray | null = new RegExp('/archives/(\\d+)').exec(href);
+      const params: DetailParams = new DetailParams();
+      params.url = href;
+      params.id = match !== null ? match[1] : '';
+      Nav.push('detail', params);
+      return;
+    }
+    if (href.startsWith('http://') || href.startsWith('https://')) {
+      const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
+      const want: Want = {
+        action: 'ohos.want.action.viewData',
+        entities: ['entity.system.browsable'],
+        uri: href
+      };
+      ctx.startAbility(want).catch(() => {
+        this.toast('没有可用的浏览器');
+      });
+      return;
+    }
+    this.toast('暂不支持打开该链接');
   }
 
   aboutToDisappear(): void {
@@ -302,10 +348,11 @@ export struct DetailPage {
         return;
       }
       this.detail = d;
+      this.refreshImages();
       this.offline = false;
       this.imageBudget = 8;
       this.activeVideo = 0;
-      this.resumeMs = Store.resumeOf(this.itemId);
+      this.resumeMs = Store.resumeOf(this.resumeKeyOf(this.activeVideo));
       this.recordHistory();
       // 正文加载完再异步取相关推荐，不阻塞首屏
       this.loadRelated();
@@ -317,6 +364,7 @@ export struct DetailPage {
       const cached: PostDetail | null = OfflineService.load(this.itemId);
       if (cached !== null) {
         this.detail = cached;
+        this.refreshImages();
         this.offline = true;
         this.imageBudget = 8;
         this.activeVideo = 0;
@@ -385,14 +433,20 @@ export struct DetailPage {
     Feedback.toast(this.getUIContext(), msg);
   }
 
-  private images(): string[] {
+  /** 详情变化时重建图片地址缓存并同步给全屏图集的数据源 */
+  private refreshImages(): void {
     const list: string[] = [];
     for (let i = 0; i < this.detail.blocks.length; i++) {
       if (this.detail.blocks[i].kind === 'image') {
         list.push(this.detail.blocks[i].src);
       }
     }
-    return list;
+    this.imageList = list;
+    this.gallerySource.setItems(list);
+  }
+
+  private images(): string[] {
+    return this.imageList;
   }
 
   /** 详情时间：优先用详情里的日期文本（站点可能给 ISO，也可能给人读串），再回退列表带来的 ISO */
@@ -835,6 +889,7 @@ export struct DetailPage {
                           .margin({ right: 8, bottom: 8 })
                           .onClick(() => {
                             this.activeVideo = index;
+                            this.resumeMs = Store.resumeOf(this.resumeKeyOf(index));
                           })
                       }, (url: string) => url)
                     }
@@ -886,9 +941,11 @@ export struct DetailPage {
                     blocks: this.detail.blocks,
                     imageBudget: this.imageBudget,
                     imageCount: this.detail.imageCount,
+                    onLink: (href: string) => {
+                      this.openContentLink(href);
+                    },
                     onImage: (idx: number) => {
-                      this.galleryIndex = idx;
-                      this.showGallery = true;
+                      this.openGallery(idx);
                     },
                     onLoadMore: () => {
                       this.imageBudget += 8;
@@ -900,8 +957,7 @@ export struct DetailPage {
                     current: this.galleryIndex,
                     tags: this.tagLine(),
                     onSelect: (idx: number) => {
-                      this.galleryIndex = idx;
-                      this.showGallery = true;
+                      this.openGallery(idx);
                     }
                   })
 
@@ -1130,7 +1186,7 @@ export struct DetailPage {
         .backgroundColor(C.ground)
 
       Swiper() {
-        ForEach(this.images(), (src: string) => {
+        LazyForEach(this.gallerySource, (src: string) => {
           Stack() {
             // 背景：同一张图模糊铺满，替代纯黑边
             NetImage({ src: src, cover: true, targetWidth: 720, blurAmount: 28, dim: 0.8 })
@@ -1141,6 +1197,7 @@ export struct DetailPage {
           .height('100%')
         }, (src: string) => src)
       }
+      .cachedCount(1)
       .index(this.galleryIndex)
       .loop(false)
       .indicator(false)

@@ -190,9 +190,9 @@ export class Light {
   /** 玻璃浮钮底（返回钮等悬浮控件） */
   static readonly chipBg: string = '#26FFFFFF';
   /**
-   * 悬浮底栏净空（vp）：真机实测栏高 56vp（HdsTabs 浮动样式，-density 3.25 量得 182px；
-   * 非浮动默认 48vp、无 barHeight 属性可设）+ 底边距 18 + 手势避让（Index 侧动态叠加，
-   * 本机 28vp）+ 呼吸 12 ≈ 114，取 118 兼容避让较大的机型。
+   * 悬浮底栏净空（vp）：官方悬浮栏高 56vp（barHeight 显式固定）
+   * + 底部避让（barBottomMargin 直接取导航指示条/三键导航栏高度：手势条本机 28vp，
+   * 三键导航约 48vp）+ 呼吸 12 ≈ 96~116，取 118 兼容避让更大的机型。
    * 只垫在各滚动列表的末尾（FeedList.bottomInset / 面板与页脚底边距），
    * 根容器不留 padding——否则栏后会是一片纯黑地面挡住内容。
    */

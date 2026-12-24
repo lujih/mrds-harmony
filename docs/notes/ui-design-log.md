@@ -178,3 +178,29 @@ node "D:/Open Design/resources/app/prebundled/daemon/daemon-cli.mjs" lint design
 
 **真机验证**：内联示例形态控制条、倍速循环生效、全屏完整画面带黑边无裁剪拉伸、退出回详情正常。
 
+## 18. 悬浮底栏对齐 HDS 官方推荐（2026-12-24）
+
+- **间距**：`barBottomMargin` 不再写死 `18 + 手势条`，改为直接取底部避让高度（`TYPE_NAVIGATION_INDICATOR` 与系统导航栏取大，经 `bottomAvoid` 下发；取不到时回退 `sys.float.padding_level8`=16vp），悬浮页签底边正好落在小白条避让区之上。
+- **高度/材质**：显式 `barHeight(56)`；材质从 `IMMERSIVE + ADAPTIVE` 改为官方推荐的 `ADAPTIVE + ADAPTIVE`，由系统按设备算力选档；开启 `adaptToHandedness(true)` 智感握姿。
+- **宽度/边距**：移除页面锁定的 `barWidth` 与固定 `barSideMargin(18)`，回到 HDS 断点默认值（4 页签上限 328vp，左右边距 16/24/32vp 随窗口宽度）。
+- **避让来源**：EntryAbility 的 `bottomAvoid` 补齐 `TYPE_SYSTEM.bottomRect`，三键导航模式下也能正确避让。
+
+**真机验证**：Mate 60 Pro（API26）`ui layout` 读得胶囊 `[97,2447,1163,2629]`：宽 1066px=328vp、高 182px=56vp、距屏底 91px=28vp；`devecocli run` Smoke PASS，`npm run check` 全 PASS。
+
+## 19. 详情页大评论量性能优化（2026-12-24）
+
+- **实测热点**：Mate 60 Pro 上同一条详情页 3736 条评论、8110 条楼中楼；第一条评论 4719 条回复、第二条 1473 条。`CommentRow` 对单行回复全量 `ForEach`，主线程 `vSyncTask` 阻塞 4410–4996ms，`ui scrolltoend` 30 秒超时。
+- **修复**：`CommentService.capForList()` 每行只保留前 8 条纯文本回复并记录 `childTotal`；`CommentRow` 首屏 3 条、按 20 条展开并提示真实总数；`HtmlUtil.strip` 对无标签/无实体文本走单次空白折叠快路径；图集缩略条改横向 `List + LazyForEach`，全屏 `Swiper` 改 `LazyForEach + cachedCount(1)`，图片地址在详情加载时缓存复用。
+- **前后对比**：评论解析 490–587ms → 105ms；从开始加载到评论可交互 5163ms → 394ms；XCollie `vSyncTask` 4410–4996ms → 无；滚动帧间隔 >32ms 为 0 次、最大 12–13ms；`ui scrolltoend` 30 秒超时 → 秒级成功；图集打开 1ms 内完成且只创建当前页与相邻页。
+
+## 20. 正文内链跳转与多视频离线适配（2026-12-24）
+
+- **正文内链**：`ContentBlock` 增 `segments: ContentSegment[]`，`SiteService.segmentsOf()` 保留 `<a href>`；`DetailBody` 对含链接的段落使用 `Text + Span`（链接朱砂色 + 下划线），`DetailPage.openContentLink()` 将站内 `/archives/` 压入详情路由，其它 http(s) 交浏览器。改造前汇总帖「点我跳转」只显示纯文本不可点；改造后真机点击成功打开目标详情页「深海蜜柚」，标题栏随之切到「热搜吃瓜/主题大赛」对应路由。
+- **多视频解析与离线**：源站单帖用多个 `div.dplayer[data-config]` 承载视频，`videoUrlsOf()` 按出现顺序提取全部 HLS 地址（实测 207543 得到 2 条）。`VideoDownload` 新增 `videoIndex / videoTotal`，全部下载/播放/删除/密钥/断点接口按 `(itemId, videoIndex)` 隔离；目录视频 1 沿用 `207543`，视频 2 起为 `207543-v2`；`PlayerParams` 新增 `resumeId`，详情页切视频时同步刷新续播进度和缓存标签。
+- **真机验证**：Mate 60 Pro（API26）上 207543 页切换「视频 2」点击缓存，进度到完成，日志 `[VDL] key cached bytes=16`、`[VDL] completed 207543 bytes=214170466 dir=.../videos/207543-v2`；详情页标签视频 2 显示「已离线缓存 · 204.2 MB」而视频 1 仍为「缓存到本机」。离线播放视频 2：`[LMS] start segments=96 local=96 key=16`、`offline local playlist assigned http://127.0.0.1:<port>/index.m3u8`、`prepared duration=478477`、`state=playing`。`devecocli check arkts` 0 error，构建与 `npm run check` 全 PASS。
+
+## 21. 帖子偶发打不开：CloudFront JS 挑战自动求解（2026-12-24）
+
+- **根因**：内容域会按 CDN 边缘/风控下发 HTTP 403 的 1.6KB JS 挑战页（`sha256(c+":"+n)` 前 3 位为 000 时写 `mdv=n` Cookie 再 reload）。原生 `http` 不执行 JS，所以同一帖子命中挑战时一直 403；未命中时 0.5s 打开。轮换域里再有死域超时（`mrds.com` Operation timeout、旧域 404），就表现为长时间加载失败。
+- **修复**：`HttpClient.fetchInternal` 在 403 分支前识别挑战页，本机用 SHA-256 求 nonce、把 `mdv` 按 origin 存 24h 并通过 Cookie 头重试；`fetchPageQuick` 补 8s 总预算，避免线路探测被单域拖到 14s+。
+- **验证**：真机用 HDC rport 连到本机模拟挑战服务器，日志实录 403 → `[HttpChallenge] solved host=http://127.0.0.1:18080 nonce=1009 attempts=1010 ms=14` → 第二次请求带 `cookie=mdv=1009` → 200 / `len=2262 content=true`；源码契约新增挑战守卫，57 文件 ArkTS 0 error、`npm run check` 全 PASS。
