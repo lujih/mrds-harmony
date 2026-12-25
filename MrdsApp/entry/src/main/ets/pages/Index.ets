@@ -6,6 +6,7 @@ import { Nav } from '../service/Nav';
 import { ListParams } from '../model/Nav';
 import { Store } from '../service/Store';
 import { MaterialPolicy } from '../common/MaterialPolicy';
+import { PrivacyMask } from '../common/PrivacyMask';
 import { HomeTab } from '../view/HomeTab';
 import { CategoryTab } from '../view/CategoryTab';
 import { SearchTab } from '../view/SearchTab';
@@ -153,6 +154,9 @@ struct Index {
       if (!this.ageAccepted) {
         this.ageGate()
       }
+
+      // 最后入栈：窗口隐藏前盖住所有路由内容，避免最近任务快照泄露页面信息。
+      PrivacyMask()
     }
     .width('100%')
     .height('100%')

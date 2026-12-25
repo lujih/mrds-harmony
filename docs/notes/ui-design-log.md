@@ -204,3 +204,20 @@ node "D:/Open Design/resources/app/prebundled/daemon/daemon-cli.mjs" lint design
 - **根因**：内容域会按 CDN 边缘/风控下发 HTTP 403 的 1.6KB JS 挑战页（`sha256(c+":"+n)` 前 3 位为 000 时写 `mdv=n` Cookie 再 reload）。原生 `http` 不执行 JS，所以同一帖子命中挑战时一直 403；未命中时 0.5s 打开。轮换域里再有死域超时（`mrds.com` Operation timeout、旧域 404），就表现为长时间加载失败。
 - **修复**：`HttpClient.fetchInternal` 在 403 分支前识别挑战页，本机用 SHA-256 求 nonce、把 `mdv` 按 origin 存 24h 并通过 Cookie 头重试；`fetchPageQuick` 补 8s 总预算，避免线路探测被单域拖到 14s+。
 - **验证**：真机用 HDC rport 连到本机模拟挑战服务器，日志实录 403 → `[HttpChallenge] solved host=http://127.0.0.1:18080 nonce=1009 attempts=1010 ms=14` → 第二次请求带 `cookie=mdv=1009` → 200 / `len=2262 content=true`；源码契约新增挑战守卫，57 文件 ArkTS 0 error、`npm run check` 全 PASS。
+
+## 22. 播放设置面板改系统 bindSheet（2026-12-25）
+
+- **问题**：原 `PlayerSettingsSheet` 自绘全屏 `Stack` + 0x8C 遮罩，面板 `maxWidth:680` 在竖屏占约 61% 高度，横屏几乎铺满窗口，长视频被完全遮挡。
+- **改造**：内容组件去掉外层遮罩/标题/关闭按钮，由 `PlayerPage` 根 `Stack` 的 `bindSheet($$this.panelOpen, ...)` 承载；竖屏底部 `SheetSize.FIT_CONTENT`、横屏 `sheetAsSide()`（`isLandscape && viewWidth>600`）用 `SheetType.SIDE` + 宽300vp，系统 header/关闭键/下拉手势，`maskColor: Color.Transparent` 不压暗画面，`backgroundColor: 0xFF1A1A1F` 不透明防标题透底；紧凑模式收紧间距并隐藏手势提示，避免横屏 388vp 高度溢出。
+- **真机验证**：竖屏面板占约 44% 高度且背景视频不压暗；横屏右侧面板 300vp（约36%屏宽），9:16 视频完整留在左侧；切换 1.25×/铺满即时生效且状态回显，点外部遮罩关闭并恢复播控。`devecocli check arkts` 0 error，调试构建安装启动通过，`npm run check` 全 PASS。
+
+## 23. 续播迷你条显隐加系统转场（2026-12-26）
+
+- **参考**：`devecocli docs` 查《出现/消失转场》：`TransitionEffect.asymmetric` 配 `OPACITY + translate`，比 `detentSelection` 更适合 58vp 非模态提示胶囊，也不改其滚动/关闭触发条件。
+- **实现**：`DetailPage` 新增 `miniBarTransition`，进场 200ms `EaseOut` 自下 24vp 淡入；退场 140ms `EaseIn` 下滑 18vp 淡出；挂在 `miniPlayerBar` 根节点 `.transition(...)`，`detailScrolling`、`miniDismissed`、返回详情后的条件插入/移出自动触发。
+- **验证**：`devecocli check arkts` 0 error，`devecocli build` 成功；源码契约新增转场守卫，`npm run check` 全 PASS。
+
+## 24. 后台隐私遮罩：WindowStage HIDDEN/SHOWN（2026-12-26）
+
+- **实现**：新增 `common/PrivacyMask.ets`（`@StorageProp('showPrivacyMask')`，深色整屏、96vp 图标、文案「内容已受保护 / 切回应用继续浏览」）；`Index` 根 `Stack` 末尾放置 `PrivacyMask()` 覆盖业务与 18+ 门槛；`EntryAbility` 注册 `windowStage.on('windowStageLifecycleEvent')`，`HIDDEN` 置 true 保证进入最近任务快照，`SHOWN` 置 false，`onWindowStageDestroy` 注销并复位。未启用 `setWindowPrivacyMode`，前台截图/录屏不受影响。
+- **验证**：真机调试包日志 `window shown → off`、按 Home `window hidden → on`、重新拉起 `window shown → off`；前台截图显示正常业务页面，无遮罩残留。源码契约新增守卫，ArkTS 0 error / `npm run check` 全 PASS。

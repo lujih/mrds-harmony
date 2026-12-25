@@ -1,14 +1,14 @@
 {
-  "versionCode": 1000033,
-  "versionName": "1.8.8",
-  "url": "https://github.com/lujih/mrds-harmony/releases/download/v1.8.8/Mrds-HarmonyOS-1.8.8.hap",
-  "notes": "v1.8.8 更新：\n- 修复同一帖子偶发打不开：识别站点 CloudFront 反爬挑战并在本机完成校验，自动携带 Cookie 重试。\n- 详情页大评论量/多图性能优化：楼中楼分段展开、评论纯文本快速处理、图集懒加载，滚动更顺畅。\n- 汇总帖正文内链可点击：站内文章直接进入详情页，站外链接交给浏览器。\n- 多视频帖适配：可切换不同视频并分别离线缓存与续播，缓存目录和断点互不覆盖。\n- 底部悬浮页签对齐 HDS 官方规范：动态避让导航指示条，使用系统自适应材质与智感握姿。",
-  "sha256": "9eb8ddd9bde9a3839420b54bc99c12585cc21810628219f245ac49a6a3fb2259",
-  "sizeMb": "1.01 MB",
-  "releasedAt": "2026-12-24",
-  "sourceTag": "v1.8.8",
+  "versionCode": 1000034,
+  "versionName": "1.8.9",
+  "url": "https://github.com/lujih/mrds-harmony/releases/download/v1.8.9/Mrds-HarmonyOS-1.8.9.hap",
+  "notes": "v1.8.9 更新：\n- 播放设置面板改用系统半模态：竖屏底部自适应高度、横屏右侧侧边面板，透明遮罩不压暗画面，调整倍速/画面比例时保留更多视频区域。\n- 续播迷你条出现与收起改用淡入上滑/下滑淡出转场，滚动显隐和关闭更自然。\n- 切后台或锁屏时以窗口 HIDDEN/SHOWN 事件显示最近任务隐私遮罩，回前台自动隐藏；前台截图、录屏不受影响。\n- 更新站点线路种子与解析规则 v6，国内默认入口切到 mrds115.com，同时支持新增内容域名后缀。\n- CloudFront 反爬挑战最多连续处理 3 次，提升 feed 等路由加载成功率。",
+  "sha256": "2807cac177f4451b6b245e701ca5791e5903679dec7c374bfd17265fedf9723b",
+  "sizeMb": "1.02 MB",
+  "releasedAt": "2026-12-25",
+  "sourceTag": "v1.8.9",
   "buildMode": "release",
   "minAPIVersion": 60000020,
   "targetAPIVersion": 260000026,
-  "compileSdkVersion": "26.0.1.120"
+  "compileSdkVersion": "26.0.1.130"
 }

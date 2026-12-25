@@ -22,5 +22,5 @@ assert.match(read('docs/RELEASE.md'), /Release 页面只上传一个版本化 HA
 assert.doesNotMatch(gen, /HarmonyOS 6\.1 及以上（API 23\+/, '下载页不得再宣称 API 23 兼容');
 assert.doesNotMatch(gen, /SIGNING_TYPE \|\| 'debug/, '下载页不得按自由文本伪装正式签名');
 const app = read('MrdsApp/AppScope/app.json5');
-assert.match(app, /"versionCode"\s*:\s*1000033/, '本轮修复必须产生新的 versionCode');
+assert.match(app, /"versionCode"\s*:\s*1000034/, '本轮修复必须产生新的 versionCode');
 console.log('release guards PASS');

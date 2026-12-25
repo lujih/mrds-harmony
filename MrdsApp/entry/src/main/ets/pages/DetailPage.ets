@@ -82,6 +82,13 @@ export struct DetailPage {
   private fallbackCats: string = '';
   private itemId: string = '';
   private scroller: Scroller = new Scroller();
+  /** 续播胶囊转场：出现自下而上淡入，滚动收起/手动关闭时短促下滑淡出 */
+  private miniBarTransition: TransitionEffect = TransitionEffect.asymmetric(
+    TransitionEffect.OPACITY.animation({ duration: C.durEnter, curve: Curve.EaseOut })
+      .combine(TransitionEffect.translate({ y: 24 })),
+    TransitionEffect.OPACITY.animation({ duration: C.durExit, curve: Curve.EaseIn })
+      .combine(TransitionEffect.translate({ y: 18 }))
+  );
   /** 图集数据源：全屏 Swiper 用 LazyForEach，只创建当前页与相邻页 */
   private gallerySource: StringSource = new StringSource();
   /** 正文图片地址缓存：images() 在构建期被多处调用，避免反复遍历 blocks */
@@ -662,6 +669,7 @@ export struct DetailPage {
       .justifyContent(FlexAlign.End)
       .padding({ left: C.pageH, right: C.pageH, bottom: this.getUIContext().px2vp(this.bottomAvoid) + 72 })
       .hitTestBehavior(HitTestMode.Transparent)
+      .transition(this.miniBarTransition)
     }
   }
 

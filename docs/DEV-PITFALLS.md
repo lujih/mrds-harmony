@@ -241,3 +241,18 @@
 - **原因**：原生 `http` 不执行页面 JS，无法写入 `mdv` Cookie；`HttpClient` 把 403 当作普通失败并在多个轮换域间顺序重试。另一个放大器：`fetchPageQuick` 没有总预算，遇到超时会在 `fetchInternal` 内重试两轮，每个死入口拖 14s+。
 - **解法**：`HttpClient` 在状态码判定前读取响应体；识别含 `mdv=`、`document.cookie`、`sha256(` 的挑战页，解析 `var c` 与难度前缀，用 `cryptoFramework.createMd('SHA256')` 在本地枚举 nonce（实测 1010 次/14ms），把 `mdv=<nonce>` 按 origin 缓存 24h，下一次请求通过 `Cookie` 头自动带上并重试（最多 2 次，不执行远端脚本）。`fetchPageQuick` 改为带 8000ms 总预算。
 - **验证**：用本机回环测试服务器模拟 403 挑战链：App 首次请求无 Cookie 得 403，本机求解 `nonce=1009`（14ms），第二次带 `Cookie: mdv=1009` 请求返回 200（len=2262、含 articleBody），无人工介入。`devecocli check arkts` 0 error、构建/启动 Smoke PASS、`npm run check` 全 PASS。
+
+### 39. 播放设置面板横屏遮挡整幅画面：改用系统 bindSheet + SIDE
+- **症状**：全屏播放器内自绘 `PlayerSettingsSheet` 用 `Stack` 铺满全屏并压 0x8C 黑色遮罩，竖屏遮住约 61% 画面；横屏 `maxWidth:680` 的面板占满几乎整个横向窗口，画面全被盖住。
+- **解法**：删除自绘全屏遮罩/面板，只保留内容组件 `PlayerSettingsSheet`；`PlayerPage` 根 `Stack` 绑 `.bindSheet($$this.panelOpen, this.playerSettingsSheet(), {...})`。竖屏 `preferType: SheetType.BOTTOM` + `height: SheetSize.FIT_CONTENT`；横屏且 `viewWidth > 600` 时 `preferType: SheetType.SIDE` + `width: 300` + `SheetSize.LARGE`（侧边只支持全高）。`maskColor: Color.Transparent` + `enableOutsideInteractive:false`：遮罩不压暗画面、点击外部关闭；`backgroundColor: 0xFF1A1A1F` 不透明防底层标题透出。横屏内容 `compact:true` 收紧间距并隐藏手势提示，避免在 388vp 高度内溢出；高度/宽度用运行时状态选择，打开面板时禁止旋转，避免横竖切换时 detent/类型跳变。
+- **真机验证**：Mate 60 Pro 竖屏底部面板高度约 44%（原约61%），视频区域保持原始亮度无遮罩压暗；横屏右侧面板宽 300vp（975px/2720px，约36%屏宽），居中 9:16 视频完整落在左侧可见区，源/标题/选项全部可见；点击 1.25× 后 `当前 1.25×` 即时更新，点击“铺满”后 `当前 铺满` 即时更新；点外部遮罩收起并恢复播控。API20 兼容基线包含 `SheetType.SIDE`（API20+）、`bindSheet`、`SheetSize.FIT_CONTENT`。
+
+### 40. 续播迷你条滚动显隐生硬：条件 if 删除/插入无转场
+- **原因**：`DetailPage.miniPlayerBar()` 用 `if (condition)` 控制整棵浮层树；`detailScrolling` / `miniDismissed` 变化时组件瞬间上树/下树，没有任何过渡。
+- **参考**：官方《出现/消失转场》推荐用 `TransitionEffect` 而非 `animateTo`（Code Linter 也建议 `transition` 替代 `animateTo`）；`TransitionEffect.asymmetric` 可独立配置进场/退场；`OPACITY + translate` 适合底部胶囊从下方淡入、下滑淡出。
+- **解法**：在 `DetailPage` 给 `miniPlayerBar` 根 Column 加 `.transition(this.miniBarTransition)`：进场 `OPACITY` + `translate({y:24})`、`C.durEnter=200ms / Curve.EaseOut`；退场 `OPACITY` + `translate({y:18})`、`C.durExit=140ms / Curve.EaseIn`。只加转场，不改 `bindSheet` 无关结构，不把迷你条改成模态；`detailScrolling` 与 `miniDismissed` 原条件仍负责触发，因此不会挡住正文滚动或改变净空。
+
+### 41. 最近任务快照泄露页面内容：用 HIDDEN/SHOWN 驱动的遮罩，不要开隐私窗口
+- **需求**：切后台/锁屏的最近任务卡片不能出现成人内容；应用前台截屏、录屏必须保持正常。
+- **方案**：`EntryAbility` 注册 `windowStage.on('windowStageLifecycleEvent')`（API20+，兼容基线 API20）：仅 `HIDDEN`（窗口隐藏前）把 `AppStorage('showPrivacyMask')` 置 true，`SHOWN` 置 false；不用 `PAUSED/RESUMED`（分屏/自由窗口仍可见时不应遮罩），不用 `setWindowPrivacyMode`（会让前台也禁止截屏/录屏）。`PrivacyMask` 作为 `Index` 根 `Stack` 最后子节点，`@StorageProp('showPrivacyMask')` 控制整屏不透明深色遮罩（图标 + 内容已受保护 + 切回应用继续浏览），只读不写回。`onWindowStageDestroy` 调用 `windowStage.off('windowStageLifecycleEvent')` 并复位为 false。
+- **验证**：真机安装调试包：启动/回前台日志 `privacy mask off (window shown)`，按 Home 键后 `privacy mask on (window hidden)`，重新拉起应用 `privacy mask off (window shown)`，前台页面截图正常无遮罩；`devecocli check arkts` 0 error，`npm run check` 全 PASS。

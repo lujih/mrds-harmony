@@ -25,13 +25,13 @@
 
 ## 下载
 
-当前公开版本 **v1.8.8**（versionCode `1000033`）。
+当前公开版本 **v1.8.9**（versionCode `1000034`）。
 
 | 文件 | 大小 | SHA-256 |
 | --- | --- | --- |
-| [`Mrds-HarmonyOS-1.8.8.hap`](https://github.com/lujih/mrds-harmony/releases/download/v1.8.8/Mrds-HarmonyOS-1.8.8.hap) | 1,060,275 bytes（1.01 MB） | `9eb8ddd9bde9a3839420b54bc99c12585cc21810628219f245ac49a6a3fb2259` |
+| [`Mrds-HarmonyOS-1.8.9.hap`](https://github.com/lujih/mrds-harmony/releases/download/v1.8.9/Mrds-HarmonyOS-1.8.9.hap) | 1,064,870 bytes（1.02 MB） | `2807cac177f4451b6b245e701ca5791e5903679dec7c374bfd17265fedf9723b` |
 
-[GitHub 发布页](https://github.com/lujih/mrds-harmony/releases/tag/v1.8.8) · [全部版本](https://github.com/lujih/mrds-harmony/releases) · 历史版本见 [CHANGELOG.md](CHANGELOG.md)
+[GitHub 发布页](https://github.com/lujih/mrds-harmony/releases/tag/v1.8.9) · [全部版本](https://github.com/lujih/mrds-harmony/releases) · 历史版本见 [CHANGELOG.md](CHANGELOG.md)
 
 > 公开 HAP 为 `debug=false / buildMode=release` 的 release 构建，由维护者本地**调试证书**签名，只适用于已注册调试设备；其他设备请在 DevEco Studio 中用自己的证书重签。升级需保持相同签名。
 >

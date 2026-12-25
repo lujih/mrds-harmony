@@ -5,7 +5,7 @@
 export class SiteConfig {
   // ---------- 官方入口 ----------
   /** 国内访问：发布页上的地址会不定时轮换，真实值由 DomainResolver 解析。 */
-  static readonly DOMESTIC_LINE: string = 'https://mrds114.com';
+  static readonly DOMESTIC_LINE: string = 'https://mrds115.com';
   /** 海外访问：几乎不变，国内访问不可达时兜底。 */
   static readonly OVERSEAS_LINE: string = 'https://mrds.com';
   static readonly OFFICIAL_LINES: string[] = [SiteConfig.DOMESTIC_LINE, SiteConfig.OVERSEAS_LINE];
@@ -39,5 +39,5 @@ export class SiteConfig {
 
   static readonly CHANNEL_PARSER_URL: string = '';
 
-  static readonly APP_VERSION: string = '1.8.8';
+  static readonly APP_VERSION: string = '1.8.9';
 }

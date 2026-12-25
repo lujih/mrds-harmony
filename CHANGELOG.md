@@ -2,6 +2,14 @@
 
 > 从 1.7.0 起按版本记录净变化。仓库自 1.7.0 起全量开源（GPL-3.0），此前内部迭代历史不再随公开源码树分发。
 
+## [1.8.9] - 2026-12-25（播放面板、隐私遮罩与线路更新）
+
+- **播放设置面板改用系统半模态**：删除全屏自绘 `Stack` 与黑色遮罩，`PlayerSettingsSheet` 只保留内容，`PlayerPage` 用 `bindSheet` 承载。竖屏 `SheetType.BOTTOM + FIT_CONTENT` 按内容自适应高度；横屏窗口宽度 >600vp 时改用 `SheetType.SIDE` 右侧 300vp 单列，紧凑布局隐藏手势提示；`maskColor: Color.Transparent` 不压暗视频，点外部关闭并恢复播控，横竖屏调整倍速/画面比例时保留更多视频区域。
+- **续播迷你条显隐转场**：`DetailPage.miniPlayerBar` 增加 `TransitionEffect.asymmetric`，出现 200ms `EaseOut` 自下 24vp 淡入，滚动收起/手动关闭 140ms `EaseIn` 下滑 18vp 淡出；保留原 `Stack` 非模态胶囊与点击穿透，不改变滚动净空和触发条件。
+- **后台隐私遮罩**：`EntryAbility` 监听 API20+ 的 `windowStage.on('windowStageLifecycleEvent')`，仅窗口 `HIDDEN` 时打开 `PrivacyMask` 整屏遮罩、`SHOWN` 时关闭，避免最近任务快照泄露页面内容；不使用隐私窗口模式，前台截屏/录屏不受影响，分屏/自由窗口仍可见时不会误遮罩。`Index` 根 `Stack` 最后挂载遮罩，`onWindowStageDestroy` 注销监听并复位。
+- **站点线路、解析规则与反爬适配**：按 [SITE-API-AUDIT-2026-12-25.md](docs/SITE-API-AUDIT-2026-12-25.md) 更新 `parser.json` 与 `ParserConfig` 至 v6（2026-12-25），homeway 换为 `actual.drdvdthsg.cc` / `1wtb9.ehgqjcwz.cc` / `www.mrds66.com`，后缀加入 `drdvdthsg.cc`、`zjhoezdfj.cc`；`DomainResolver.HOME_WAY` 同步更新，国内默认入口改为 `mrds115.com`；CloudFront PoW 连续挑战上限由 2 次提升到 3 次。
+- **v1.8.9 发布事实**：versionCode 1000034 / versionName 1.8.9；`devecocli check arkts` 0 error（58 文件）、`npm run check` 全 PASS、release 模式构建成功、`hap-sign-tool verify-app` 验签通过；Mate 60 Pro 安装 release HAP 启动正常（versionName=1.8.9 / versionCode=1000034，隐私遮罩日志 `off (window shown)`）。GitHub Release 唯一资产 `Mrds-HarmonyOS-1.8.9.hap`，1,064,870 bytes，SHA-256 `2807cac177f4451b6b245e701ca5791e5903679dec7c374bfd17265fedf9723b`。
+
 ## [1.8.8] - 2026-12-24（加载稳定性、详情性能与多视频离线）
 
 - **修复帖子偶发打不开**：站点 CloudFront 边缘会按风控返回 HTTP 403 + JavaScript 工作量证明页，要求求出 `sha256(c+":"+n)` 前缀后写入 `mdv` Cookie。原生 `http` 不执行 JS，导致同一条帖子有时秒开、有时一直失败；`HttpClient` 现在本地用 SHA-256 求 nonce、按 origin 缓存 `mdv` Cookie 24h 并通过 `Cookie` 头重试，同时给线路探测 `fetchPageQuick` 补 8s 总预算，避免死域拖到十几秒。

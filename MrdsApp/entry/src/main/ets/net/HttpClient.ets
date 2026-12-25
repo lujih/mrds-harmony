@@ -41,6 +41,8 @@ export class HttpClient {
   /** 内容域 CloudFront 反爬挑战：通过 SHA-256 工作量证明换取的 mdv Cookie（按 origin 存活 24h） */
   private static readonly COOKIE_NAME: string = 'mdv';
   private static readonly COOKIE_TTL_MS: number = 24 * 60 * 60 * 1000;
+  /** 连续 PoW 挑战页最多处理次数：审计实测部分 feed 路由需连续 3 次挑战后才 200。 */
+  private static readonly CHALLENGE_MAX_RETRIES: number = 3;
   private static readonly CHALLENGE_MAX_NONCE: number = 2000000;
   private static cookies: Map<string, string> = new Map<string, string>();
   private static cookieExpires: Map<string, number> = new Map<string, number>();
@@ -92,7 +94,7 @@ export class HttpClient {
           }
           // 站点 CloudFront 边缘会返回 403 + JS 证明页；原生客户端不执行 JS，需自行求 nonce 并带 mdv Cookie 重试。
           if (HttpClient.isChallenge(body)) {
-            if (challengeRetries >= 2) {
+            if (challengeRetries >= HttpClient.CHALLENGE_MAX_RETRIES) {
               throw new Error('HTTP ' + code.toString());
             }
             challengeRetries++;

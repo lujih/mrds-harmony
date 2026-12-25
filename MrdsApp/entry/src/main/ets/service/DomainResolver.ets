@@ -49,7 +49,7 @@ export class RouteStatus {
  * - 用户自定义线路始终优先。
  */
 export class DomainResolver {
-  private static readonly HOME_WAY: string = 'https://wnjxth5jqz1.mpogxmco.cc/ybml.html';
+  private static readonly HOME_WAY: string = 'https://actual.drdvdthsg.cc/ybml.html';
   private static readonly TTL_MS: number = 10 * 60 * 1000;
   /** 标签到链接之间允许的原始 HTML 距离 */
   private static readonly LABEL_RANGE: number = 300;

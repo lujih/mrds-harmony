@@ -24,6 +24,8 @@ export default class EntryAbility extends UIAbility {
   private cutBottomPx: number = 0;
   private cutLeftPx: number = 0;
   private cutRightPx: number = 0;
+  /** 隐私遮罩监听的 WindowStage；销毁时解绑 windowStageLifecycleEvent。 */
+  private privacyStage: window.WindowStage | null = null;
 
   onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
     EntryAbility.startAt = Date.now();
@@ -69,7 +71,31 @@ export default class EntryAbility extends UIAbility {
   }
 
   onWindowStageCreate(windowStage: window.WindowStage): void {
+    AppStorage.setOrCreate<boolean>('showPrivacyMask', false);
+    this.registerPrivacyMaskLifecycle(windowStage);
     this.bootstrap(windowStage);
+  }
+
+  /**
+   * 仅后台显示隐私遮罩：HIDDEN（窗口隐藏前）打开，SHOWN（窗口重新显示）关闭。
+   * 不用 PAUSED/RESUMED，避免分屏/自由窗口仍可见时误遮罩；也不启用隐私窗口，
+   * 保证用户在前台截屏、录屏完全不受影响。
+   */
+  private registerPrivacyMaskLifecycle(windowStage: window.WindowStage): void {
+    this.privacyStage = windowStage;
+    try {
+      windowStage.on('windowStageLifecycleEvent', (event: window.WindowStageLifecycleEventType): void => {
+        if (event === window.WindowStageLifecycleEventType.HIDDEN) {
+          AppStorage.setOrCreate<boolean>('showPrivacyMask', true);
+          hilog.info(DOMAIN, TAG, 'privacy mask on (window hidden)');
+        } else if (event === window.WindowStageLifecycleEventType.SHOWN) {
+          AppStorage.setOrCreate<boolean>('showPrivacyMask', false);
+          hilog.info(DOMAIN, TAG, 'privacy mask off (window shown)');
+        }
+      });
+    } catch (e) {
+      hilog.warn(DOMAIN, TAG, 'privacy mask lifecycle listener failed: %{public}s', JSON.stringify(e));
+    }
   }
 
   /**
@@ -194,6 +220,15 @@ export default class EntryAbility extends UIAbility {
   }
 
   onWindowStageDestroy(): void {
+    if (this.privacyStage !== null) {
+      try {
+        this.privacyStage.off('windowStageLifecycleEvent');
+      } catch (e) {
+        hilog.warn(DOMAIN, TAG, 'privacy mask lifecycle off failed: %{public}s', JSON.stringify(e));
+      }
+      this.privacyStage = null;
+    }
+    AppStorage.setOrCreate<boolean>('showPrivacyMask', false);
     hilog.info(DOMAIN, TAG, 'onWindowStageDestroy');
   }
 }

@@ -218,6 +218,7 @@ export struct PlayerPage {
       return;
     }
     this.endTemporarySpeedBoost();
+    this.panelOpen = false;
     this.disposed = true;
     this.clearHideTimer();
     this.clearHudTimer();
@@ -837,7 +838,20 @@ export struct PlayerPage {
 
   private closeSettings(): void {
     this.panelOpen = false;
+  }
+
+  /** bindSheet 完全收起后恢复自动隐藏计时（用户点关闭、侧滑返回、点外部遮罩都会走到这里）。 */
+  private onSettingsSheetDisappeared(): void {
+    if (this.disposed) {
+      return;
+    }
+    this.panelOpen = false;
     this.scheduleHide();
+  }
+
+  /** 横屏且窗口宽度大于 600vp 时用侧边半模态，把主要画面留在左侧。 */
+  private settingsAsSide(): boolean {
+    return this.isLandscape && this.viewWidth > 600;
   }
 
   private onSpeedSelected(index: number): void {
@@ -1715,6 +1729,22 @@ export struct PlayerPage {
     })
   }
 
+  @Builder
+  playerSettingsSheet() {
+    PlayerSettingsSheet({
+      speedIndex: this.speedIndex,
+      scaleIndex: this.scaleIndex,
+      sourceInfo: this.sourceInfo(),
+      compact: this.isLandscape,
+      onSpeedSelect: (index: number): void => {
+        this.onSpeedSelected(index);
+      },
+      onScaleSelect: (index: number): void => {
+        this.onScaleSelected(index);
+      }
+    })
+  }
+
   build() {
     HdsNavDestination() {
       Stack({ alignContent: Alignment.Center }) {
@@ -1815,22 +1845,6 @@ export struct PlayerPage {
           this.hudOverlay()
         }
 
-        if (this.panelOpen) {
-          PlayerSettingsSheet({
-            speedIndex: this.speedIndex,
-            scaleIndex: this.scaleIndex,
-            sourceInfo: this.sourceInfo(),
-            onSpeedSelect: (index: number): void => {
-              this.onSpeedSelected(index);
-            },
-            onScaleSelect: (index: number): void => {
-              this.onScaleSelected(index);
-            },
-            onClose: (): void => {
-              this.closeSettings();
-            }
-          })
-        }
       }
       .width('100%')
       .height('100%')
@@ -1841,6 +1855,22 @@ export struct PlayerPage {
         if (width > 0 && height > 0) {
           this.viewWidth = width;
           this.viewHeight = height;
+        }
+      })
+      // 半模态系统面板：竖屏底部自适应高度、横屏侧边单列；透明遮罩不压暗画面，
+      // 点外部/返回/下拉关闭由系统处理，$$ 双向绑定同步 panelOpen。
+      .bindSheet($$this.panelOpen, this.playerSettingsSheet(), {
+        preferType: this.settingsAsSide() ? SheetType.SIDE : SheetType.BOTTOM,
+        height: this.settingsAsSide() ? SheetSize.LARGE : SheetSize.FIT_CONTENT,
+        width: this.settingsAsSide() ? 300 : '100%',
+        dragBar: true,
+        showClose: true,
+        title: { title: '播放设置', subtitle: '倍速与画面缩放即时生效' },
+        backgroundColor: 0xFF1A1A1F,
+        maskColor: Color.Transparent,
+        enableOutsideInteractive: false,
+        onDisappear: (): void => {
+          this.onSettingsSheetDisappeared();
         }
       })
     }

@@ -88,7 +88,30 @@ const checks = [
   ['Store 使用串行写队列并发布 storeReady', 'MrdsApp/entry/src/main/ets/service/Store.ets',
     (s) => assert.match(s, /writeQueue/) && assert.match(s, /storeReady/)],
   ['NetImage 监听 src 变化并实现复用回调', 'MrdsApp/entry/src/main/ets/view/NetImage.ets',
-    (s) => assert.match(s, /@Watch\('onSrcChanged'\)\s+src/) && assert.match(s, /aboutToReuse\(/) && assert.match(s, /aboutToRecycle\(/)]
+    (s) => assert.match(s, /@Watch\('onSrcChanged'\)\s+src/) && assert.match(s, /aboutToReuse\(/) && assert.match(s, /aboutToRecycle\(/)] ,
+  ['播放设置面板使用系统 bindSheet：透明遮罩、竖屏自适应底部、横屏侧边半模态且不压暗画面', 'MrdsApp/entry/src/main/ets/pages/PlayerPage.ets',
+    (s) => assert.match(s, /\.bindSheet\(\$\$this\.panelOpen, this\.playerSettingsSheet\(\), \{/) && assert.match(s, /preferType: this\.settingsAsSide\(\) \? SheetType\.SIDE : SheetType\.BOTTOM/) && assert.match(s, /height: this\.settingsAsSide\(\) \? SheetSize\.LARGE : SheetSize\.FIT_CONTENT/) && assert.match(s, /width: this\.settingsAsSide\(\) \? 300 : '100%'/) && assert.match(s, /maskColor: Color\.Transparent/) && assert.match(s, /enableOutsideInteractive: false/) && assert.match(fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/view/player/PlayerSettingsSheet.ets', import.meta.url), 'utf8'), /@Prop compact: boolean = false;/) && !s.includes('if (this.panelOpen) {\n          PlayerSettingsSheet({')],
+  ['续播迷你条使用非对称 TransitionEffect：进场淡入上移、收起/关闭下滑淡出', 'MrdsApp/entry/src/main/ets/pages/DetailPage.ets',
+    (s) => assert.match(s, /private miniBarTransition: TransitionEffect = TransitionEffect\.asymmetric\(/) && assert.match(s, /TransitionEffect\.OPACITY\.animation\(\{ duration: C\.durEnter, curve: Curve\.EaseOut \}\)[\s\S]*?TransitionEffect\.translate\(\{ y: 24 \}\)/) && assert.match(s, /TransitionEffect\.OPACITY\.animation\(\{ duration: C\.durExit, curve: Curve\.EaseIn \}\)[\s\S]*?TransitionEffect\.translate\(\{ y: 18 \}\)/) && assert.match(s, /\.hitTestBehavior\(HitTestMode\.Transparent\)\s*\.transition\(this\.miniBarTransition\)/)],
+  ['后台隐私遮罩：HIDDEN 打开/SHOWN 关闭的 WindowStage 生命周期监听，前台不启用隐私窗口', 'MrdsApp/entry/src/main/ets/entryability/EntryAbility.ets',
+    (s) => assert.match(s, /windowStage\.on\('windowStageLifecycleEvent'/) && assert.match(s, /event === window\.WindowStageLifecycleEventType\.HIDDEN[\s\S]*?AppStorage\.setOrCreate<boolean>\('showPrivacyMask', true\);/) && assert.match(s, /event === window\.WindowStageLifecycleEventType\.SHOWN[\s\S]*?AppStorage\.setOrCreate<boolean>\('showPrivacyMask', false\);/) && assert.match(s, /windowStage\.off\('windowStageLifecycleEvent'\)/) && !s.includes('setWindowPrivacyMode') && assert.match(fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/common/PrivacyMask.ets', import.meta.url), 'utf8'), /@StorageProp\('showPrivacyMask'\) showPrivacyMask: boolean = false;/) && assert.match(fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/pages/Index.ets', import.meta.url), 'utf8'), /if \(!this\.ageAccepted\) \{\s*this\.ageGate\(\)\s*\}\s*\/\/[^\n]*\n\s*PrivacyMask\(\)/)],
+  ['站点线路种子与 PoW 重试上限跟上 2026-12-25 审计：v6 路由、当前后缀、最多 3 次挑战', 'MrdsApp/entry/src/main/ets/net/HttpClient.ets',
+    (s) => {
+      const p = JSON.parse(fs.readFileSync(new URL('../parser.json', import.meta.url), 'utf8'));
+      assert.equal(p.version, 6);
+      assert.equal(p.updatedAt, '2026-12-25');
+      assert.deepEqual(p.routes.homeway, ['https://actual.drdvdthsg.cc/ybml.html', 'https://1wtb9.ehgqjcwz.cc/ybml.html', 'https://www.mrds66.com/ybml.html']);
+      assert.deepEqual(p.routes.suffixes, ['drdvdthsg.cc', 'zjhoezdfj.cc', 'ehgqjcwz.cc', 'mvcoqqar.cc', 'baabfkmxe.cc']);
+      const parser = fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/service/ParserConfig.ets', import.meta.url), 'utf8');
+      const resolver = fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/service/DomainResolver.ets', import.meta.url), 'utf8');
+      const site = fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/common/SiteConfig.ets', import.meta.url), 'utf8');
+      assert.match(parser, /version: 6,[\s\S]*?updatedAt: '2026-12-25'/);
+      assert.match(parser, /homeway: \['https:\/\/actual\.drdvdthsg\.cc\/ybml\.html', 'https:\/\/1wtb9\.ehgqjcwz\.cc\/ybml\.html',/);
+      assert.match(parser, /suffixes: \['drdvdthsg\.cc', 'zjhoezdfj\.cc', 'ehgqjcwz\.cc', 'mvcoqqar\.cc', 'baabfkmxe\.cc'\]/);
+      assert.match(resolver, /HOME_WAY: string = 'https:\/\/actual\.drdvdthsg\.cc\/ybml\.html'/);
+      assert.match(site, /DOMESTIC_LINE: string = 'https:\/\/mrds115\.com'/);
+      return assert.match(s, /CHALLENGE_MAX_RETRIES: number = 3;/) && assert.match(s, /challengeRetries >= HttpClient\.CHALLENGE_MAX_RETRIES/);
+    }]
 ];
 
 let failed = 0;

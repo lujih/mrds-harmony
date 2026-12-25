@@ -8,7 +8,7 @@
 - **每个对外交付的新 HAP 必须递增 `versionCode`**；GitHub Release tag 使用 `v` + 语义化 `versionName`（如 `v1.8.0`），与 API 更新检查的严格 `vMAJOR.MINOR.PATCH` 一致。草稿/预发布不会被应用提示为更新。
 - 同一 versionCode/versionName 不得对应不同摘要的产物；已发布 tag 与正式 HAP 不再替换。破坏性变化需在 CHANGELOG/Release Notes 说明。
 
-当前公开版本：**v1.8.8 / versionCode 1000033**。历史 `v1.8.7 / 1000032`、`v1.8.6 / 1000031`、`v1.8.5 / 1000030`、`v1.8.4 / 1000029`、`v1.8.3 / 1000028`、`v1.8.2 / 1000027`、`v1.8.1 / 1000026`、`v1.8.0 / 1000025`、`v1.7.1 / 1000024`、`v1.7.0 / 1000023` 保留各自原归档 HAP，不重新打包。
+当前公开版本：**v1.8.9 / versionCode 1000034**。历史 `v1.8.8 / 1000033`、`v1.8.7 / 1000032`、`v1.8.6 / 1000031`、`v1.8.5 / 1000030`、`v1.8.4 / 1000029`、`v1.8.3 / 1000028`、`v1.8.2 / 1000027`、`v1.8.1 / 1000026`、`v1.8.0 / 1000025`、`v1.7.1 / 1000024`、`v1.7.0 / 1000023` 保留各自原归档 HAP，不重新打包。
 
 ## 2. 准备签名配置
 
@@ -70,7 +70,8 @@ SIGNING_CONFIG=<YOUR_RELEASE_CERT_CONFIG> bash scripts/release.sh
 
 | 版本 | versionCode | Release 唯一 HAP | 大小/字节 | SHA-256 |
 | --- | --- | --- | --- | --- |
-| **v1.8.8（最新）** | 1000033 | `Mrds-HarmonyOS-1.8.8.hap` | 1.01 MB / 1,060,275 | `9eb8ddd9bde9a3839420b54bc99c12585cc21810628219f245ac49a6a3fb2259` |
+| **v1.8.9（最新）** | 1000034 | `Mrds-HarmonyOS-1.8.9.hap` | 1.02 MB / 1,064,870 | `2807cac177f4451b6b245e701ca5791e5903679dec7c374bfd17265fedf9723b` |
+| v1.8.8 | 1000033 | `Mrds-HarmonyOS-1.8.8.hap` | 1.01 MB / 1,060,275 | `9eb8ddd9bde9a3839420b54bc99c12585cc21810628219f245ac49a6a3fb2259` |
 | v1.8.7 | 1000032 | `Mrds-HarmonyOS-1.8.7.hap` | 0.99 MB / 1,041,192 | `dbe5e250db3451f6cf0b66feb3e9c4ac30404803819f053997e0506a33a8786f` |
 | v1.8.6 | 1000031 | `Mrds-HarmonyOS-1.8.6.hap` | 1.00 MB / 1,044,545 | `0a831302265b8c0868ecd62ad1c45a0e3f83409eaebf30801982806b84abb001` |
 | v1.8.5 | 1000030 | `Mrds-HarmonyOS-1.8.5.hap` | 0.95 MB / 997,370 | `9c35e733b7a50b5951767069d1ca38c5d2a5238635c671e3ade57133894631c7` |
@@ -82,6 +83,7 @@ SIGNING_CONFIG=<YOUR_RELEASE_CERT_CONFIG> bash scripts/release.sh
 | v1.7.1 | 1000024 | `mrds-1.7.1.hap` | 0.97 MB / 1,016,697 | `abf85dbd3df43e62e09dfa6f8e42237a938e69aaa40364c9ad04d8155f3a41d8` |
 | v1.7.0 | 1000023 | `mrds-1.7.0.hap` | 0.97 MB / 1,017,229 | `6d26f04cbd0879438ff0be9cd7985a752c1a31678fb1a392921c719fdbc736bf` |
 
+- v1.8.9 manifest：`versionName=1.8.9, versionCode=1000034, debug=false, buildMode=release, minAPIVersion=60000020, targetAPIVersion=260000026, compileSdkVersion=26.0.1.130, apiReleaseType=Release`。
 - v1.8.8 manifest：`versionName=1.8.8, versionCode=1000033, debug=false, buildMode=release, minAPIVersion=60000020, targetAPIVersion=260000026, compileSdkVersion=26.0.1.120, apiReleaseType=Beta1`。
 - v1.8.7 manifest：`versionName=1.8.7, versionCode=1000032, debug=false, buildMode=release, minAPIVersion=60000020, targetAPIVersion=260000026, compileSdkVersion=26.0.1.120, apiReleaseType=Beta1`。
 - v1.8.6 manifest：`versionName=1.8.6, versionCode=1000031, debug=false, buildMode=release, minAPIVersion=60000020, targetAPIVersion=260000026, compileSdkVersion=26.0.1.120, apiReleaseType=Beta1`。

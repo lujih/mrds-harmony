@@ -44,8 +44,8 @@ export interface ParserRules {
 }
 
 export const DEFAULT_PARSER_RULES: ParserRules = {
-  version: 5,
-  updatedAt: '2026-12-23',
+  version: 6,
+  updatedAt: '2026-12-25',
   list: {
     title: [
       '<h2[^>]*class="[^"]*post-card-title[^"]*"[^>]*>([\\s\\S]*?)</h2>',
@@ -80,10 +80,10 @@ export const DEFAULT_PARSER_RULES: ParserRules = {
     next: 'class="next"[\\s\\S]{0,120}?href="([^"]+)"'
   },
   routes: {
-    homeway: ['https://wnjxth5jqz1.mpogxmco.cc/ybml.html', 'https://actual.ehgqjcwz.cc/ybml.html',
-      'https://breast.txapgzcyw.cc/ybml.html'],
+    homeway: ['https://actual.drdvdthsg.cc/ybml.html', 'https://1wtb9.ehgqjcwz.cc/ybml.html',
+      'https://www.mrds66.com/ybml.html'],
     canonical: ['https://www.mrds66.com', 'https://mrds.com'],
-    suffixes: ['ehgqjcwz.cc', 'mvcoqqar.cc', 'baabfkmxe.cc', 'txapgzcyw.cc', 'kgkwmqvvs.cc']
+    suffixes: ['drdvdthsg.cc', 'zjhoezdfj.cc', 'ehgqjcwz.cc', 'mvcoqqar.cc', 'baabfkmxe.cc']
   }
 };
 
