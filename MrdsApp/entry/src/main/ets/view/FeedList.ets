@@ -5,6 +5,7 @@ import { Nav } from '../service/Nav';
 import { SiteService } from '../service/SiteService';
 import { FeedService } from '../service/FeedService';
 import { DomainResolver } from '../service/DomainResolver';
+import { Diag } from '../service/Diag';
 import { PostHero, PostRow, SectionHead } from './PostCard';
 
 /**
@@ -218,6 +219,9 @@ export struct FeedList {
       this.hasMore = res.hasMore;
       this.error = '';
       this.syncRows(reset || wasEmpty, added);
+      if (this.mode === 'home' && nextPage === 1 && this.items.length > 0) {
+        Diag.firstContentReady();
+      }
     } catch (e) {
       const err = e as Error;
       if (token === this.seq) {

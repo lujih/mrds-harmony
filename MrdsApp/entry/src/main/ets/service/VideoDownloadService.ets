@@ -60,6 +60,8 @@ export class VideoDownloadService {
   private static lastActionMessage: string = '';
   private static finishing: string[] = [];
   private static submittingTask: VideoDownload | null = null;
+  /** 批量暂停开关：为 true 时 pump 不自动启动后续排队任务，直到单条继续或 resumeAll/enqueue。 */
+  private static batchPaused: boolean = false;
   private static lastPublishAt: number = 0;
   private static progressCallback: ((taskId: string, progress: number) => void) | null = null;
   private static statusCallback: ((taskId: string, state: media.AVDownloadTaskState) => void) | null = null;
@@ -281,6 +283,7 @@ export class VideoDownloadService {
     t.createdAt = Date.now();
     t.updatedAt = t.createdAt;
     VideoDownloadService.tasks.push(t);
+    VideoDownloadService.batchPaused = false;
     VideoDownloadService.lastActionMessage = '已加入离线队列';
     VideoDownloadService.persist();
     VideoDownloadService.publish();
@@ -290,7 +293,7 @@ export class VideoDownloadService {
 
   /** 串行队列：仅当没有 running 任务时提交队首等待任务。 */
   private static pump(): void {
-    if (!VideoDownloadService.isReady() || VideoDownloadService.manager === null) {
+    if (VideoDownloadService.batchPaused || !VideoDownloadService.isReady() || VideoDownloadService.manager === null) {
       return;
     }
     let running: number = 0;
@@ -382,6 +385,7 @@ export class VideoDownloadService {
       return false;
     }
     try {
+      VideoDownloadService.batchPaused = false;
       mgr.resumeDownloadTask(t.taskId);
       t.status = 'running';
       t.updatedAt = Date.now();
@@ -427,6 +431,7 @@ export class VideoDownloadService {
     t.error = '';
     t.status = 'queued';
     t.updatedAt = Date.now();
+    VideoDownloadService.batchPaused = false;
     VideoDownloadService.lastActionMessage = '已重新加入离线队列';
     VideoDownloadService.persist();
     VideoDownloadService.publish();
@@ -471,6 +476,98 @@ export class VideoDownloadService {
       VideoDownloadService.remove(done[i].itemId, done[i].videoIndex);
     }
     return done.length;
+  }
+
+  /** 批量暂停：暂停正在运行的任务，并阻止排队任务自动启动；排队项保持排队。 */
+  static pauseAll(): number {
+    VideoDownloadService.batchPaused = true;
+    let paused: number = 0;
+    for (let i = 0; i < VideoDownloadService.tasks.length; i++) {
+      const t: VideoDownload = VideoDownloadService.tasks[i];
+      if (t.status === 'running' && VideoDownloadService.pause(t.itemId, t.videoIndex)) {
+        paused++;
+      }
+    }
+    VideoDownloadService.lastActionMessage = paused > 0 ? '已暂停 ' + paused.toString() + ' 个任务' : '当前没有运行中的任务';
+    return paused;
+  }
+
+  /** 批量继续：解除批量暂停并恢复所有系统任务仍有效的 paused 项，随后由 pump 接续排队项。 */
+  static resumeAll(): number {
+    VideoDownloadService.batchPaused = false;
+    let resumed: number = 0;
+    for (let i = 0; i < VideoDownloadService.tasks.length; i++) {
+      const t: VideoDownload = VideoDownloadService.tasks[i];
+      if (t.status === 'paused' && t.taskId.length > 0 && VideoDownloadService.resume(t.itemId, t.videoIndex)) {
+        resumed++;
+      }
+    }
+    VideoDownloadService.pump();
+    VideoDownloadService.lastActionMessage = resumed > 0 ? '已继续 ' + resumed.toString() + ' 个任务' : '已继续队列';
+    return resumed;
+  }
+
+  /** 批量删除失败任务；已完成项由 clearCompleted 单独处理。 */
+  static clearFailed(): number {
+    const failed: VideoDownload[] = [];
+    for (let i = 0; i < VideoDownloadService.tasks.length; i++) {
+      if (VideoDownloadService.tasks[i].status === 'failed') {
+        failed.push(VideoDownloadService.tasks[i]);
+      }
+    }
+    for (let i = 0; i < failed.length; i++) {
+      VideoDownloadService.remove(failed[i].itemId, failed[i].videoIndex);
+    }
+    if (failed.length > 0) {
+      VideoDownloadService.lastActionMessage = '已清理 ' + failed.length.toString() + ' 个失败任务';
+    }
+    return failed.length;
+  }
+
+  /**
+   * 清理 videos 根目录下未被任何任务引用的目录（含异常退出留下的 .staging-*）。
+   * 只在没有 finish 复制进行时清理 staging，避免误删正在复制的文件；返回释放字节数。
+   */
+  static cleanupOrphans(): number {
+    if (VideoDownloadService.rootDir.length === 0 || VideoDownloadService.finishing.length > 0) {
+      return 0;
+    }
+    const referenced: string[] = [];
+    for (let i = 0; i < VideoDownloadService.tasks.length; i++) {
+      const t: VideoDownload = VideoDownloadService.tasks[i];
+      if (t.dir.length > 0) {
+        referenced.push(t.dir);
+      }
+    }
+    let names: string[] = [];
+    try {
+      names = fs.listFileSync(VideoDownloadService.rootDir);
+    } catch (e) {
+      return 0;
+    }
+    let freed: number = 0;
+    for (let i = 0; i < names.length; i++) {
+      const name: string = names[i];
+      if (name === 'tasks.json' || name === 'settings.json') {
+        continue;
+      }
+      const p: string = VideoDownloadService.rootDir + '/' + name;
+      try {
+        if (!fs.statSync(p).isDirectory() || referenced.indexOf(p) >= 0 || !VideoDownloadService.isOwnedDir(p)) {
+          continue;
+        }
+        const bytes: number = VideoDownloadService.dirSize(p);
+        VideoDownloadService.removeDir(p);
+        if (!fs.accessSync(p)) {
+          freed += bytes;
+        }
+      } catch (e) {
+      }
+    }
+    if (freed > 0) {
+      VideoDownloadService.lastActionMessage = '已清理孤儿文件 ' + VideoDownloadService.formatBytes(freed);
+    }
+    return freed;
   }
 
   static removeMissingFiles(): void {

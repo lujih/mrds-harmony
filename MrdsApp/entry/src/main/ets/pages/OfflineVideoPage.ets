@@ -5,6 +5,7 @@ import { C, Light, T } from '../common/Theme';
 import { VideoDownload, VideoDownloadService } from '../service/VideoDownloadService';
 import { SiteService } from '../service/SiteService';
 import { Nav } from '../service/Nav';
+import { PlayerParams } from '../model/Nav';
 
 /** 行间细线：与设置页同一套光感令牌。 */
 const OFFLINE_ROW_DIVIDER: string = Light.hairline;
@@ -21,6 +22,8 @@ export struct OfflineVideoPage {
   @StorageProp('videoDownloadSupported') videoDownloadSupported: boolean = false;
   /** 当前按下的行 key；触摸生命周期显式清零，避免按压覆膜滞留。 */
   @State pressedRow: string = '';
+  /** 当前筛选：all | active | completed | failed */
+  @State filter: string = 'all';
 
   aboutToAppear(): void {
     this.downloadRev = AppStorage.get<number>('downloadRev') ?? 0;
@@ -32,7 +35,120 @@ export struct OfflineVideoPage {
 
   /** 读取响应式 revision，确保服务发布进度后摘要与列表跟着刷新。 */
   private downloadItems(): VideoDownload[] {
-    return this.downloadRev < 0 ? [] : VideoDownloadService.list();
+    if (this.downloadRev < 0) {
+      return [];
+    }
+    const all: VideoDownload[] = VideoDownloadService.list().slice(0);
+    const items: VideoDownload[] = [];
+    for (let i = 0; i < all.length; i++) {
+      const t: VideoDownload = all[i];
+      const active: boolean = t.status === 'running' || t.status === 'queued' || t.status === 'paused';
+      if (this.filter === 'all' ||
+        (this.filter === 'active' && active) ||
+        (this.filter === 'completed' && t.status === 'completed') ||
+        (this.filter === 'failed' && t.status === 'failed')) {
+        items.push(t);
+      }
+    }
+    items.sort((a: VideoDownload, b: VideoDownload): number => {
+      const ra: number = this.statusRank(a);
+      const rb: number = this.statusRank(b);
+      return ra !== rb ? ra - rb : b.updatedAt - a.updatedAt;
+    });
+    return items;
+  }
+
+  private filterCount(key: string): number {
+    let n: number = 0;
+    const all: VideoDownload[] = VideoDownloadService.list();
+    for (let i = 0; i < all.length; i++) {
+      const t: VideoDownload = all[i];
+      const active: boolean = t.status === 'running' || t.status === 'queued' || t.status === 'paused';
+      if (key === 'all' || (key === 'active' && active) ||
+        (key === 'completed' && t.status === 'completed') || (key === 'failed' && t.status === 'failed')) {
+        n++;
+      }
+    }
+    return n;
+  }
+
+  private hasStatus(status: string): boolean {
+    const all: VideoDownload[] = VideoDownloadService.list();
+    for (let i = 0; i < all.length; i++) {
+      if (all[i].status === status) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private storagePercent(): number {
+    const used: number = VideoDownloadService.totalBytes();
+    return Math.min(100, Math.round(used * 100 / VideoDownloadService.STORAGE_SOFT_LIMIT_BYTES));
+  }
+
+  private cleanupOrphans(): void {
+    const bytes: number = VideoDownloadService.cleanupOrphans();
+    this.toast(bytes > 0 ? '已清理残留文件 ' + VideoDownloadService.formatBytes(bytes) : '没有发现可清理的残留文件', 1800);
+  }
+
+  private statusRank(task: VideoDownload): number {
+    if (task.status === 'running') {
+      return 0;
+    }
+    if (task.status === 'queued') {
+      return 1;
+    }
+    if (task.status === 'paused') {
+      return 2;
+    }
+    if (task.status === 'failed') {
+      return 3;
+    }
+    return 4;
+  }
+
+  private openTask(task: VideoDownload): void {
+    if (task.status !== 'completed') {
+      return;
+    }
+    if (!VideoDownloadService.keyReadyOf(task.itemId, task.videoIndex)) {
+      this.toast('离线密钥缺失，请重新下载', 2000);
+      return;
+    }
+    const playlist: string = VideoDownloadService.playlistOf(task.itemId, task.videoIndex);
+    if (playlist.length === 0) {
+      this.toast('离线视频文件不可用，请重新下载', 2000);
+      return;
+    }
+    const params: PlayerParams = new PlayerParams();
+    params.videoDir = playlist;
+    params.url = '';
+    params.title = this.taskTitle(task);
+    params.id = task.itemId;
+    params.resumeId = task.videoIndex > 0 ? task.itemId + '#' + task.videoIndex.toString() : task.itemId;
+    params.startMs = 0;
+    Nav.push('player', params);
+  }
+
+  private async confirmRemove(task: VideoDownload): Promise<void> {
+    try {
+      const res = await this.getUIContext().getPromptAction().showDialog({
+        title: '删除离线视频',
+        message: '将删除「' + this.taskTitle(task) + '」的本地文件，不可恢复。',
+        buttons: [
+          { text: '取消', color: C.muted },
+          { text: '删除', color: C.flame }
+        ]
+      });
+      if (res.index !== 1) {
+        return;
+      }
+    } catch (e) {
+      return;
+    }
+    VideoDownloadService.remove(task.itemId, task.videoIndex);
+    this.toast('已删除离线视频', 1600);
   }
 
   private summary(): string {
@@ -85,8 +201,7 @@ export struct OfflineVideoPage {
       this.toast(VideoDownloadService.getLastMessage(), 1600);
       return;
     } else {
-      VideoDownloadService.remove(task.itemId, task.videoIndex);
-      this.toast('已删除离线视频', 1600);
+      await this.confirmRemove(task);
       return;
     }
     this.toast(VideoDownloadService.getLastMessage(), 1600);
@@ -144,47 +259,90 @@ export struct OfflineVideoPage {
 
           Scroll() {
             Column() {
-              this.groupLabel('离线视频', this.summary(), true)
-              Column() {
-                GlassPanel({ radius: 24 }) {
+              if (!this.videoDownloadSupported) {
+                Column() {
+                  GlassPanel({ radius: 24 }) {
+                    this.emptyState('当前离线视频不可用', '当前系统低于 HarmonyOS 7，视频离线下载不可用；图文离线缓存不受影响。')
+                  }
+                }
+                .width('100%')
+                .padding({ left: C.pageH, right: C.pageH, top: 10 })
+              } else {
+                this.overviewCard()
+                this.controlCard()
+
+                Row() {
+                  Text('离线任务')
+                    .fontSize(C.fsLead)
+                    .fontWeight(700)
+                    .fontColor(C.paper)
+                    .maxLines(1)
+                  Blank()
+                  Text('共 ' + VideoDownloadService.list().length.toString() + ' 项')
+                    .fontSize(C.fsSub)
+                    .fontColor(C.muted)
+                    .maxLines(1)
+                }
+                .width('100%')
+                .padding({ left: C.pageH, right: C.pageH, top: 26, bottom: 10 })
+
+                Row({ space: 8 }) {
+                  this.filterChip('全部', 'all')
+                  this.filterChip('下载中', 'active')
+                  this.filterChip('已完成', 'completed')
+                  this.filterChip('失败', 'failed')
+                }
+                .width('100%')
+                .padding({ left: C.pageH, right: C.pageH, bottom: 12 })
+
+                if (VideoDownloadService.list().length === 0) {
                   Column() {
-                    if (!this.videoDownloadSupported) {
-                      this.notice('当前系统低于 HarmonyOS 7，视频离线下载不可用。')
-                    } else {
-                      this.switchRow('仅 Wi-Fi 下载',
-                        () => this.downloadWifiOnly ? '默认开启 · 蜂窝网络下不消耗流量' : '已关闭 · 允许使用蜂窝流量继续下载',
-                        () => this.downloadWifiOnly,
-                        false,
-                        () => {
-                          VideoDownloadService.setWifiOnly(!this.downloadWifiOnly);
-                          this.toast(this.downloadWifiOnly ? '已开启仅 Wi-Fi 下载' : '已允许蜂窝网络下载', 1600);
-                        })
-                      if (this.downloadItems().length === 0) {
-                        this.notice('还没有离线视频。在详情页点“缓存到本机”，下载完成后可离线播放。')
-                      } else {
-                        ForEach(this.downloadItems(), (task: VideoDownload) => {
-                          this.taskRow(task)
-                        }, (task: VideoDownload) => task.itemId + '#' + task.videoIndex.toString() + ':' +
-                          task.updatedAt.toString() + ':' + task.status)
-                        if (VideoDownloadService.count() > 0) {
-                          this.plainRow('清除已完成的离线视频',
-                            () => '释放本地存储 · 不影响图文缓存',
-                            () => '清除',
-                            true,
-                            true,
-                            () => {
-                              const n: number = VideoDownloadService.clearCompleted();
-                              this.toast('已清除 ' + n.toString() + ' 个离线视频', 1600);
-                            })
-                        }
-                      }
+                    GlassPanel({ radius: 24 }) {
+                      this.emptyState('还没有离线视频', '在详情页点「缓存到本机」，下载完成后可离线播放。')
                     }
                   }
                   .width('100%')
+                  .padding({ left: C.pageH, right: C.pageH })
+                } else if (this.downloadItems().length === 0) {
+                  Column() {
+                    GlassPanel({ radius: 24 }) {
+                      this.emptyState('当前筛选下暂无任务', '切换到「全部」查看其它离线视频。')
+                    }
+                  }
+                  .width('100%')
+                  .padding({ left: C.pageH, right: C.pageH })
+                } else {
+                  Column() {
+                    ForEach(this.downloadItems(), (task: VideoDownload) => {
+                      this.taskRow(task)
+                    }, (task: VideoDownload) => task.itemId + '#' + task.videoIndex.toString() + ':' +
+                      task.updatedAt.toString() + ':' + task.status)
+                  }
+                  .width('100%')
+                  .padding({ left: C.pageH, right: C.pageH })
+                }
+
+                if (VideoDownloadService.count() > 0) {
+                  Column() {
+                    GlassPanel({ radius: 24 }) {
+                      Column() {
+                        this.plainRow('清除已完成的离线视频',
+                          () => '释放本地存储 · 不影响图文缓存',
+                          () => '清除',
+                          true,
+                          false,
+                          () => {
+                            const n: number = VideoDownloadService.clearCompleted();
+                            this.toast('已清除 ' + n.toString() + ' 个离线视频', 1600);
+                          })
+                      }
+                      .width('100%')
+                    }
+                  }
+                  .width('100%')
+                  .padding({ left: C.pageH, right: C.pageH, top: 4 })
                 }
               }
-              .width('100%')
-              .padding({ left: C.pageH, right: C.pageH })
 
               Text('离线视频只保存在应用内，卸载应用或清除数据会一并删除；下载与播放不会把文件导出到公共目录。')
                 .fontSize(C.fsSub)
@@ -192,10 +350,10 @@ export struct OfflineVideoPage {
                 .fontColor(C.faint)
                 .maxFontScale(1.2)
                 .width('100%')
-                .padding({ left: C.pageH, right: C.pageH, top: 16 })
+                .padding({ left: C.pageH, right: C.pageH, top: 20, bottom: 4 })
             }
             .width('100%')
-            .padding({ top: 2, bottom: 32 })
+            .padding({ top: 10, bottom: 32 })
           }
           .width('100%')
           .layoutWeight(1)
@@ -233,7 +391,7 @@ export struct OfflineVideoPage {
         .maxLines(1)
         .layoutWeight(1)
 
-      Text(this.downloadItems().length.toString() + ' 项')
+      Text(VideoDownloadService.list().length.toString() + ' 项')
         .fontSize(C.fsSub)
         .fontWeight(700)
         .fontFeature('"tnum" 1')
@@ -243,7 +401,7 @@ export struct OfflineVideoPage {
         .border({ width: 1, color: Light.glassLine })
         .borderRadius(C.pill)
         .maxLines(1)
-        .accessibilityText('离线视频 ' + this.downloadItems().length.toString() + ' 项')
+        .accessibilityText('离线视频 ' + VideoDownloadService.list().length.toString() + ' 项')
     }
     .width('100%')
     .height(60 + this.topInset())
@@ -253,42 +411,175 @@ export struct OfflineVideoPage {
     .border({ width: { bottom: 1 }, color: { bottom: Light.glassLine } })
   }
 
-  // ======================= 分组与行 =======================
+  // ======================= 概述与操作 =======================
 
   @Builder
-  groupLabel(label: string, desc: string, first: boolean) {
-    Column({ space: 3 }) {
-      Text(label)
+  overviewCard() {
+    Column() {
+      GlassPanel({ radius: 24 }) {
+        Column({ space: 12 }) {
+          Row() {
+            Column({ space: 4 }) {
+              Text('已缓存')
+                .fontSize(C.fsSub)
+                .fontWeight(700)
+                .fontColor(C.muted)
+                .maxLines(1)
+              Row({ space: 8 }) {
+                Text(VideoDownloadService.count().toString())
+                  .fontSize(C.fsMasthead)
+                  .fontWeight(800)
+                  .fontColor(C.paper)
+                  .fontFeature('"tnum" 1')
+                  .maxLines(1)
+                Text('个视频')
+                  .fontSize(C.fsSub)
+                  .fontColor(C.muted)
+                  .padding({ bottom: 5 })
+                  .maxLines(1)
+              }
+              .alignItems(VerticalAlign.Bottom)
+            }
+            .alignItems(HorizontalAlign.Start)
+
+            Blank()
+
+            Text('任务 ' + VideoDownloadService.list().length.toString() + ' / ' +
+              VideoDownloadService.MAX_TASKS.toString())
+              .fontSize(C.fsSub)
+              .fontWeight(600)
+              .fontColor(C.muted)
+              .fontFeature('"tnum" 1')
+              .padding({ left: 12, right: 12, top: 6, bottom: 6 })
+              .backgroundColor(Light.glass)
+              .border({ width: 1, color: Light.glassLine })
+              .borderRadius(C.pill)
+              .maxLines(1)
+              .maxFontScale(1.2)
+          }
+          .width('100%')
+          .alignItems(VerticalAlign.Top)
+
+          Column({ space: 8 }) {
+            Row() {
+              Text('本地占用')
+                .fontSize(C.fsSub)
+                .fontColor(C.muted)
+                .maxLines(1)
+              Blank()
+              Text(VideoDownloadService.formatBytes(VideoDownloadService.totalBytes()) + ' / ' +
+                VideoDownloadService.formatBytes(VideoDownloadService.STORAGE_SOFT_LIMIT_BYTES) + ' 软上限')
+                .fontSize(C.fsSub)
+                .fontWeight(600)
+                .fontColor(C.paperSoft)
+                .fontFeature('"tnum" 1')
+                .maxLines(1)
+                .maxFontScale(1.2)
+            }
+            .width('100%')
+            .alignItems(VerticalAlign.Center)
+
+            Progress({ value: this.storagePercent(), total: 100, type: ProgressType.Linear })
+              .width('100%')
+              .height(6)
+              .color(C.flame)
+              .backgroundColor(Light.hairline)
+              .borderRadius(C.pill)
+          }
+          .width('100%')
+        }
+        .width('100%')
+        .padding(18)
+      }
+    }
+    .width('100%')
+    .padding({ left: C.pageH, right: C.pageH, top: 6 })
+  }
+
+  @Builder
+  controlCard() {
+    Column() {
+      GlassPanel({ radius: 24 }) {
+        Column() {
+          this.switchRow('仅 Wi-Fi 下载',
+            () => this.downloadWifiOnly ? '默认开启 · 蜂窝网络下不消耗流量' : '已关闭 · 允许使用蜂窝流量继续下载',
+            () => this.downloadWifiOnly,
+            false,
+            () => {
+              VideoDownloadService.setWifiOnly(!this.downloadWifiOnly);
+              this.toast(this.downloadWifiOnly ? '已开启仅 Wi-Fi 下载' : '已允许蜂窝网络下载', 1600);
+            })
+          Column() {
+            Row()
+              .width('100%')
+              .height(1)
+              .backgroundColor(OFFLINE_ROW_DIVIDER)
+          }
+          .width('100%')
+          .padding({ left: 18, right: 18 })
+
+          Row({ space: 8 }) {
+            this.bulkAction('暂停全部', this.hasStatus('running'), false, () => {
+              VideoDownloadService.pauseAll();
+              this.toast(VideoDownloadService.getLastMessage(), 1600);
+            })
+            this.bulkAction('继续全部', this.hasStatus('paused') || this.hasStatus('queued'), false, () => {
+              VideoDownloadService.resumeAll();
+              this.toast(VideoDownloadService.getLastMessage(), 1600);
+            })
+            this.bulkAction('清理失败', this.hasStatus('failed'), true, () => {
+              VideoDownloadService.clearFailed();
+              this.toast(VideoDownloadService.getLastMessage(), 1600);
+            })
+            this.bulkAction('清理残留', true, false, () => {
+              this.cleanupOrphans();
+            })
+          }
+          .width('100%')
+          .padding({ left: 16, right: 16, top: 12, bottom: 14 })
+        }
+        .width('100%')
+      }
+    }
+    .width('100%')
+    .padding({ left: C.pageH, right: C.pageH, top: 12 })
+  }
+
+  @Builder
+  emptyState(title: string, sub: string) {
+    Column({ space: 10 }) {
+      Stack() {
+        Text('↓')
+          .fontSize(C.fsLg)
+          .fontWeight(700)
+          .fontColor(C.flameSoft)
+      }
+      .width(54)
+      .height(54)
+      .backgroundColor(Light.glass)
+      .border({ width: 1, color: Light.glassLine })
+      .borderRadius(C.pill)
+
+      Text(title)
         .fontSize(C.fsLead)
         .fontWeight(700)
         .fontColor(C.paper)
         .maxLines(1)
         .maxFontScale(1.2)
-      Text(desc)
+      Text(sub)
         .fontSize(C.fsSub)
         .fontColor(C.muted)
-        .maxLines(1)
-        .textOverflow({ overflow: TextOverflow.Ellipsis })
-        .maxFontScale(1.2)
-    }
-    .width('100%')
-    .alignItems(HorizontalAlign.Start)
-    .padding({ left: C.pageH, right: C.pageH, top: first ? 14 : 28, bottom: 10 })
-  }
-
-  @Builder
-  notice(text: string) {
-    Row() {
-      Text(text)
-        .fontSize(C.fsSub)
-        .fontColor(C.muted)
+        .lineHeight(20)
+        .textAlign(TextAlign.Center)
         .maxLines(3)
         .maxFontScale(1.2)
-        .lineHeight(19)
     }
     .width('100%')
-    .padding({ left: 18, right: 18, top: 14, bottom: 16 })
+    .alignItems(HorizontalAlign.Center)
+    .padding({ left: 22, right: 22, top: 28, bottom: 28 })
   }
+
+  // ======================= 行与任务卡 =======================
 
   @Builder
   plainRow(title: string, subOf: () => string, actionOf: () => string, danger: boolean, topLine: boolean,
@@ -397,7 +688,71 @@ export struct OfflineVideoPage {
     .width('100%')
   }
 
-  /** 下载任务行：标题、实时状态/速度、进度条、暂停/继续/重试/删除。 */
+  @Builder
+  filterChip(label: string, key: string) {
+    Text(label + ' ' + this.filterCount(key).toString())
+      .fontSize(C.fsSub)
+      .fontWeight(this.filter === key ? 700 : 600)
+      .fontColor(this.filter === key ? C.onFlame : C.muted)
+      .height(34)
+      .layoutWeight(1)
+      .textAlign(TextAlign.Center)
+      .backgroundColor(this.filter === key ? C.flame : Light.glass)
+      .border({ width: 1, color: this.filter === key ? C.flame : Light.glassLine })
+      .borderRadius(C.pill)
+      .maxLines(1)
+      .maxFontScale(1.2)
+      .accessibilityText(label + '，' + this.filterCount(key).toString() + ' 项' +
+        (this.filter === key ? '，当前筛选' : ''))
+      .onClick(() => {
+        this.filter = key;
+      })
+  }
+
+  @Builder
+  bulkAction(label: string, enabled: boolean, danger: boolean, onTap: () => void) {
+    Text(label)
+      .fontSize(C.fsSub)
+      .fontWeight(600)
+      .fontColor(!enabled ? C.faint : (danger ? Light.warnInk : C.paper))
+      .height(34)
+      .layoutWeight(1)
+      .textAlign(TextAlign.Center)
+      .backgroundColor(Light.glass)
+      .border({ width: 1, color: Light.glassLine })
+      .borderRadius(C.pill)
+      .opacity(enabled ? 1 : 0.42)
+      .maxLines(1)
+      .maxFontScale(1.2)
+      .accessibilityText(label + (enabled ? '' : '，当前不可用'))
+      .onClick(() => {
+        if (enabled) {
+          onTap();
+        }
+      })
+  }
+
+  @Builder
+  taskAction(label: string, a11y: string, primary: boolean, danger: boolean, onTap: () => void) {
+    Text(label)
+      .fontSize(C.fsSub)
+      .fontWeight(700)
+      .fontColor(primary ? C.onFlame : (danger ? Light.warnInk : C.paper))
+      .height(34)
+      .padding({ left: 14, right: 14 })
+      .textAlign(TextAlign.Center)
+      .backgroundColor(primary ? C.flame : Light.glass)
+      .border({ width: 1, color: primary ? C.flame : Light.glassLine })
+      .borderRadius(C.pill)
+      .maxLines(1)
+      .maxFontScale(1.2)
+      .accessibilityText(a11y)
+      .onClick(() => {
+        onTap();
+      })
+  }
+
+  /** 下载任务卡：标题、实时状态/速度、进度条、暂停/继续/重试/播放/删除。 */
   @Builder
   taskRow(task: VideoDownload) {
     Column({ space: 8 }) {
@@ -406,10 +761,11 @@ export struct OfflineVideoPage {
           Text(this.taskTitle(task))
             .fontSize(C.fsBody)
             .fontWeight(600)
-            .fontColor(C.paperSoft)
-            .maxLines(1)
+            .fontColor(C.paper)
+            .maxLines(2)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
             .maxFontScale(1.2)
+            .lineHeight(20)
           Text(VideoDownloadService.statusLabel(task))
             .fontSize(C.fsSub)
             .fontColor(task.status === 'failed' ? Light.warnInk : C.muted)
@@ -421,33 +777,44 @@ export struct OfflineVideoPage {
         .alignItems(HorizontalAlign.Start)
         .layoutWeight(1)
 
-        Text(this.actionLabel(task))
-          .fontSize(C.fsSub)
-          .fontWeight(600)
-          .fontColor(task.status === 'completed' ? Light.warnInk : C.paper)
-          .maxFontScale(1.2)
-          .padding({ left: 8, top: 14, bottom: 14 })
-          .accessibilityText(this.actionLabel(task) + '离线视频：' +
-            this.taskTitle(task))
-          .onClick(() => {
-            this.onTaskAction(task);
-          })
+        if (task.status === 'completed') {
+          Row({ space: 8 }) {
+            this.taskAction('播放', '播放离线视频：' + this.taskTitle(task), true, false, () => {
+              this.openTask(task);
+            })
+            this.taskAction('删除', '删除离线视频：' + this.taskTitle(task), false, true, () => {
+              this.confirmRemove(task);
+            })
+          }
+          .alignItems(VerticalAlign.Center)
+        } else {
+          this.taskAction(this.actionLabel(task),
+            this.actionLabel(task) + '离线视频：' + this.taskTitle(task),
+            task.status === 'failed',
+            task.status === 'queued',
+            () => {
+              this.onTaskAction(task);
+            })
+        }
       }
       .width('100%')
-      .alignItems(VerticalAlign.Center)
+      .alignItems(VerticalAlign.Top)
 
       if (task.status === 'running' || task.status === 'paused') {
         Progress({ value: Math.round(Math.max(0, Math.min(1, task.progress)) * 100), total: 100, type: ProgressType.Linear })
           .width('100%')
-          .height(4)
+          .height(6)
           .color(task.status === 'paused' ? C.muted : C.flame)
           .backgroundColor(Light.hairline)
           .borderRadius(C.pill)
       }
     }
     .width('100%')
-    .padding({ left: 18, right: 18, top: 12, bottom: 14 })
-    .border({ width: { top: 1 }, color: { top: OFFLINE_ROW_DIVIDER } })
+    .padding(16)
+    .backgroundColor(Light.glass)
+    .border({ width: 1, color: Light.glassLine })
+    .borderRadius(C.radiusL)
+    .margin({ bottom: 10 })
   }
 }
 

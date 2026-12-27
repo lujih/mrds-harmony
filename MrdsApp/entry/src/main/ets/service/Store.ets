@@ -40,6 +40,7 @@ export class Store {
       const proxyOn: boolean = Store.pref.getSync('proxyEnabled', false) as boolean;
       const proxyHost: string = Store.pref.getSync('proxyHost', '127.0.0.1') as string;
       const proxyPort: number = Store.pref.getSync('proxyPort', 7890) as number;
+      const privacyProtect: boolean = Store.pref.getSync('privacyProtectEnabled', true) as boolean;
       AppStorage.setOrCreate<string>('baseUrl', base.length > 0 ? base : Store.DEFAULT_BASE);
       AppStorage.setOrCreate<boolean>('blurCover', blur);
       AppStorage.setOrCreate<boolean>('autoPlay', autoPlay);
@@ -47,6 +48,7 @@ export class Store {
       AppStorage.setOrCreate<boolean>('proxyEnabled', proxyOn);
       AppStorage.setOrCreate<string>('proxyHost', proxyHost);
       AppStorage.setOrCreate<number>('proxyPort', proxyPort);
+      AppStorage.setOrCreate<boolean>('privacyProtectEnabled', privacyProtect);
       Store.favs = Store.decodeFavs(Store.pref.getSync('favorites', '[]') as string);
       Store.hist = Store.decodeHist(Store.pref.getSync('history', '[]') as string);
       Store.later = Store.decodeFavs(Store.pref.getSync('later', '[]') as string);
@@ -63,6 +65,7 @@ export class Store {
       AppStorage.setOrCreate<boolean>('proxyEnabled', false);
       AppStorage.setOrCreate<string>('proxyHost', '127.0.0.1');
       AppStorage.setOrCreate<number>('proxyPort', 7890);
+      AppStorage.setOrCreate<boolean>('privacyProtectEnabled', true);
       Store.favs = [];
       Store.hist = [];
       Store.later = [];
@@ -105,6 +108,16 @@ export class Store {
 
   static autoPlay(): boolean {
     return AppStorage.get<boolean>('autoPlay') ?? false;
+  }
+
+  /** 隐私保护总开关：进入多任务/切后台时是否启用遮罩，默认开启。 */
+  static privacyProtectEnabled(): boolean {
+    return AppStorage.get<boolean>('privacyProtectEnabled') ?? true;
+  }
+
+  static async setPrivacyProtect(on: boolean): Promise<void> {
+    AppStorage.setOrCreate<boolean>('privacyProtectEnabled', on);
+    await Store.persistValue('privacyProtectEnabled', on);
   }
 
   static async setBase(url: string): Promise<void> {

@@ -49,7 +49,7 @@ export struct PrivacyPage {
         },
         {
           title: '权限用途',
-        body: 'ohos.permission.INTERNET：访问站点页面、图床与视频流；ohos.permission.VIBRATE：收藏、复制等操作提供 12ms 轻触感反馈。应用不申请通讯录、相册、位置、麦克风、摄像头等权限。'
+        body: 'ohos.permission.INTERNET：访问站点页面、图床与视频流；ohos.permission.GET_NETWORK_INFO：下载时判断当前网络类型；ohos.permission.VIBRATE：收藏、复制等操作提供 12ms 轻触感反馈；ohos.permission.PRIVACY_WINDOW：仅在直接上滑进入多任务或切到后台时临时开启系统隐私保护，让最近任务卡片不显示页面内容，回到前台立即关闭，不影响前台截屏、录屏。可在「设置 → 隐私 → 后台隐私保护」关闭该保护。应用不申请通讯录、相册、位置、麦克风、摄像头等权限。'
         },
         {
           title: '网络代理',

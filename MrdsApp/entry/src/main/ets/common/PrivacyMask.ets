@@ -1,9 +1,9 @@
 import { C } from './Theme';
 
 /**
- * 后台隐私遮罩：只在窗口失去可见性（切后台/锁屏）时由 EntryAbility 的
- * windowStageLifecycleEvent HIDDEN 打开，回到前台 SHOWN 立即关闭。
- * 前台不渲染任何遮罩，也不启用窗口隐私模式，因此截图/录屏保持正常。
+ * 后台隐私遮罩：由 EntryAbility 在直接上滑进多任务（PAUSED）或切后台（HIDDEN）时打开，
+ * 回到前台 SHOWN/RESUMED 立即关闭。同时临时开启系统隐私窗口模式，由系统保证最近任务卡片
+ * 不显示内容；前台立即关闭隐私窗口模式，因此截图/录屏保持正常。本组件作为遮罩兜底。
  */
 @Component
 export struct PrivacyMask {

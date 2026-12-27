@@ -2,7 +2,6 @@ import { HdsNavDestination } from '@kit.UIDesignKit';
 import { AmbientGlow, GlassPanel, RoundBackButton } from '../view/LightChrome';
 import { SettingsSwitchPill } from '../view/SettingsSwitchPill';
 import { C, Light } from '../common/Theme';
-import { Diag } from '../service/Diag';
 import { HttpCache } from '../service/HttpCache';
 import { OfflineService } from '../service/OfflineService';
 import { VideoDownloadService } from '../service/VideoDownloadService';
@@ -44,6 +43,7 @@ class SettingsRouteRow {
 export struct SettingsPage {
   @StorageProp('baseUrl') baseUrl: string = Store.DEFAULT_BASE;
   @StorageProp('blurCover') blurCover: boolean = false;
+  @StorageProp('privacyProtectEnabled') privacyProtectEnabled: boolean = true;
   @StorageProp('topAvoid') topAvoid: number = 0;
   @State proxyOn: boolean = Store.proxyEnabled();
   @State proxyHost: string = Store.proxyHost();
@@ -61,6 +61,10 @@ export struct SettingsPage {
   @State routeLatency: string = '';
   /** 当前按下的设置项 key；显式触摸状态机清零，杜绝 pressed 覆膜滞留泛白。 */
   @State pressedRow: string = '';
+  @State batchCacheRunning: boolean = false;
+  @State batchCacheDone: number = 0;
+  @State batchCacheTotal: number = 0;
+  private batchCacheCancel: boolean = false;
 
   aboutToAppear(): void {
     this.downloadRev = AppStorage.get<number>('downloadRev') ?? 0;
@@ -298,58 +302,46 @@ export struct SettingsPage {
 
         Scroll() {
           Column() {
-            // ——— 线路
-            this.groupLabel('线路', '国内 / 海外官方线路，切换后立即生效', true)
+            // ——— 网络与线路
+            this.groupLabel('网络与线路', '当前线路优先，高级项按需展开', true)
             Column() {
               GlassPanel({ radius: 24 }) {
                 Column() {
                   this.currentLineRow()
-              this.plainRow('自动获取最新地址',
-                () => '从发布页同步国内 / 海外线路',
-                () => (this.discovering ? '同步中' : '同步'),
-                false,
-                true,
-                () => {
-                  this.autoDiscover();
-                })
-              this.plainRow('备用线路',
-                () => '国内 / 海外 · 展开后单条切换',
-                () => (this.mirrorExpanded ? '收起' : '展开'),
-                false,
-                true,
-                () => {
-                  this.mirrorExpanded = !this.mirrorExpanded;
+                  this.plainRow('自动获取最新地址',
+                    () => '从发布页同步国内 / 海外线路',
+                    () => (this.discovering ? '同步中' : '同步'),
+                    false,
+                    true,
+                    () => {
+                      this.autoDiscover();
+                    })
+                  this.plainRow('备用线路',
+                    () => '国内 / 海外 · 展开后单条切换',
+                    () => (this.mirrorExpanded ? '收起' : '展开'),
+                    false,
+                    true,
+                    () => {
+                      this.mirrorExpanded = !this.mirrorExpanded;
+                      if (this.mirrorExpanded) {
+                        this.rebuildMirrorRows();
+                      }
+                    })
                   if (this.mirrorExpanded) {
-                    this.rebuildMirrorRows();
+                    ForEach(this.mirrorRows, (row: SettingsRouteRow) => {
+                      this.mirrorRow(row)
+                    }, (row: SettingsRouteRow) => row.url + ':' + row.latency)
                   }
-                })
-              if (this.mirrorExpanded) {
-                ForEach(this.mirrorRows, (row: SettingsRouteRow) => {
-                  this.mirrorRow(row)
-                }, (row: SettingsRouteRow) => row.url + ':' + row.latency)
-              }
-              this.customLineRow()
+                  this.customLineRow()
                   this.routeCacheRow()
-                }
-                .width('100%')
-              }
-            }
-            .width('100%')
-            .padding({ left: C.pageH, right: C.pageH })
-
-            // ——— 网络
-            this.groupLabel('网络', '代理只作用于本机请求', false)
-            Column() {
-              GlassPanel({ radius: 24 }) {
-                Column() {
                   this.switchRow('HTTP 代理',
-                () => '开启后填写 host / port 再保存',
-                () => this.proxyOn,
-                false,
-                () => {
-                  this.proxyOn = !this.proxyOn;
-                  Store.setProxy(this.proxyOn, this.proxyHost, this.proxyPort);
-                })
+                    () => '开启后填写 host / port 再保存',
+                    () => this.proxyOn,
+                    true,
+                    () => {
+                      this.proxyOn = !this.proxyOn;
+                      Store.setProxy(this.proxyOn, this.proxyHost, this.proxyPort);
+                    })
                   if (this.proxyOn) {
                     this.proxyPanel()
                   }
@@ -360,18 +352,25 @@ export struct SettingsPage {
             .width('100%')
             .padding({ left: C.pageH, right: C.pageH })
 
-            // ——— 播放
-            this.groupLabel('播放', '封面隐私偏好', false)
+            // ——— 播放与隐私
+            this.groupLabel('播放与隐私', '前台体验与最近任务保护', false)
             Column() {
               GlassPanel({ radius: 24 }) {
                 Column() {
                   this.switchRow('封面隐私模糊',
-                () => '公共场合浏览自动打码封面',
-                () => this.blurCover,
-                false,
-                () => {
-                  Store.setBlur(!this.blurCover);
-                })
+                    () => '公共场合浏览自动打码封面',
+                    () => this.blurCover,
+                    false,
+                    () => {
+                      Store.setBlur(!this.blurCover);
+                    })
+                  this.switchRow('后台隐私保护',
+                    () => '多任务/后台隐藏页面，前台截屏不受影响',
+                    () => this.privacyProtectEnabled,
+                    true,
+                    () => {
+                      Store.setPrivacyProtect(!this.privacyProtectEnabled);
+                    })
                 }
                 .width('100%')
               }
@@ -379,8 +378,8 @@ export struct SettingsPage {
             .width('100%')
             .padding({ left: C.pageH, right: C.pageH })
 
-            // ——— 离线视频（列表与开关在独立子页面）
-            this.groupLabel('离线视频', '下载到应用内，无网络也能播放', false)
+            // ——— 离线与存储
+            this.groupLabel('离线与存储', '下载内容与页面缓存', false)
             Column() {
               GlassPanel({ radius: 24 }) {
                 Column() {
@@ -392,6 +391,24 @@ export struct SettingsPage {
                     () => {
                       Nav.push('offline-video', new Object());
                     })
+                  this.plainRow('缓存全部收藏',
+                    () => this.batchCacheRunning ?
+                      '批量缓存中 ' + this.batchCacheDone.toString() + '/' + this.batchCacheTotal.toString() + ' · 点击取消' :
+                      '把收藏批量加入离线队列',
+                    () => this.batchCacheRunning ? '取消' : '缓存',
+                    this.batchCacheRunning,
+                    true,
+                    () => {
+                      this.cacheAllFavorites();
+                    })
+                  this.plainRow('清除页面缓存',
+                    () => '封面与页面临时文件',
+                    () => '清除',
+                    true,
+                    true,
+                    () => {
+                      this.confirmClearCache();
+                    })
                 }
                 .width('100%')
               }
@@ -399,57 +416,37 @@ export struct SettingsPage {
             .width('100%')
             .padding({ left: C.pageH, right: C.pageH })
 
-// ——— 数据
-this.groupLabel('数据', '缓存与本机记录，随时可清', false)
-Column() {
-GlassPanel({ radius: 24 }) {
-Column() {
-              this.plainRow('清除浏览历史',
-                () => '不可恢复',
-                () => '清除',
-                true,
-                true,
-                () => {
-                  this.confirmClear('浏览历史', true);
-                })
-              this.plainRow('清除页面缓存',
-                () => '封面与页面临时文件',
-                () => '清除',
-                true,
-                true,
-                () => {
-                  this.confirmClearCache();
-                })
-              this.plainRow('清除搜索记录',
-                () => '搜索历史与联想词',
-                () => '清除',
-                true,
-                true,
-                () => {
-                  this.confirmClear('搜索记录', false);
-                })
-              this.plainRow('缓存全部收藏',
-                () => '把收藏批量加入离线队列',
-                () => '缓存',
-                false,
-                true,
-                () => {
-                  this.cacheAllFavorites();
-                })
-              this.plainRow('更新解析规则',
-                () => '规则 v' + ParserConfig.version().toString() + ' · ' + ParserConfig.updatedAt(),
-                () => '同步',
-                false,
-                true,
-                () => {
-                  this.refreshParser();
-                })
-              this.plainRow('诊断信息',
-                () => '崩溃、卡顿与启动耗时（仅本机）',
-                () => '查看',
-                false,
-                true,
-                () => {
+            // ——— 数据与维护
+            this.groupLabel('数据与维护', '本机记录、解析规则与诊断', false)
+            Column() {
+              GlassPanel({ radius: 24 }) {
+                Column() {
+                  this.plainRow('清除浏览历史',
+                    () => '不可恢复',
+                    () => '清除',
+                    true,
+                    false,
+                    () => {
+                      this.confirmClear('浏览历史', true);
+                    })
+                  this.plainRow('清除搜索记录',
+                    () => '搜索历史与联想词',
+                    () => '清除',
+                    true,
+                    true,
+                    () => {
+                      this.confirmClear('搜索记录', false);
+                    })
+                  this.infoRow('解析规则',
+                    () => '内置 v' + ParserConfig.version().toString() + ' · ' + ParserConfig.updatedAt() +
+                      ' · 随应用版本更新',
+                    true)
+                  this.plainRow('诊断信息',
+                    () => '崩溃、卡顿与启动耗时（仅本机）',
+                    () => '查看',
+                    false,
+                    true,
+                    () => {
                       this.showDiag();
                     })
                 }
@@ -500,40 +497,55 @@ Column() {
   }
 
   private async cacheAllFavorites(): Promise<void> {
+    if (this.batchCacheRunning) {
+      this.batchCacheCancel = true;
+      this.toast('正在取消批量缓存…', 1200);
+      return;
+    }
     const favs = Store.favorites();
+    this.batchCacheTotal = favs.length;
+    this.batchCacheDone = 0;
+    this.batchCacheCancel = false;
+    this.batchCacheRunning = true;
     let queued: number = 0;
+    let failed: number = 0;
     for (let i = 0; i < favs.length; i++) {
+      if (this.batchCacheCancel) {
+        break;
+      }
       const item = favs[i].item;
       if (OfflineService.has(item.id)) {
+        this.batchCacheDone = i + 1;
         continue;
       }
       try {
         const detail = await SiteService.loadDetail(item.url);
         if (OfflineService.enqueue(item, detail)) {
           queued++;
+        } else {
+          failed++;
         }
       } catch (e) {
+        failed++;
       }
+      this.batchCacheDone = i + 1;
     }
-    this.toast(queued > 0 ? '已加入 ' + queued.toString() + ' 条离线缓存' : '收藏已全部缓存或队列中', 1800);
+    const cancelled: boolean = this.batchCacheCancel;
+    this.batchCacheRunning = false;
+    this.batchCacheCancel = false;
+    if (cancelled) {
+      this.toast('已取消，本次加入 ' + queued.toString() + ' 条', 1800);
+    } else if (queued > 0) {
+      this.toast('已加入 ' + queued.toString() + ' 条离线缓存', 1800);
+    } else if (failed > 0) {
+      this.toast('批量缓存完成，' + failed.toString() + ' 条失败', 1800);
+    } else {
+      this.toast('收藏已全部缓存或队列中', 1800);
+    }
   }
 
-  private async refreshParser(): Promise<void> {
-    const ok: boolean = await ParserConfig.refresh();
-    this.toast(ok ? '解析规则已更新到 v' + ParserConfig.version().toString() +
-      ' · ' + ParserConfig.updatedAt() : '规则更新失败，继续使用本地规则', 2000);
-  }
-
-  private async showDiag(): Promise<void> {
-    await Diag.flush();
-    try {
-      await this.getUIContext().getPromptAction().showDialog({
-        title: '诊断信息（仅本机）',
-        message: Diag.summary(),
-        buttons: [{ text: '知道了', color: C.flame }]
-      });
-    } catch (e) {
-    }
+  private showDiag(): void {
+    Nav.push('diag', new Object());
   }
 
   private async confirmClearCache(): Promise<void> {
@@ -752,6 +764,48 @@ Column() {
   }
 
   /** 开关行：整行可点，开关只作视觉呈现（状态从闭包实时读），版式与 plainRow 一致 */
+  @Builder
+  infoRow(title: string, subOf: () => string, topLine: boolean) {
+    Column() {
+      if (topLine) {
+        Column() {
+          Row()
+            .width('100%')
+            .height(1)
+            .backgroundColor(SETTINGS_ROW_DIVIDER)
+        }
+        .width('100%')
+        .padding({ left: 18, right: 18 })
+      }
+
+      Row({ space: 12 }) {
+        Column({ space: 4 }) {
+          Text(title)
+            .fontSize(15)
+            .fontWeight(600)
+            .letterSpacing(-0.1)
+            .fontColor(C.paper)
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+            .maxFontScale(1.2)
+          Text(subOf())
+            .fontSize(12.5)
+            .fontColor(C.muted)
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+            .maxFontScale(1.2)
+        }
+        .alignItems(HorizontalAlign.Start)
+        .layoutWeight(1)
+      }
+      .width('100%')
+      .height(60)
+      .padding({ left: 18, right: 18 })
+      .accessibilityText(title + '：' + subOf())
+    }
+    .width('100%')
+  }
+
   @Builder
   switchRow(title: string, subOf: () => string, isOnOf: () => boolean, topLine: boolean, onTap: () => void) {
     Column() {

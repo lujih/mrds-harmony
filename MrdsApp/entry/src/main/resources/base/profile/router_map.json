@@ -63,6 +63,14 @@
       "data": {
         "description": "隐私与合规说明"
       }
+    },
+    {
+      "name": "diag",
+      "pageSourceFile": "src/main/ets/pages/DiagPage.ets",
+      "buildFunction": "DiagBuilder",
+      "data": {
+        "description": "本机诊断信息"
+      }
     }
   ]
 }

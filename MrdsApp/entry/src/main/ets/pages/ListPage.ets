@@ -58,7 +58,7 @@ struct ListModeTab {
 }
 
 /**
- * 收藏 / 历史 / 稍后再看（ARENA v5）：
+ * 收藏 / 稍后再看 / 历史（ARENA v5）：顺序与「我的」页事实行、分组行一致。
  *   标题栏（条数 + 清空菜单）→ 三段切换 → 64×64 缩略图行卡列表
  *   → 空态（EMPTY kicker + 一句说明 + 「去首页看看」胶囊）。
  *
@@ -392,19 +392,19 @@ export struct ListPage {
         }
       })
       ListModeTab({
+        label: '稍后再看',
+        count: this.countOf('later'),
+        selected: this.mode === 'later',
+        onPick: () => {
+          this.switchMode('later');
+        }
+      })
+      ListModeTab({
         label: '历史',
         count: this.countOf('history'),
         selected: this.mode === 'history',
         onPick: () => {
           this.switchMode('history');
-        }
-      })
-      ListModeTab({
-        label: '稍后',
-        count: this.countOf('later'),
-        selected: this.mode === 'later',
-        onPick: () => {
-          this.switchMode('later');
         }
       })
     }

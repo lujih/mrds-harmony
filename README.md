@@ -25,13 +25,13 @@
 
 ## 下载
 
-当前公开版本 **v1.8.9**（versionCode `1000034`）。
+当前公开版本 **v1.8.11**（versionCode `1000036`）。
 
 | 文件 | 大小 | SHA-256 |
 | --- | --- | --- |
-| [`Mrds-HarmonyOS-1.8.9.hap`](https://github.com/lujih/mrds-harmony/releases/download/v1.8.9/Mrds-HarmonyOS-1.8.9.hap) | 1,064,870 bytes（1.02 MB） | `2807cac177f4451b6b245e701ca5791e5903679dec7c374bfd17265fedf9723b` |
+| [`Mrds-HarmonyOS-1.8.11.hap`](https://github.com/lujih/mrds-harmony/releases/download/v1.8.11/Mrds-HarmonyOS-1.8.11.hap) | 1,129,961 bytes（1.08 MB） | `64e32bb0aa84338e83e2463c4312bd42f864b9bb58b4708b67debb8414c31eea` |
 
-[GitHub 发布页](https://github.com/lujih/mrds-harmony/releases/tag/v1.8.9) · [全部版本](https://github.com/lujih/mrds-harmony/releases) · 历史版本见 [CHANGELOG.md](CHANGELOG.md)
+[GitHub 发布页](https://github.com/lujih/mrds-harmony/releases/tag/v1.8.11) · [全部版本](https://github.com/lujih/mrds-harmony/releases) · 历史版本见 [CHANGELOG.md](CHANGELOG.md)
 
 > 公开 HAP 为 `debug=false / buildMode=release` 的 release 构建，由维护者本地**调试证书**签名，只适用于已注册调试设备；其他设备请在 DevEco Studio 中用自己的证书重签。升级需保持相同签名。
 >
@@ -123,10 +123,11 @@ npm test
 ## 隐私与权限
 
 - 无账号体系，无第三方统计或埋点。收藏、历史、搜索词、线路/代理设置、续播进度与下载内容只保存在本机应用沙箱。
-- 清单权限只有三项：
+- 清单权限四项：
   - `ohos.permission.INTERNET`：访问站点、图床、视频流与 GitHub 更新检查；
   - `ohos.permission.GET_NETWORK_INFO`：下载器判断当前网络类型（仅 Wi-Fi 下载）；
-  - `ohos.permission.VIBRATE`：收藏/复制时的 12ms 轻触感。
+  - `ohos.permission.VIBRATE`：收藏/复制时的 12ms 轻触感；
+  - `ohos.permission.PRIVACY_WINDOW`：仅在直接上滑进入多任务或切到后台时临时开启系统隐私保护，避免最近任务卡片显示页面内容；回到前台立即关闭，不阻断前台截屏、录屏。
 - 不申请通讯录、相册、位置、麦克风、摄像头等权限；应用备份关闭（`allowToBackupRestore=false`）。
 - 网络代理由用户主动填写并保存在本机；默认不使用系统代理。
 

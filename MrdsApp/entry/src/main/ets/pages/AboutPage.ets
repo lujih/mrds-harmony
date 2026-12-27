@@ -30,6 +30,8 @@ export struct AboutPage {
   @State techExpanded: boolean = false;
   @State checkingUpdate: boolean = false;
   @State updateHint: string = '从 GitHub Releases 检查新版本';
+  /** 当前按下的行 key；显式触摸状态机清零，避免按压覆膜滞留泛白。 */
+  @State pressedRow: string = '';
   private disposed: boolean = false;
 
   aboutToAppear(): void {
@@ -68,6 +70,22 @@ export struct AboutPage {
     try {
       this.getUIContext().getPromptAction().showToast({ message: message, duration: duration });
     } catch (e) {
+    }
+  }
+
+  private trackRowPress(key: string, event: TouchEvent): void {
+    if (event.type === TouchType.Down) {
+      this.pressedRow = key;
+    } else if (event.type === TouchType.Move || event.type === TouchType.Up || event.type === TouchType.Cancel) {
+      if (this.pressedRow.length > 0) {
+        this.pressedRow = '';
+      }
+    }
+  }
+
+  private releaseRowPress(): void {
+    if (this.pressedRow.length > 0) {
+      this.pressedRow = '';
     }
   }
 
@@ -389,13 +407,15 @@ export struct AboutPage {
       .width('100%')
       .height(64)
       .padding({ left: 18, right: 16 })
-      .stateStyles({
-        pressed: {
-          .backgroundColor(Light.pressed)
-        }
+      .backgroundColor(this.pressedRow === 'link:' + title ? Light.pressed : 0x00000000)
+      .onTouch((event: TouchEvent) => {
+        this.trackRowPress('link:' + title, event);
       })
       .accessibilityText(title + '：' + subOf())
-      .onClick(onTap)
+      .onClick(() => {
+        this.releaseRowPress();
+        onTap();
+      })
 
       if (topLine) {
         Row()
@@ -438,13 +458,13 @@ export struct AboutPage {
       .width('100%')
       .height(64)
       .padding({ left: 18, right: 16 })
-      .stateStyles({
-        pressed: {
-          .backgroundColor(Light.pressed)
-        }
+      .backgroundColor(this.pressedRow === 'tech:技术构成' ? Light.pressed : 0x00000000)
+      .onTouch((event: TouchEvent) => {
+        this.trackRowPress('tech:技术构成', event);
       })
       .accessibilityText('技术构成，' + (this.techExpanded ? '已展开' : '已收起'))
       .onClick(() => {
+        this.releaseRowPress();
         this.techExpanded = !this.techExpanded;
       })
 

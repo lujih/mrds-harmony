@@ -219,5 +219,5 @@ node "D:/Open Design/resources/app/prebundled/daemon/daemon-cli.mjs" lint design
 
 ## 24. 后台隐私遮罩：WindowStage HIDDEN/SHOWN（2026-12-26）
 
-- **实现**：新增 `common/PrivacyMask.ets`（`@StorageProp('showPrivacyMask')`，深色整屏、96vp 图标、文案「内容已受保护 / 切回应用继续浏览」）；`Index` 根 `Stack` 末尾放置 `PrivacyMask()` 覆盖业务与 18+ 门槛；`EntryAbility` 注册 `windowStage.on('windowStageLifecycleEvent')`，`HIDDEN` 置 true 保证进入最近任务快照，`SHOWN` 置 false，`onWindowStageDestroy` 注销并复位。未启用 `setWindowPrivacyMode`，前台截图/录屏不受影响。
-- **验证**：真机调试包日志 `window shown → off`、按 Home `window hidden → on`、重新拉起 `window shown → off`；前台截图显示正常业务页面，无遮罩残留。源码契约新增守卫，ArkTS 0 error / `npm run check` 全 PASS。
+- **实现**：`common/PrivacyMask.ets`（`@StorageProp('showPrivacyMask')` 深色整屏遮罩）由 `EntryAbility` 的 `windowStageLifecycleEvent` 驱动；纯 ArkUI 遮罩刷新无法赶在最近任务快照前，且直接上滑进多任务只触发 `PAUSED`，故 `PAUSED`（全屏/最大化，排除 `FLOATING/SPLIT_SCREEN`）与 `HIDDEN` 时调用 `mainWindow.setWindowPrivacyMode(true)` 由系统遮罩最近任务卡片，`SHOWN/RESUMED`/`onForeground` 立即关闭，前台截屏、录屏不受影响。声明 `ohos.permission.PRIVACY_WINDOW`（normal / system_grant）；异步调用串行排队并用序号避免过期目标覆盖最新状态。
+- **验证**：v1.8.9 纯 overlay 在真机最近任务卡片复现泄露；修复后在应用内不按 Home 直接上滑进入最近任务，右侧卡片即显示黑色屏蔽，按 Home 再进最近任务显示「隐私保护中」系统盾牌；重新拉起日志 `mode=false`，`devecocli ui screenshot` 正常截到前台页面。ArkTS 0 error / `npm run check` 全 PASS。
