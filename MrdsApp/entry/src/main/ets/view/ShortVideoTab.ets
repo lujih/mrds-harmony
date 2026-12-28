@@ -12,7 +12,7 @@ const SHORT_VIDEO_CANDIDATE_LOW: number = 4;
 /** 连续扫描到非视频内容的容忍上限，避免无视频站点无限请求详情页 */
 const SHORT_VIDEO_SCAN_CAP: number = 24;
 
-/** 抖音流 LazyForEach 数据源：只存已确认带视频的条目，按业务 ID 增删。 */
+/** 短视频流 LazyForEach 数据源：只存已确认带视频的条目，按业务 ID 增删。 */
 class ShortVideoSource implements IDataSource {
   private rows: ShortVideoItem[] = [];
   private listeners: DataChangeListener[] = [];
@@ -63,7 +63,7 @@ class ShortVideoSource implements IDataSource {
 }
 
 /**
- * 抖音流页签（竖向全屏短视频流）：
+ * 短视频流页签（竖向全屏短视频流）：
  * - Swiper 竖向滑动 + LazyForEach 懒加载 + cachedCount(1) 预创建相邻卡片；
  * - onAnimationStart 在动效开始即更新 curIndex（动效与起播并行），仅当前项播放；
  * - 卡片池中的相邻视频各自持有 XComponent + AVPlayer，进入缓存即静默 prepare；
@@ -71,7 +71,7 @@ class ShortVideoSource implements IDataSource {
  */
 @Component
 export struct ShortVideoTab {
-  /** 当前主 Tab 索引（Index 写入 AppStorage）：抖音流在中间，索引为 2 */
+  /** 当前主 Tab 索引（Index 写入 AppStorage）：短视频流在中间，索引为 2 */
   @StorageProp('mainTabIndex') @Watch('onActiveChanged') mainTabIndex: number = 0;
   /** HdsNavigation 根内容是否可见：进入详情等上层路由时暂停播放 */
   @StorageProp('mainNavBarVisible') @Watch('onActiveChanged') mainNavBarVisible: boolean = true;
@@ -336,7 +336,7 @@ export struct ShortVideoTab {
     this.pump();
   }
 
-  /** 抖音流处于前台：当前主 Tab 为视频页签，且没有详情等上层路由覆盖 */
+  /** 短视频流处于前台：当前主 Tab 为视频页签，且没有详情等上层路由覆盖 */
   private isActive(): boolean {
     return this.mainTabIndex === 2 && this.mainNavBarVisible;
   }
@@ -415,14 +415,14 @@ export struct ShortVideoTab {
         .width(40)
         .height(40)
         .color(C.flame)
-      Text('抖音流')
+      Text('短视频')
         .fontSize(C.fsTitle)
         .fontWeight(800)
         .fontColor(C.paper)
       Text('正在准备短视频…')
         .fontSize(C.fsSub)
         .fontColor(C.muted)
-      Text('DOUYIN FLOW')
+      Text('SHORT VIDEO')
         .fontSize(C.fsKicker)
         .fontWeight(700)
         .letterSpacing(T.trackKicker)

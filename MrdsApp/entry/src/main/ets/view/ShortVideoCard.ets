@@ -17,6 +17,8 @@ const FEED_BG: string = Light.videoGround;
 const GLASS_DARK: string = Light.videoGlass;
 const GLASS_BORDER: string = Light.videoGlassLine;
 const TEXT_SHADOW: ShadowOptions = { radius: 8, color: 0x99000000, offsetX: 0, offsetY: 1 };
+/** 评论弹层打开时横屏片源底边与弹层顶沿保留的间距（vp），避免画面贴边或被弹层压住 */
+const SHEET_VIDEO_GAP: number = 12;
 
 /** 仅接收 XComponent 的 surface 生命周期，再交给本卡片的播放引擎。 */
 class ShortVideoSurfaceController extends XComponentController {
@@ -69,7 +71,7 @@ class ShortVideoCommentSource implements IDataSource {
 }
 
 /**
- * 抖音流单条视频卡片：
+ * 短视频流单条视频卡片：
  * - 独立 XComponent surface + 独立 PlayerEngine（AVPlayer），进入缓存池即异步 prepare（autoPlay=false），
  *   只有 curIndex === index 且页签可见/前台时才 play()，其余卡片保持静默预加载；
  * - 上下滑由父级 Swiper 处理，卡片自身只接单击（暂停/继续）与双击（收藏 + 爱心爆闪）；
@@ -564,6 +566,7 @@ export struct ShortVideoCard {
   /**
    * 播放面尺寸（vp）：
    * - 横屏片源：完整显示，宽度撑满卡片、垂直居中，15:9 左右的比例差异交给虚化封面兜底；
+   *   评论弹层打开时改为按「状态栏下方到弹层顶沿」的可用高度等比缩小，保证整帧画面可见；
    * - 竖屏/方形片源：按 cover 放大到铺满卡片高度或宽度，超出部分由卡片 clip 裁剪。
    * 比例未知（尚未 prepared）时退回整张卡片，保证 surface 先建立以完成 prepare。
    */
@@ -575,7 +578,11 @@ export struct ShortVideoCard {
       return this.cardW;
     }
     if (this.videoAspectW > this.videoAspectH) {
-      return Math.min(this.cardW, this.cardH * this.videoAspectW / this.videoAspectH);
+      const naturalW: number = Math.min(this.cardW, this.cardH * this.videoAspectW / this.videoAspectH);
+      if (this.sheetOpen) {
+        return Math.max(1, Math.min(naturalW, Math.floor(this.sheetStageMaxHeight() * this.videoAspectW / this.videoAspectH)));
+      }
+      return naturalW;
     }
     const scale: number = Math.max(this.cardW / this.videoAspectW, this.cardH / this.videoAspectH);
     return Math.ceil(this.videoAspectW * scale);
@@ -604,6 +611,20 @@ export struct ShortVideoCard {
     return FlexAlign.Center;
   }
 
+  /** 评论弹层打开且横屏片源上移时，顶部留出状态栏安全区，避免画面被状态栏遮挡 */
+  private stageTopInset(): number {
+    if (this.sheetOpen && this.isLandscapeVideo()) {
+      return this.topInset();
+    }
+    return 0;
+  }
+
+  /** 弹层打开时横屏片源可用的最大高度（vp）：状态栏下方到弹层顶沿之间，保留 SHEET_VIDEO_GAP 间距 */
+  private sheetStageMaxHeight(): number {
+    const sheetTop: number = this.cardH - this.commentsSheetHeight();
+    return Math.max(1, sheetTop - this.stageTopInset() - SHEET_VIDEO_GAP);
+  }
+
   private displayTitle(): string {
     return this.title.length > 0 ? this.title : '视频内容';
   }
@@ -621,13 +642,13 @@ export struct ShortVideoCard {
     Column() {
       Row({ space: 10 }) {
         Column({ space: 2 }) {
-          Text('抖音流')
+          Text('短视频')
             .fontSize(C.fsTitle)
             .fontWeight(800)
             .fontColor(C.paper)
             .textShadow(TEXT_SHADOW)
             .maxLines(1)
-          Text('DOUYIN FLOW · 沉浸短视频')
+          Text('SHORT VIDEO · 沉浸播放')
             .fontSize(C.fsMicro)
             .fontWeight(700)
             .letterSpacing(T.trackKicker)
@@ -1055,7 +1076,7 @@ export struct ShortVideoCard {
         .padding({ left: C.pageH, right: C.pageH, bottom: 8 })
       }
 
-      // 固定在弹层底部的输入栏（仿抖音：评论列表滚动，输入栏常驻）
+      // 固定在弹层底部的输入栏（评论列表滚动，输入栏常驻）
       Row({ space: 8 }) {
         TextInput({ text: this.commentDraft, placeholder: '说点什么…' })
           .layoutWeight(1)
@@ -1148,6 +1169,8 @@ export struct ShortVideoCard {
       }
       .width('100%')
       .height('100%')
+      // 弹层打开横屏片源上移时，先让出状态栏高度，避免视频顶到屏幕最上沿被时钟/通知图标遮挡
+      .padding({ top: this.stageTopInset() })
       .justifyContent(this.stageJustify())
       .alignItems(HorizontalAlign.Center)
       .hitTestBehavior(HitTestMode.None)

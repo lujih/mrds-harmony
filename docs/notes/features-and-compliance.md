@@ -77,4 +77,4 @@ SIGNING_CONFIG=default_release SIGNING_TYPE="release（正式分发）" bash scr
 
 ## 18. 视频页签（已移除，2026-12-10）
 
-曾有一页仿抖音竖滑视频流（关注/推荐页签 + 右栏行動 + 评论/分享半屏）。2026-12-10 整体移除：底栏收敛为首页/频道/搜索/我的，`VideoTab` 及其子组件（Stage/Overlay/右栏/顶部页签/DouyinStage）、点赞关注存储 `InteractionStore` 与短视频样例目录全部删除。视频播放收敛为一条路径：详情页只留播放按钮与续播条，播放发生在全屏页 `PlayerPage`（官方 UIVideo 组件，详见 [avplayer-checklist.md](../avplayer-checklist.md)）。站内评论改由详情页评论区与视频流之外的 `CommentService` 对接站点评论接口。
+曾有一页旧竖滑视频流（关注/推荐页签 + 右栏行動 + 评论/分享半屏）。2026-12-10 整体移除：底栏收敛为首页/频道/搜索/我的，`VideoTab` 及其子组件（Stage/Overlay/右栏/顶部页签/LegacyFlowStage）、点赞关注存储 `InteractionStore` 与短视频样例目录全部删除。视频播放收敛为一条路径：详情页只留播放按钮与续播条，播放发生在全屏页 `PlayerPage`（官方 UIVideo 组件，详见 [avplayer-checklist.md](../avplayer-checklist.md)）。站内评论改由详情页评论区与视频流之外的 `CommentService` 对接站点评论接口。

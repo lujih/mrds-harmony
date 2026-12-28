@@ -280,12 +280,12 @@ const checks = [
       return s.includes('ms > 120000') && s.includes('异常偏大') && s.includes('durationText') &&
         page.includes('perfExpanded') && page.includes('性能样本（累计）');
     }],
-  ['抖音流入口位于五页签中间，前台状态经 AppStorage 下发', 'MrdsApp/entry/src/main/ets/pages/Index.ets',
+  ['短视频流入口位于五页签中间，前台状态经 AppStorage 下发', 'MrdsApp/entry/src/main/ets/pages/Index.ets',
     (s) => assert.match(s, /ShortVideoTab\(\)/) && assert.match(s, /tabBarStyle\('视频'/) &&
       assert.match(s, /AppStorage\.setOrCreate<number>\('mainTabIndex'/) &&
       assert.match(s, /AppStorage\.setOrCreate<boolean>\('mainNavBarVisible'/) &&
       assert.match(s, /onNavBarStateChange\(\(isVisible: boolean\)/)],
-  ['抖音流竖向 Swiper：LazyForEach + cachedCount(1) + onAnimationStart 索引驱动 + 分页解析缓冲 3 条', 'MrdsApp/entry/src/main/ets/view/ShortVideoTab.ets',
+  ['短视频流竖向 Swiper：LazyForEach + cachedCount(1) + onAnimationStart 索引驱动 + 分页解析缓冲 3 条', 'MrdsApp/entry/src/main/ets/view/ShortVideoTab.ets',
     (s) => assert.match(s, /const SHORT_VIDEO_AHEAD: number = 3;/) && assert.match(s, /LazyForEach\(this\.source/) &&
       assert.match(s, /\.vertical\(true\)/) && assert.match(s, /\.cachedCount\(1\)/) &&
       assert.match(s, /\.onAnimationStart\(\(_index: number, targetIndex: number/) &&
@@ -300,15 +300,19 @@ const checks = [
       assert.match(s, /private applyPlaybackState\(\): void/) &&
       assert.match(s, /this\.engine\.setScaleByIndex\(0\);/) &&
       assert.match(s, /private stageWidth\(\): number/) && assert.match(s, /private stageHeight\(\): number/)],
-  ['抖音流去掉上下黑幕：不使用渐变遮罩，操作按钮 Block 阻止穿透手势层', 'MrdsApp/entry/src/main/ets/view/ShortVideoCard.ets',
+  ['短视频流去掉上下黑幕：不使用渐变遮罩，操作按钮 Block 阻止穿透手势层', 'MrdsApp/entry/src/main/ets/view/ShortVideoCard.ets',
     (s) => assert.doesNotMatch(s, /scrims\(|linearGradient\(/) &&
       (s.match(/HitTestMode\.Block/g) || []).length >= 6 &&
       assert.match(s, /if \(this\.phase === PlayerPhase\.PLAYING \|\| this\.phase === PlayerPhase\.LOADING\)/)],
-  ['抖音流评论弹层：约 70% 高度、透明遮罩，横屏片源上移保证上方可见画面，底部输入栏固定', 'MrdsApp/entry/src/main/ets/view/ShortVideoCard.ets',
+  ['短视频流评论弹层：约 70% 高度、透明遮罩，横屏片源上移并避让状态栏，底部输入栏固定', 'MrdsApp/entry/src/main/ets/view/ShortVideoCard.ets',
     (s) => assert.match(s, /return Math\.round\(base \* 0\.70\);/) &&
       assert.match(s, /height: this\.commentsSheetHeight\(\)/) &&
       assert.match(s, /maskColor: Color\.Transparent/) &&
       assert.match(s, /if \(this\.sheetOpen && this\.isLandscapeVideo\(\)\) \{\s*return FlexAlign\.Start;/) &&
+      assert.match(s, /private stageTopInset\(\): number/) &&
+      assert.match(s, /\.padding\(\{ top: this\.stageTopInset\(\) \}\)/) &&
+      assert.match(s, /private sheetStageMaxHeight\(\): number/) &&
+      assert.match(s, /this\.sheetStageMaxHeight\(\) \* this\.videoAspectW \/ this\.videoAspectH/) &&
       assert.match(s, /private submitCommentDraft\(\): void/) &&
       assert.match(s, /List\(\{ space: 14 \}\)/)],
   ['收藏按钮内联读取 @State isFav，收藏后心形填充并变红', 'MrdsApp/entry/src/main/ets/view/ShortVideoCard.ets',
@@ -318,7 +322,7 @@ const checks = [
   ['PlayerEngine 静默预加载与循环：autoPlay 默认 true 兼容旧调用，loop 在 prepared 后应用', 'MrdsApp/entry/src/main/ets/player/PlayerEngine.ets',
     (s) => assert.match(s, /start\(url: string, startMs: number, videoDir: string = '', autoPlay: boolean = true\): void/) &&
       assert.match(s, /this\.applyLoop\(p\);/) && assert.match(s, /p\.loop = this\.loopEnabled;/)],
-  ['SiteService 轻量视频地址解析供抖音流使用（不解析整篇正文）', 'MrdsApp/entry/src/main/ets/service/SiteService.ets',
+  ['SiteService 轻量视频地址解析供短视频流使用（不解析整篇正文）', 'MrdsApp/entry/src/main/ets/service/SiteService.ets',
     (s) => assert.match(s, /static async loadVideoUrls\(url: string\): Promise<string\[\]> \{[\s\S]*?SiteService\.videoUrlsOf\(html\);/)]
 ];
 

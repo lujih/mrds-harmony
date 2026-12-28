@@ -18,13 +18,13 @@
 
 - 详情页播放按华为《基于 AVPlayer 播放网络视频实践》重构：网络源 initialized 时 setPlaybackStrategy（preferredBufferDuration=20、showFirstFrameOnPrepare、起播水位线 0.3s）后 prepare；bufferingUpdate CACHED_DURATION 驱动缓冲条（与播放条双层 Slider 叠放）；AvPlayerController 改 @ObservedV2/@Trace 修复 V2 组件状态不刷新（时长/进度/中央播放键）；NativeVideo 事件改控制器回调转发（onPrepared/onProgress/onPlayingChange/onVideoSize/onEnd/onError）；修复缩放按钮未生效、底栏全屏层拦截中央播放键、换源竞态与错误无限重试。
 
-- 移除视频页签并清理残余：底栏收敛为首页/频道/搜索/我的；删除 VideoTab、VideoStage/VideoOverlay/VideoActionRail/VideoMetaPanel/VideoTopTabs/DouyinStage/VideoFeedItem/CommentSheet/ShareSheet 及官方 shortvideo 样例目录与专属媒体、InteractionStore 与未使用的 gsyvideoplayer 依赖（HAP 129MB→1.81MB）；详情内联与全屏播放（NativeVideo + player/AvPlayerController）保留。
+- 移除视频页签并清理残余：底栏收敛为首页/频道/搜索/我的；删除 VideoTab、VideoStage/VideoOverlay/VideoActionRail/VideoMetaPanel/VideoTopTabs/LegacyFlowStage/VideoFeedItem/CommentSheet/ShareSheet 及官方 shortvideo 样例目录与专属媒体、InteractionStore 与未使用的 gsyvideoplayer 依赖（HAP 129MB→1.81MB）；详情内联与全屏播放（NativeVideo + player/AvPlayerController）保留。
 
 - 短视频满屏裁切排查（第二轮）：把 videoScaleType 改到 prepared 回调里设置（日志确认 videoScaleType applied crop=true 生效），并读取 prepared 时的 player.width/height 作为 cover 尺寸依据；XComponent 改成按片源比例「cover」尺寸 + Stack clip(true) 裁切。结论：底部黑带仍在，需打印 player.width/height 与容器 boxW/boxH 定位（怀疑 SURFACE 高度被限制在片源高度而非容器高度）
 
-- 短视频布局优化：顶部页签按状态栏高度下移（topInset = px2vp(topAvoid)+6）；右栏贴底 56、文案区贴底 18 且右侧留 88，消除中间大块留白；底部加 160vp 渐变蒙层（GradientDirection.Bottom，0x00→0x99）提升文案可读性；贴底 2vp 进度线；DouyinStage 在 prepared 后设 VIDEO_SCALE_TYPE_FIT_CROP 尝试满屏裁切（仍出现底部黑带，继续排查 videoScaleType 生效时机）
+- 短视频布局优化：顶部页签按状态栏高度下移（topInset = px2vp(topAvoid)+6）；右栏贴底 56、文案区贴底 18 且右侧留 88，消除中间大块留白；底部加 160vp 渐变蒙层（GradientDirection.Bottom，0x00→0x99）提升文案可读性；贴底 2vp 进度线；LegacyFlowStage 在 prepared 后设 VIDEO_SCALE_TYPE_FIT_CROP 尝试满屏裁切（仍出现底部黑带，继续排查 videoScaleType 生效时机）
 
-- 视频 Tab 完全重构为抖音式短视频流：新增 view/DouyinStage（AVPlayer + XComponent，无自绘控制条，封面/缓冲/点击暂停），VideoTab 每页 Stack = 画面 + 点击层（单击暂停 / 双击点赞爆心）+ VideoOverlay（右栏 赞/评/藏/分享/作者头像+关注、左下 @作者/标题/原声、贴底 2vp 进度线）+ 当前页顶部 关注/推荐/最新 页签；Swiper 上下滑切换、prestartIndex 预热、切页暂停上一条；官方 shortvideo 样例代码保留在 ets/shortvideo/ 作为参考实现不再参与视频 Tab
+- 视频 Tab 完全重构为竖向短视频流：新增 view/LegacyFlowStage（AVPlayer + XComponent，无自绘控制条，封面/缓冲/点击暂停），VideoTab 每页 Stack = 画面 + 点击层（单击暂停 / 双击点赞爆心）+ VideoOverlay（右栏 赞/评/藏/分享/作者头像+关注、左下 @作者/标题/原声、贴底 2vp 进度线）+ 当前页顶部 关注/推荐/最新 页签；Swiper 上下滑切换、prestartIndex 预热、切页暂停上一条；官方 shortvideo 样例代码保留在 ets/shortvideo/ 作为参考实现不再参与视频 Tab
 
 - 沉浸式布局适配（短视频）：Index 的视频页保留系统栏避让（去掉顶部出血，样例按整块高度算 surface/工具条位置，出血会把覆盖层挤出画面）；VideoTab 进入时复位 isFullLandscapeScreen、同步 navBarHeight/statusBarHeight 给样例 WindowUtil；AVPlayerView 显式 100% 尺寸；样例 VideoPlayer 的 XComponent 试过 TEXTURE（便于覆盖层合成）——结论：本机上样例工具栏/行动栏在播放中仍不被合成到画面之上（详情页/全屏页不受影响），后续要么改用 AVPlayer + 自绘工具栏，要么等样例适配
 
@@ -213,7 +213,7 @@
 - GET /comment/{id}.json 拉取评论；POST /archives/{id}/comment 提交
 - 评论区展示作者与内容（接口返回为空时仍显示占位）
 
-### 抖音模式
+### 旧短视频模式
 - 双击点赞爱心改为出现在点击位置；底部进度条上移
 
 ### 关注流
@@ -228,28 +228,28 @@
 ### 关注流
 - 修复顶部 Tab 重复块/点击失效；关注/推荐可切换并过滤关注作者内容
 
-### 抖音模式
+### 旧短视频模式
 - 顶部 Tab 移至最上层；关注流过滤代码接入（点击仍被全屏手势层拦截，待修）
 
-### 抖音模式
+### 旧短视频模式
 - 关注作者热区扩大；关注流按钮改为可点击容器；评论按视频持久化
 
-### 抖音模式
+### 旧短视频模式
 - 关注作者持久化，头像 + / ✓ 切换；点赞文案改为「赞/已赞」
 - 评论发送写入当前会话列表；评论数改为真实标题
 
-### 抖音模式
+### 旧短视频模式
 - 顶部关注/推荐改为居中，搜索靠右；底部进度条上移
 
-### 抖音模式
+### 旧短视频模式
 - 双击点赞增加爱心爆闪动画；进度条上移避开导航区
 
-### 抖音模式迭代
+### 旧短视频模式迭代
 - 点赞改为持久化（liked 偏好）
 - 评论面板、分享面板；
 - 操作栏评论/分享入口接通
 
-### 抖音模式
+### 旧短视频模式
 - 全屏视频流 UI 重做：关注/推荐、右侧头像+点赞/评论/收藏/分享、底部作者文案音乐、进度条
 - 单击暂停、双击点赞、上下滑切换；横屏视频模糊背景；隐藏内联播控
 

@@ -367,7 +367,7 @@ OfflineService.ets:367-369（改前；现为 374-376，openSync/writeSync/closeS
 
 **P2-10 `VideoPlayer` 根节点 `aspectRatio` 与 feed「全屏」预期不一致**
 - 证据：`VideoPlayer.ets:282` `.aspectRatio(this.boxRatio)`；`VideoTab.ets:210-224` 外层 `Stack` 为 `100%×100%` 居中。
-- 影响：竖屏视频在长屏手机上上下留黑边、横屏视频上下大片留黑，与「仿抖音全屏」的观感不符（是否算 bug 取决于产品预期）。
+- 影响：竖屏视频在长屏手机上上下留黑边、横屏视频上下大片留黑，与「全屏沉浸」的观感不符（是否算 bug 取决于产品预期）。
 - 建议：feed 场景传入 `fill: true` 之类的模式，用 `VIDEO_SCALE_TYPE_FIT_CROP` 铺满；详情页保持 FIT。需要真机确认后再改，不要盲调。
 
 **P2-11 多视频切换时 `onUrlChanged` 的 teardown/setup 可重叠**

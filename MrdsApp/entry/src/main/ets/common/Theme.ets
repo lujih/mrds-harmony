@@ -180,13 +180,13 @@ export class Light {
   static readonly glassInput: string = '#E01C1C21';
   /** 玻璃描边：白 17% */
   static readonly glassLine: string = '#2BFFFFFF';
-  /** 抖音流沉浸播放面底色：纯黑 */
+  /** 短视频流沉浸播放面底色：纯黑 */
   static readonly videoGround: string = '#000000';
-  /** 抖音流悬浮玻璃底：surface 40% */
+  /** 短视频流悬浮玻璃底：surface 40% */
   static readonly videoGlass: string = '#6616161A';
-  /** 抖音流悬浮玻璃描边：白 18% */
+  /** 短视频流悬浮玻璃描边：白 18% */
   static readonly videoGlassLine: string = '#2EFFFFFF';
-  /** 抖音流进度轨道：白 30% */
+  /** 短视频流进度轨道：白 30% */
   static readonly videoProgressTrack: string = '#4DFFFFFF';
   /** 交互边界的玻璃描边：白 35%，在玻璃面上 ≥3:1（仅用于按钮/输入边界） */
   static readonly glassLineStrong: string = '#59FFFFFF';

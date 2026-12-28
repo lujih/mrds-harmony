@@ -1,4 +1,4 @@
-# 抖音流（竖向全屏短视频流）
+# 短视频流（竖向全屏短视频流）
 
 > v1.9.0 新增（基于 v1.8.9 分支开发并合入 v1.8.11 之后的 main）。新增在底栏中间的「视频」页签，不改变既有详情/播放器行为。
 
@@ -25,7 +25,7 @@
 ## 4. 画面适配
 
 - HarmonyOS 7 真机上 AVPlayer `VIDEO_SCALE_TYPE_FIT_CROP` 对竖屏 surface 上的横屏片源会裁成方形；因此引擎固定 `setScaleByIndex(0)`（SCALED_ASPECT），播放面尺寸由卡片自算（`stageWidth()/stageHeight()`，根据 AVPlayer 上报的片源宽高）：
-  - 横屏片源：宽度撑满卡片、按比例算高、垂直居中；上下区域用同封面 `NetImage(blur 28, dim 0.7)` 作虚化背景。
+  - 横屏片源：宽度撑满卡片、按比例算高、垂直居中；上下区域用同封面 `NetImage(blur 28, dim 0.7)` 作虚化背景。评论弹层打开时改为按可用高度等比缩小并水平居中，保证整帧不被弹层或状态栏遮挡。
   - 竖屏/方形片源：按 cover 放大（`max(cardW/vw, cardH/vh)`），超出卡片部分由根 `Stack.clip(true)` 裁剪。
   - 比例未知时按整张卡片创建 surface，保证缓存卡先建立 surface 完成 prepare。
 - **无上下黑幕**：不再渲染任何渐变遮罩（旧 `scrims()` 已删除），文字仅靠 `textShadow` 与右侧按钮的玻璃圆底保证可读；封面虚化背景仅用于横屏片源留白，不是黑色渐层。
@@ -38,11 +38,11 @@
 - **收藏态刷新**：`@Builder favButton()` 无值参、内联读取 `@State isFav`（值参 `@Builder` 不会随状态刷新，是“收藏后心不变红”的根因）；收藏成功 `isFav = added` 后切换 `sys.symbol.heart_fill` + `C.flame` 并显示“已收藏”，同时 `Store.toggleFavorite` 持久化并 Toast。
 - 底部信息：`@作者`、标题（2 行）、分类·日期、`FLOW xx / yy`、进度条与“查看详情”。
 
-## 6. 评论弹层（仿抖音半屏）
+## 6. 评论弹层（半屏）
 
 - `bindSheet`：`height = commentsSheetHeight()`（卡片高度 × 0.70，vp；上方保留约 30% 画面）、`maskColor: Color.Transparent`（不压暗视频）、`dragBar: true`、`showClose: false`、背景 `0xFF0A0A0C`。
 - 结构：标题行（加载时“评论”，完成后“N 条评论” + 视频标题 + 关闭钮）→ 评论列表（`List` + `LazyForEach` + `CommentRow`，加载/空/错/重试四态）→ **底部固定输入栏**（`TextInput` + 发送；提交成功清空草稿，失败保留；发送中禁用并显示“发送中”）。评论加载用请求代次防竞态，提交走 `CommentService.post` 后重新拉取。
-- 打开弹层时隐藏卡片顶部/底部覆盖层（标题、静音、作者信息、操作栏），避免压住上方视频；横屏片源通过 `stageJustify()` 在弹层打开时改为 `FlexAlign.Start`，把 16:9 视频上移到顶部可见区；竖屏片源保持 cover，上方自然露出画面。
+- 打开弹层时隐藏卡片顶部/底部覆盖层（标题、静音、作者信息、操作栏），避免压住上方视频；横屏片源在弹层打开时由 `stageTopInset()`（`topAvoid + 10vp`）把顶沿让到状态栏下方，再按 `sheetStageMaxHeight()`（弹层顶沿 − 顶部安全区 − 12vp 间距）等比缩小并水平居中，整帧完整显示在状态栏与弹层之间；竖屏片源保持 cover，上方自然露出画面。
 - 视频播放不受 `sheetOpen` 影响（`shouldPlay()` 不包含该条件），打开评论时继续播放；弹层关闭后覆盖层与视频位置恢复。
 
 ## 7. 构建/检查
@@ -50,11 +50,11 @@
 - `devecocli check arkts`：0 error（仅既有权限/API 版本 warning，新增仅 `VIBRATE` 权限静态提示，权限已在 `module.json5` 声明）。
 - `devecocli build`：BUILD SUCCESSFUL（产物 `MrdsApp/entry/build/default/outputs/default/entry-default-signed.hap`）。
 - `node tools/lint_ui.mjs`：PASS（新增违规 0）。
-- `node tests/source_contracts.test.mjs`：PASS（新增 8 条抖音流契约：中间入口/AppStorage、Swiper 索引与补货、静默预加载/循环/自适应面、无黑幕 + Block 命中、评论弹层、收藏变色、PlayerEngine 扩展、SiteService.loadVideoUrls）。
+- `node tests/source_contracts.test.mjs`：PASS（新增 8 条短视频流契约：中间入口/AppStorage、Swiper 索引与补货、静默预加载/循环/自适应面、无黑幕 + Block 命中、评论弹层与状态栏避让、收藏变色、PlayerEngine 扩展、SiteService.loadVideoUrls）。
 
 ## 8. 真机验证（HUAWEI Mate 60 Pro / HarmonyOS 7.0.0.130）
 
-截图均在 `MrdsApp/screenshots/douyin/`（gitignored，仅本机证据）：
+截图均在 `MrdsApp/screenshots/shortvideo/`（gitignored，仅本机证据）：
 
 | 项 | 结果 | 证据 |
 | --- | --- | --- |
@@ -66,6 +66,7 @@
 | 单击暂停/继续 | PASS | `round16_paused.png`；日志 `state=paused` → `state=playing` |
 | 收藏后心变红 + “已收藏” + Toast | PASS | `round21_fav.png`、`round31_fav.png` |
 | 评论弹层约 70% 高、上方视频可见、底部输入栏固定 | PASS | `round26_comments.png`、`round28_comments.png` |
+| 评论弹层打开时横屏片源避让状态栏且整帧可见 | PASS | `r52_comments.png`：状态栏在虚化底上，视频完整落在状态栏下方与弹层上方之间、水平居中；`r52_comments_b.png` 视频区平均差 25.31 证明持续播放；`r52_closed.png` 关闭后恢复满宽 |
 | 评论打开期间视频继续播放 | PASS | `round28_comments.png` 与 `round28_comments_b.png` 上方画面变化（平均差 18.41），日志无 `state=paused` |
 | 关闭弹层后恢复覆盖层；点画面仍可暂停/继续 | PASS | 09:12:21 `paused` → 09:12:27 `playing` |
 | 静音按钮只切 volume 不触发暂停 | PASS | 日志 `volume=0.000` → `volume=1.000`，无 `paused` |
@@ -80,7 +81,7 @@
 ## 9. 已知限制
 
 - 横屏片源在竖屏卡片里按 16:9 完整显示（上下为虚化封面，不是视频铺满）；这是为了避开 HarmonyOS 7 的 `FIT_CROP` 方形裁切缺陷。
-- 抖音流每次从视频开头播放并循环，不接续详情页播放进度；不涉及离线缓存/下载。
+- 短视频流每次从视频开头播放并循环，不接续详情页播放进度；不涉及离线缓存/下载。
 - `PlayerEngine.setScaleByIndex(0)` + 自算播放面是当前设备实测方案；其他比例片源的极端宽高比可能仍有 1–2vp 取整误差。
 - 真机 UI 自动化受设备并行占用干扰较大，部分交互项待独立设备复测。
 
@@ -92,4 +93,4 @@
 - `MrdsApp/entry/src/main/ets/service/SiteService.ets`（`loadVideoUrls`）
 - `MrdsApp/entry/src/main/ets/model/Models.ets`（`ShortVideoItem`）
 - `MrdsApp/entry/src/main/ets/pages/Index.ets`（中间页签、AppStorage 状态）
-- `tests/source_contracts.test.mjs`（抖音流契约）
+- `tests/source_contracts.test.mjs`（短视频流契约）

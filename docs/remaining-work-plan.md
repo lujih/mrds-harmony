@@ -79,7 +79,7 @@
 
 ## 追加：视频页签移除（2026-12-10）
 
-- 删除 VideoTab 及 VideoStage/VideoOverlay/VideoActionRail/VideoMetaPanel/VideoTopTabs/DouyinStage/VideoFeedItem/CommentSheet/ShareSheet。
+- 删除 VideoTab 及 VideoStage/VideoOverlay/VideoActionRail/VideoMetaPanel/VideoTopTabs/LegacyFlowStage/VideoFeedItem/CommentSheet/ShareSheet。
 - 删除 shortvideo 官方样例目录与仅供其使用的媒体资源、InteractionStore。
 - 底栏收敛为首页/频道/搜索/我的四页签；详情内联与全屏播放（NativeVideo + player/AvPlayerController）保留。
 

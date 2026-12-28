@@ -14,7 +14,7 @@ import { MineTab } from '../view/MineTab';
 import { ShortVideoTab } from '../view/ShortVideoTab';
 
 /**
- * 首页容器：HdsNavigation 作为路由根视图，内容区是五个 HdsTabs 页签（抖音流入口居中）；
+ * 首页容器：HdsNavigation 作为路由根视图，内容区是五个 HdsTabs 页签（短视频流入口居中）；
  * 子页面（detail / category / list / settings / player）通过 routerMap 注册为 HdsNavDestination。
  *
  * 沉浸式布局（鸿蒙7 沉浸光感，HDS 方案B）：
@@ -44,7 +44,7 @@ struct Index {
   aboutToAppear(): void {
     Nav.bind(this.pageStack);
     MaterialPolicy.logStatus();
-    // 抖音流通过 AppStorage 感知「当前主 Tab」与「根内容是否被路由覆盖」：
+    // 短视频流通过 AppStorage 感知「当前主 Tab」与「根内容是否被路由覆盖」：
     // 跨 @Builder / TabContent 也可靠触发暂停/恢复。
     AppStorage.setOrCreate<number>('mainTabIndex', this.currentIndex);
     AppStorage.setOrCreate<boolean>('mainNavBarVisible', true);
@@ -85,7 +85,7 @@ struct Index {
     }
     .tabBar(this.tabBarStyle('频道', $r('sys.symbol.circle_grid_2x2')))
 
-    // 抖音流：入口固定在页签中间，竖向全屏短视频流由 ShortVideoTab 自绘完整沉浸内容
+    // 短视频流：入口固定在页签中间，竖向全屏短视频流由 ShortVideoTab 自绘完整沉浸内容
     TabContent() {
       ShortVideoTab()
     }
