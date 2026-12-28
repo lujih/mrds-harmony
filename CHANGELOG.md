@@ -2,6 +2,12 @@
 
 > 从 1.7.0 起按版本记录净变化。仓库自 1.7.0 起全量开源（GPL-3.0），此前内部迭代历史不再随公开源码树分发。
 
+## [1.9.0] - 2026-12-28（UI/UX 审查修复与抖音流）
+
+- **UI/UX 可读性与无障碍（P0–P2）**：移除小字缩放封顶并迁移字号令牌，关键触控热区统一到 ≥48vp；提升辅助文字与输入边框对比度，补全屏幕朗读语义；搜索改为推荐搜索与编辑精选词、频道改为固定目录；离线与诊断等破坏性操作增加二次确认；播放器首次进入增加手势引导与 48vp 快退/快进 10 秒按钮，接入系统减弱动效；宽屏与大字号布局优化。详见 [docs/UIUX-FIXES-2026-12-28.md](docs/UIUX-FIXES-2026-12-28.md)。
+- **抖音流**：底栏中间新增「视频」页签，竖向全屏短视频流；Swiper + LazyForEach 索引驱动，仅当前项播放、邻近卡片静默预加载并循环；支持单击暂停/继续、双击收藏、右侧收藏/评论/复制链接/查看详情，以及约 70% 高度的半屏评论弹层。详见 [docs/DOUYIN-FLOW.md](docs/DOUYIN-FLOW.md)。
+- **v1.9.0 发布事实**：versionCode 1000037 / versionName 1.9.0；`devecocli check arkts` 0 error（63 文件）、`npm run check` 全 PASS；release 模式构建成功并通过 `hap-sign-tool verify-app`，Mate 60 Pro 安装 release HAP 启动正常（`debug=false`，versionName=1.9.0 / versionCode=1000037）；GitHub Release 唯一资产 `Mrds-HarmonyOS-1.9.0.hap`，1,265,570 bytes，SHA-256 `25206fe7b57fb6851aade090b6dc7627191c32cf13f09716d0d820d594c6a8a7`。
+
 ## [1.8.11] - 2026-12-27（后台隐私保护与体验修正）
 
 - **修复最近任务仍显示页面内容**：v1.8.9 仅在 `HIDDEN` 回调里修改 `AppStorage` 遮罩，实测 ArkUI 下一帧晚于系统最近任务快照；且直接上滑进入多任务时窗口只进入 `PAUSED`（尚未 `HIDDEN`），因此卡片仍露出页面。现改为在直接上滑进入多任务（`PAUSED`）或切后台（`HIDDEN`）时临时调用 `setWindowPrivacyMode(true)`，由系统在最近任务卡片上显示「隐私保护中」遮罩；回到前台 `SHOWN/RESUMED` 与 `onForeground` 立即关闭，前台截屏、录屏恢复正常。

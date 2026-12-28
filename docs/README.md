@@ -1,6 +1,6 @@
 # 文档索引
 
-> 公开 Releases 最新为 **`v1.8.11`（后台隐私保护、离线管理增强与性能诊断）**；每个 Release 参考 Bika HarmonyOS 只上传一个版本化 HAP。`docs/deep-review-2026-12-14/` 保留修复前审查基线与 1.7.0/1.7.1 修复记录；播放器架构见 [PLAYER-1.8.0.md](PLAYER-1.8.0.md)，后续版本修复与站点适配见下方文档索引；历史内部日志、抓取截图和过时调研不随公开仓库分发。
+> 公开 Releases 最新为 **`v1.9.0`（UI/UX 审查修复与抖音流）**；每个 Release 参考 Bika HarmonyOS 只上传一个版本化 HAP。`docs/deep-review-2026-12-14/` 保留修复前审查基线与 1.7.0/1.7.1 修复记录；播放器架构见 [PLAYER-1.8.0.md](PLAYER-1.8.0.md)，后续版本修复与站点适配见下方文档索引；历史内部日志、抓取截图和过时调研不随公开仓库分发。
 
 ## 当前文档（改代码时同步维护）
 
@@ -27,8 +27,8 @@
 | [IMMERSIVE-MATERIAL-1.8.6.md](IMMERSIVE-MATERIAL-1.8.6.md) | **v1.8.6 当前公开最新 / 1000031**：应用级enable+能力分级MaterialPolicy；原生Toggle systemMaterial品牌降级；HDS底部页签保留IMMERSIVE+ADAPTIVE；功耗边界与真机日志 |
 | [COMPAT-API20-1.8.6.md](COMPAT-API20-1.8.6.md) | **v1.8.6 当前公开最新 向下兼容整改**：compatible 6.0.0(20)保留target26；HDS页签/材质/AVDownloader/亮度版本守卫；不申请商店签名；旧系统真机与正式Release工具链仍待补齐 |
 | [DOWNLOAD-REDESIGN-1.8.6.md](DOWNLOAD-REDESIGN-1.8.6.md) | **v1.8.6 当前公开最新 下载中心重构**：联网调研成熟离线做法+AVDownloaderManager官方约束；串行队列/Wi-Fi策略/暂停恢复/持久复制/应用内管理/离线播放；真机Wi-Fi限制与Beta源拒绝限制如实记录 |
-| [DOUYIN-FLOW.md](DOUYIN-FLOW.md) | **抖音流（已合并 main，待下一版本发布）**：中间「视频」页签入口、竖向 Swiper + 索引驱动、静默预加载/循环、自适应播放面、半屏评论弹层、交互细节与真机验收记录 |
-| [UIUX-FIXES-2026-12-28.md](UIUX-FIXES-2026-12-28.md) | **UI/UX 审查修复（已合并 main，待下一版本发布）**：字号/触控热区/对比度/无障碍/播放器引导/宽屏等 P0–P2 修复与剩余实机验证项 |
+| [DOUYIN-FLOW.md](DOUYIN-FLOW.md) | **抖音流（v1.9.0）**：中间「视频」页签入口、竖向 Swiper + 索引驱动、静默预加载/循环、自适应播放面、半屏评论弹层、交互细节与真机验收记录 |
+| [UIUX-FIXES-2026-12-28.md](UIUX-FIXES-2026-12-28.md) | **UI/UX 审查修复（v1.9.0）**：字号/触控热区/对比度/无障碍/播放器引导/宽屏等 P0–P2 修复与剩余实机验证项 |
 | [TESTING.md](TESTING.md) | 测试入口、真实基线、更新检查/播放器行为测试、必跑真机清单 |
 | [RELEASE.md](RELEASE.md) | 版本不可变、release 构建/签名、GitHub Release 发包步骤 |
 | [distribution.md](distribution.md) | 发布流程已迁移到 RELEASE.md 的入口说明 |

@@ -25,13 +25,13 @@
 
 ## 下载
 
-当前公开版本 **v1.8.11**（versionCode `1000036`）。
+当前公开版本 **v1.9.0**（versionCode `1000037`）。
 
 | 文件 | 大小 | SHA-256 |
 | --- | --- | --- |
-| [`Mrds-HarmonyOS-1.8.11.hap`](https://github.com/lujih/mrds-harmony/releases/download/v1.8.11/Mrds-HarmonyOS-1.8.11.hap) | 1,129,961 bytes（1.08 MB） | `64e32bb0aa84338e83e2463c4312bd42f864b9bb58b4708b67debb8414c31eea` |
+| [`Mrds-HarmonyOS-1.9.0.hap`](https://github.com/lujih/mrds-harmony/releases/download/v1.9.0/Mrds-HarmonyOS-1.9.0.hap) | 1,265,570 bytes（1.21 MB） | `25206fe7b57fb6851aade090b6dc7627191c32cf13f09716d0d820d594c6a8a7` |
 
-[GitHub 发布页](https://github.com/lujih/mrds-harmony/releases/tag/v1.8.11) · [全部版本](https://github.com/lujih/mrds-harmony/releases) · 历史版本见 [CHANGELOG.md](CHANGELOG.md)
+[GitHub 发布页](https://github.com/lujih/mrds-harmony/releases/tag/v1.9.0) · [全部版本](https://github.com/lujih/mrds-harmony/releases) · 历史版本见 [CHANGELOG.md](CHANGELOG.md)
 
 > 公开 HAP 为 `debug=false / buildMode=release` 的 release 构建，由维护者本地**调试证书**签名，只适用于已注册调试设备；其他设备请在 DevEco Studio 中用自己的证书重签。升级需保持相同签名。
 >
@@ -48,7 +48,7 @@ Mrds HarmonyOS（`com.mrds.app`）是一个使用 **ArkTS / ArkUI** 原生构建
 - **浏览**：首页信息流、20 个频道、关键词搜索、下拉刷新、分页加载与跨页去重。
 - **详情**：标题/元信息/正文图文按原顺序渲染，正文内链可跳转站内文章或系统浏览器，图集懒加载全屏浏览，相关推荐，站点评论（拉取、提交、楼中楼分段展开）。
 - **播放**：自研播控与手势层；0.5×–3.0× 倍速、适应/铺满/拉伸、双击 ±10s、横滑 seek、左侧亮度、右侧系统音量、长按 2× 临时倍速、锁定、横竖屏切换、毫秒级续播。
-- **短视频流（已合并 main，待下一版本发布）**：底栏中间「视频」页签进入竖向全屏视频流；Swiper 索引驱动仅当前播放、相邻卡片静默预加载、循环播放；单击暂停/继续、双击收藏并播放爱心动画、顶部静音、右侧收藏/评论/复制链接/查看详情；评论以约 70% 高度的半屏弹层展示，上方保留视频画面并继续播放。详见 [docs/DOUYIN-FLOW.md](docs/DOUYIN-FLOW.md)。
+- **短视频流**：底栏中间「视频」页签进入竖向全屏视频流；Swiper 索引驱动仅当前播放、相邻卡片静默预加载、循环播放；单击暂停/继续、双击收藏并播放爱心动画、顶部静音、右侧收藏/评论/复制链接/查看详情；评论以约 70% 高度的半屏弹层展示，上方保留视频画面并继续播放。详见 [docs/DOUYIN-FLOW.md](docs/DOUYIN-FLOW.md)。
 - **离线**：图文离线缓存；视频下载中心（默认仅 Wi-Fi、串行队列、暂停/继续/重试/删除、软容量上限），多视频帖可按视频序号分别缓存与续播，完成后由本机回环 HLS 服务离线播放。
 - **本机数据**：收藏、稍后再看、历史、搜索记录、播放进度、代理与线路设置，全部保存在应用沙箱。
 - **线路**：发布页只解析「国内访问 / 海外访问」两条官方线路，支持自定义线路、HTTP 代理与逐条线路检测。
