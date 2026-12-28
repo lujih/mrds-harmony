@@ -78,6 +78,8 @@ export class PlayerEngine {
   private muted: boolean = false;
   private active: boolean = true;
   private pausedByInterrupt: boolean = false;
+  /** 短视频流等场景的循环播放开关：prepared 后写入 AVPlayer.loop，默认关闭。 */
+  private loopEnabled: boolean = false;
 
   constructor(onChange: () => void) {
     this.onChange = onChange;
@@ -218,7 +220,11 @@ export class PlayerEngine {
   // 启动 / 生命周期
   // ---------------------------------------------------------------------------
 
-  start(url: string, startMs: number, videoDir: string = ''): void {
+  /**
+   * @param autoPlay false 时仅创建 AVPlayer 并异步 prepare（静默预加载），
+   *   等待页面调用 play() 再起播；默认 true 与全屏播放器旧行为一致。
+   */
+  start(url: string, startMs: number, videoDir: string = '', autoPlay: boolean = true): void {
     if (this.disposed) {
       return;
     }
@@ -231,7 +237,7 @@ export class PlayerEngine {
     this.startMs = Number.isFinite(startMs) && startMs > 0 ? Math.round(startMs) : 0;
     this.startSeekIssued = false;
     this.prepareStarted = false;
-    this.intentPlaying = true;
+    this.intentPlaying = autoPlay;
     this.phase = PlayerPhase.LOADING;
     this.errorCode = 0;
     this.errorMessage = '';
@@ -647,6 +653,7 @@ export class PlayerEngine {
     this.applyScale(p);
     this.applyVolume(p);
     this.applyStoredSpeed(p);
+    this.applyLoop(p);
     const resumeAt: number = this.startMs;
     this.startMs = 0;
     const shouldResume: boolean = resumeAt >= 3000 && this.durationMs > 0 &&
@@ -1046,6 +1053,28 @@ export class PlayerEngine {
       this.applyScale(p);
     }
     this.notify();
+  }
+
+  /** 短视频流循环播放：AVPlayer.loop 仅在 prepared 及之后可写，提前设置会在 onPrepared 应用。 */
+  setLoop(enabled: boolean): void {
+    this.loopEnabled = enabled;
+    const p: media.AVPlayer | null = this.player;
+    if (p !== null) {
+      this.applyLoop(p);
+    }
+  }
+
+  private applyLoop(p: media.AVPlayer): void {
+    const state: string = p.state;
+    if (state !== 'prepared' && state !== 'playing' && state !== 'paused' && state !== 'completed') {
+      return;
+    }
+    try {
+      p.loop = this.loopEnabled;
+    } catch (e) {
+      const err: BusinessError = e as BusinessError;
+      this.log('setLoop failed code=' + (err.code ?? -1).toString());
+    }
   }
 
   private applyScale(p: media.AVPlayer): void {

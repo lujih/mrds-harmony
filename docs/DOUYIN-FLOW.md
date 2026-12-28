@@ -1,0 +1,95 @@
+# 抖音流（竖向全屏短视频流）
+
+> 已合并 main（基于 v1.8.9 开发，当前待下一版本发布）。新增在底栏中间的「视频」页签，不改变既有详情/播放器行为；尚未提升版本号。
+
+## 1. 入口与导航
+
+- `HdsTabs` 五个页签：首页 / 频道 / **视频** / 搜索 / 我的，视频位于中间（索引 2，`tabBarStyle('视频', play_round_rectangle_fill)`）。
+- `Index` 在 `AppStorage` 写入 `mainTabIndex`（当前主 Tab）与 `mainNavBarVisible`（HdsNavigation 根内容是否可见，`onNavBarStateChange` 同步）；`ShortVideoTab` 以 `@StorageProp` 监听，`isActive() = mainTabIndex === 2 && mainNavBarVisible`。切走 Tab 或进入详情等上层路由时卡片暂停；返回后自动恢复播放。
+- HomeTab 搜索入口改为 `switchTo(3)` 以匹配新的页签索引；其他既有跳转不变。
+
+## 2. 数据加载（`view/ShortVideoTab.ets`）
+
+- 候选来源：`FeedService.loadHome(page)` 分页 → 按 id 去重进入候选队列；逐条调用 `SiteService.loadVideoUrls(candidate.url)`（轻量请求详情并只解析视频地址，不解析整篇正文；HLS 地址带时效签名）。
+- 无视频的帖子跳过，单页连续扫描上限 `SHORT_VIDEO_SCAN_CAP = 24`；有视频的构造 `ShortVideoItem`（`Models.ets`）追加进 `ShortVideoSource`（`IDataSource` + `LazyForEach`）。
+- 缓冲预取：`SHORT_VIDEO_AHEAD = 3`，当前项之后至少 3 条可播；候选低位时提前加载下一页。加载失败保留进度并给出“重试”（首屏错误卡 / 顶部“下一条加载失败 · 点击重试”胶囊）。
+- `pump()` 以 generation 防竞态；`!isActive()` 时立即停止补货。
+
+## 3. 播放与预加载（`view/ShortVideoCard.ets` + `player/PlayerEngine.ets`）
+
+- 竖向 `Swiper`：`.vertical(true)` + `LazyForEach` + `.cachedCount(1)`；`.onAnimationStart` 在动效开始即按 `targetIndex` 调用 `applySwiperIndex`（`.onChange` 兜底）。
+- 每张卡片独立 `XComponent(SURFACE)` + 独立 `PlayerEngine`：`aboutToAppear` 时 `setLoop(true)`、`setVolume(muted?0:1)`、`start(videoUrl, 0, '', false)` 静默预加载（`PlayerEngine.start` 新增可选 `autoPlay: boolean = true`，PlayerPage 旧调用不变；prepared 后无意图播放则停在 PAUSED）。
+- `shouldPlay()` = `index === curIndex && active && !privacyMask && !userPaused && phase !== ERROR`；`applyPlaybackState()` 只在应当播放时 `play()`，其余（离开当前项 / 切 Tab / 进详情 / 后台隐私遮罩 / 用户暂停）一律 `pause()`。相邻缓存卡只 prepared 不播放。
+- 循环：`PlayerEngine.setLoop/setLoop` 在 prepared 后应用 `p.loop`。
+
+## 4. 画面适配
+
+- HarmonyOS 7 真机上 AVPlayer `VIDEO_SCALE_TYPE_FIT_CROP` 对竖屏 surface 上的横屏片源会裁成方形；因此引擎固定 `setScaleByIndex(0)`（SCALED_ASPECT），播放面尺寸由卡片自算（`stageWidth()/stageHeight()`，根据 AVPlayer 上报的片源宽高）：
+  - 横屏片源：宽度撑满卡片、按比例算高、垂直居中；上下区域用同封面 `NetImage(blur 28, dim 0.7)` 作虚化背景。
+  - 竖屏/方形片源：按 cover 放大（`max(cardW/vw, cardH/vh)`），超出卡片部分由根 `Stack.clip(true)` 裁剪。
+  - 比例未知时按整张卡片创建 surface，保证缓存卡先建立 surface 完成 prepare。
+- **无上下黑幕**：不再渲染任何渐变遮罩（旧 `scrims()` 已删除），文字仅靠 `textShadow` 与右侧按钮的玻璃圆底保证可读；封面虚化背景仅用于横屏片源留白，不是黑色渐层。
+
+## 5. 交互
+
+- 手势层（卡片内、控件之下）：单击暂停/继续（300ms 防抖）；双击在点击位置播放爱心爆闪动画并收藏（已收藏则只动画 + 触感）。
+- 右侧操作列：作者首字头像（进详情）、收藏、评论、复制链接；顶部右侧静音钮（跨卡片共享 `muted`，`@Prop` 下发到卡片引擎音量）。
+- **操作按钮命中**：静音、头像、查看详情、收藏、评论、复制链接均加 `hitTestBehavior(HitTestMode.Block)`——按钮自己消费点击，不穿透到底层手势层，避免点击按钮时误触发暂停。
+- **收藏态刷新**：`@Builder favButton()` 无值参、内联读取 `@State isFav`（值参 `@Builder` 不会随状态刷新，是“收藏后心不变红”的根因）；收藏成功 `isFav = added` 后切换 `sys.symbol.heart_fill` + `C.flame` 并显示“已收藏”，同时 `Store.toggleFavorite` 持久化并 Toast。
+- 底部信息：`@作者`、标题（2 行）、分类·日期、`FLOW xx / yy`、进度条与“查看详情”。
+
+## 6. 评论弹层（仿抖音半屏）
+
+- `bindSheet`：`height = commentsSheetHeight()`（卡片高度 × 0.70，vp；上方保留约 30% 画面）、`maskColor: Color.Transparent`（不压暗视频）、`dragBar: true`、`showClose: false`、背景 `0xFF0A0A0C`。
+- 结构：标题行（加载时“评论”，完成后“N 条评论” + 视频标题 + 关闭钮）→ 评论列表（`List` + `LazyForEach` + `CommentRow`，加载/空/错/重试四态）→ **底部固定输入栏**（`TextInput` + 发送；提交成功清空草稿，失败保留；发送中禁用并显示“发送中”）。评论加载用请求代次防竞态，提交走 `CommentService.post` 后重新拉取。
+- 打开弹层时隐藏卡片顶部/底部覆盖层（标题、静音、作者信息、操作栏），避免压住上方视频；横屏片源通过 `stageJustify()` 在弹层打开时改为 `FlexAlign.Start`，把 16:9 视频上移到顶部可见区；竖屏片源保持 cover，上方自然露出画面。
+- 视频播放不受 `sheetOpen` 影响（`shouldPlay()` 不包含该条件），打开评论时继续播放；弹层关闭后覆盖层与视频位置恢复。
+
+## 7. 构建/检查
+
+- `devecocli check arkts`：0 error（仅既有权限/API 版本 warning，新增仅 `VIBRATE` 权限静态提示，权限已在 `module.json5` 声明）。
+- `devecocli build`：BUILD SUCCESSFUL（产物 `MrdsApp/entry/build/default/outputs/default/entry-default-signed.hap`）。
+- `node tools/lint_ui.mjs`：PASS（新增违规 0）。
+- `node tests/source_contracts.test.mjs`：PASS（新增 8 条抖音流契约：中间入口/AppStorage、Swiper 索引与补货、静默预加载/循环/自适应面、无黑幕 + Block 命中、评论弹层、收藏变色、PlayerEngine 扩展、SiteService.loadVideoUrls）。
+
+## 8. 真机验证（HUAWEI Mate 60 Pro / HarmonyOS 7.0.0.130）
+
+截图均在 `MrdsApp/screenshots/douyin/`（gitignored，仅本机证据）：
+
+| 项 | 结果 | 证据 |
+| --- | --- | --- |
+| 中间“视频”页签入口，5 页签 | PASS | `round2.png`、`round20_feed.png` |
+| 首屏竖向流、横屏片源 16:9 居中 + 虚化封面、操作栏和信息栏 | PASS | `round20_feed.png` |
+| 去掉上下黑幕（无渐变遮罩） | PASS | `round20_feed.png`（与旧 `round12_play.png` 对比） |
+| 相邻卡片静默预加载、仅当前项播放 | PASS | 日志 `prepared` 两路、只有卡 0 `state=playing` |
+| 竖滑换片、横竖片源自适应、循环与预取续页 | PASS | `round13_swipe.png`、`round15_swipe_preloaded.png`、`round9_adaptive.png` |
+| 单击暂停/继续 | PASS | `round16_paused.png`；日志 `state=paused` → `state=playing` |
+| 收藏后心变红 + “已收藏” + Toast | PASS | `round21_fav.png`、`round31_fav.png` |
+| 评论弹层约 70% 高、上方视频可见、底部输入栏固定 | PASS | `round26_comments.png`、`round28_comments.png` |
+| 评论打开期间视频继续播放 | PASS | `round28_comments.png` 与 `round28_comments_b.png` 上方画面变化（平均差 18.41），日志无 `state=paused` |
+| 关闭弹层后恢复覆盖层；点画面仍可暂停/继续 | PASS | 09:12:21 `paused` → 09:12:27 `playing` |
+| 静音按钮只切 volume 不触发暂停 | PASS | 日志 `volume=0.000` → `volume=1.000`，无 `paused` |
+| 切换 Tab 暂停/恢复（AppStorage `mainTabIndex`） | PASS | 日志 09:15:22 `paused` → 09:15:24 `playing` |
+| 进入详情页 → 返回后恢复播放（`mainNavBarVisible`） | PASS | `round32_detail.png`、`round33_back.png`/`round37_back_fav.png`；日志 09:15:37 `paused` → 09:15:44 `playing` |
+| 收藏状态跨 Tab / 详情返回保持 | PASS | 截图采样 `s1_fav`0.499 → `s2_tab`0.499 → `s3_detail`0.581 → `s4_back`0.499（红色占比） |
+| 双击收藏并播放爱心动画 | PASS | `double_tap_anim.jpeg`（大爱心 + 收藏钮变红“已收藏”） |
+| 评论发送、后台隐私遮罩、连续滑动多页与预加载时延 ≤230ms | 未在最新构建复测 | 逻辑已实现并编译通过；未向站点提交真实评论 |
+
+> 设备为多工作区共享（`192.168.3.198:39477`），另一 worktree 会反复卸载安装 1.8.11，导致部分验证在旧/新构建间切换；`devecocli run` 偶发 `FAIL_CRASH` 是拉到了 2026-12-22 的旧 appfreeze 日志误报，真实判断看前台 App 与截图/`hilog`。
+
+## 9. 已知限制
+
+- 横屏片源在竖屏卡片里按 16:9 完整显示（上下为虚化封面，不是视频铺满）；这是为了避开 HarmonyOS 7 的 `FIT_CROP` 方形裁切缺陷。
+- 抖音流每次从视频开头播放并循环，不接续详情页播放进度；不涉及离线缓存/下载。
+- `PlayerEngine.setScaleByIndex(0)` + 自算播放面是当前设备实测方案；其他比例片源的极端宽高比可能仍有 1–2vp 取整误差。
+- 真机 UI 自动化受设备并行占用干扰较大，部分交互项待独立设备复测。
+
+## 10. 关键文件
+
+- `MrdsApp/entry/src/main/ets/view/ShortVideoTab.ets`（页签容器、数据泵、Swiper）
+- `MrdsApp/entry/src/main/ets/view/ShortVideoCard.ets`（单卡：播放、画面、手势、评论弹层、收藏）
+- `MrdsApp/entry/src/main/ets/player/PlayerEngine.ets`（`start(..., autoPlay)`、`setLoop`）
+- `MrdsApp/entry/src/main/ets/service/SiteService.ets`（`loadVideoUrls`）
+- `MrdsApp/entry/src/main/ets/model/Models.ets`（`ShortVideoItem`）
+- `MrdsApp/entry/src/main/ets/pages/Index.ets`（中间页签、AppStorage 状态）
+- `tests/source_contracts.test.mjs`（抖音流契约）

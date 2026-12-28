@@ -251,6 +251,15 @@ export class SiteService {
 
   // ---------------- 详情 ----------------
 
+  /**
+   * 短视频流专用：只解析详情页 dplayer 中的视频地址，不构建正文块。
+   * 详情页必须实时请求（视频地址带时效签名），复用旧 HTML 会导致起播失败。
+   */
+  static async loadVideoUrls(url: string): Promise<string[]> {
+    const html: string = await SiteService.request(SiteService.pathOf(url), true, false);
+    return SiteService.videoUrlsOf(html);
+  }
+
   static async loadDetail(url: string): Promise<PostDetail> {
     const detailRules: DetailRules = ParserConfig.get().detail;
     // 详情禁用 24h HTML 缓存回退：失败时交给 OfflineService 的本地图文

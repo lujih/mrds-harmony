@@ -11,9 +11,10 @@ import { HomeTab } from '../view/HomeTab';
 import { CategoryTab } from '../view/CategoryTab';
 import { SearchTab } from '../view/SearchTab';
 import { MineTab } from '../view/MineTab';
+import { ShortVideoTab } from '../view/ShortVideoTab';
 
 /**
- * 首页容器：HdsNavigation 作为路由根视图，内容区是四个 HdsTabs 页签；
+ * 首页容器：HdsNavigation 作为路由根视图，内容区是五个 HdsTabs 页签（抖音流入口居中）；
  * 子页面（detail / category / list / settings / player）通过 routerMap 注册为 HdsNavDestination。
  *
  * 沉浸式布局（鸿蒙7 沉浸光感，HDS 方案B）：
@@ -32,6 +33,8 @@ import { MineTab } from '../view/MineTab';
 @Component
 struct Index {
   @State currentIndex: number = 0;
+  /** HdsNavigation 根内容是否可见：被详情等路由覆盖时为 false，避免页签内视频在后台出声 */
+  @State navBarVisible: boolean = true;
   @StorageProp('ageAccepted') ageAccepted: boolean = false;
   @StorageProp('bottomAvoid') bottomAvoid: number = 0;
   private tabs: HdsTabsController = new HdsTabsController();
@@ -41,10 +44,15 @@ struct Index {
   aboutToAppear(): void {
     Nav.bind(this.pageStack);
     MaterialPolicy.logStatus();
+    // 抖音流通过 AppStorage 感知「当前主 Tab」与「根内容是否被路由覆盖」：
+    // 跨 @Builder / TabContent 也可靠触发暂停/恢复。
+    AppStorage.setOrCreate<number>('mainTabIndex', this.currentIndex);
+    AppStorage.setOrCreate<boolean>('mainNavBarVisible', true);
   }
 
   private switchTo(index: number): void {
     this.currentIndex = index;
+    AppStorage.setOrCreate<number>('mainTabIndex', index);
     this.tabs.changeIndex(index);
   }
 
@@ -58,7 +66,7 @@ struct Index {
     TabContent() {
       HomeTab({
         onOpenSearch: () => {
-          this.switchTo(2);
+          this.switchTo(3);
         },
         onOpenChannels: () => {
           this.switchTo(1);
@@ -76,6 +84,12 @@ struct Index {
       CategoryTab()
     }
     .tabBar(this.tabBarStyle('频道', $r('sys.symbol.circle_grid_2x2')))
+
+    // 抖音流：入口固定在页签中间，竖向全屏短视频流由 ShortVideoTab 自绘完整沉浸内容
+    TabContent() {
+      ShortVideoTab()
+    }
+    .tabBar(this.tabBarStyle('视频', $r('sys.symbol.play_round_rectangle_fill')))
 
     TabContent() {
       SearchTab()
@@ -119,6 +133,7 @@ struct Index {
             .width('100%')
             .onChange((index: number) => {
               this.currentIndex = index;
+              AppStorage.setOrCreate<number>('mainTabIndex', index);
             })
           } else {
             // API 20~22：不调用 API 23 的 barFloatingStyle/hdsMaterial，降级为 HDS Tabs 基础页签栏。
@@ -132,6 +147,7 @@ struct Index {
             .width('100%')
             .onChange((index: number) => {
               this.currentIndex = index;
+              AppStorage.setOrCreate<number>('mainTabIndex', index);
             })
           }
         }
@@ -146,6 +162,10 @@ struct Index {
       .mode(NavigationMode.Stack)
       .width('100%')
       .height('100%')
+      .onNavBarStateChange((isVisible: boolean) => {
+        this.navBarVisible = isVisible;
+        AppStorage.setOrCreate<boolean>('mainNavBarVisible', isVisible);
+      })
 
       if (!this.ageAccepted) {
         this.ageGate()

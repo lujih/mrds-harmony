@@ -107,3 +107,50 @@ export interface CommentItem {
   /** 原始楼中楼总数：children 为展示裁剪后的前若干条时用它显示真实条数 */
   childTotal?: number;
 }
+
+/**
+ * 抖音流（竖向全屏视频流）条目：列表页元信息 + 详情页解析出的可播放地址。
+ * 只有确认带视频的条目才会进入视频流数据源，图集/公告在加载阶段被过滤。
+ */
+export class ShortVideoItem {
+  id: string = '';
+  url: string = '';
+  title: string = '';
+  cover: string = '';
+  author: string = '';
+  dateText: string = '';
+  dateIso: string = '';
+  categories: string = '';
+  videoUrl: string = '';
+  videoCount: number = 1;
+
+  static fromPost(item: PostItem, videoUrl: string, videoCount: number): ShortVideoItem {
+    const out: ShortVideoItem = new ShortVideoItem();
+    out.id = item.id;
+    out.url = item.url;
+    out.title = item.title;
+    out.cover = item.cover;
+    out.author = item.author;
+    out.dateText = item.dateText;
+    out.dateIso = item.dateIso;
+    out.categories = item.categories;
+    out.videoUrl = videoUrl;
+    out.videoCount = videoCount > 0 ? videoCount : 1;
+    return out;
+  }
+
+  postItem(): PostItem {
+    const out: PostItem = {
+      id: this.id,
+      url: this.url,
+      title: this.title,
+      cover: this.cover,
+      author: this.author,
+      dateText: this.dateText,
+      dateIso: this.dateIso,
+      categories: this.categories,
+      badge: ''
+    };
+    return out;
+  }
+}
