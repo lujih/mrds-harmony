@@ -28,19 +28,19 @@ export struct AmbientGlow {
         .height(380)
         .borderRadius(190)
         .backgroundColor(Light.glowFlame)
-        .blur(120)
-        .opacity(0.5)
-        .position({ x: '58%', y: -280 })
+        .blur(160)
+        .opacity(0.35)
+        .position({ x: '64%', y: -320 })
 
       // 琥珀辅光（左上）：与主光同暖色系，只作光照方向的第二提示
       Row()
-        .width(280)
-        .height(280)
-        .borderRadius(140)
+        .width(260)
+        .height(260)
+        .borderRadius(C.pill)
         .backgroundColor(Light.glowAmber)
-        .blur(110)
-        .opacity(0.6)
-        .position({ x: -170, y: -170 })
+        .blur(150)
+        .opacity(0.25)
+        .position({ x: -190, y: -200 })
 
       // 下半屏渐隐：把光晕收回地面色，长列表下半截不漂浮
       Column()
@@ -81,7 +81,7 @@ export struct GlassPanel {
       color: { top: Light.specLine, right: Light.glassLine, bottom: Light.glassLine, left: Light.glassLine }
     })
     .borderRadius(this.radius)
-    .shadow({ radius: 26, color: Light.cardShadow, offsetX: 0, offsetY: 10 })
+    .shadow({ radius: 14, color: Light.cardShadow, offsetX: 0, offsetY: 4 })
     .clip(true)
   }
 }
@@ -101,13 +101,15 @@ export struct RoundBackButton {
     .borderRadius(20)
     .backgroundColor(Light.chipBg)
     .backgroundBlurStyle(BlurStyle.COMPONENT_THICK)
-    .border({ width: 1, color: Light.glassLine })
+    .border({ width: 1, color: Light.glassLineStrong })
     .stateStyles({
       pressed: {
         .backgroundColor(Light.pressed)
       }
     })
     .accessibilityText('返回')
+    .accessibilityRole(AccessibilityRoleType.BACK_BUTTON)
+    .responseRegion({ x: -4, y: -4, width: 48, height: 48 })
     .onClick(() => {
       this.onTap();
     })

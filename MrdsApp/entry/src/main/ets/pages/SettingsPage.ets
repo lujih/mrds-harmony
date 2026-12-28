@@ -2,6 +2,7 @@ import { HdsNavDestination } from '@kit.UIDesignKit';
 import { AmbientGlow, GlassPanel, RoundBackButton } from '../view/LightChrome';
 import { SettingsSwitchPill } from '../view/SettingsSwitchPill';
 import { C, Light } from '../common/Theme';
+import { Layout } from '../common/Layout';
 import { HttpCache } from '../service/HttpCache';
 import { OfflineService } from '../service/OfflineService';
 import { VideoDownloadService } from '../service/VideoDownloadService';
@@ -61,6 +62,7 @@ export struct SettingsPage {
   @State routeLatency: string = '';
   /** 当前按下的设置项 key；显式触摸状态机清零，杜绝 pressed 覆膜滞留泛白。 */
   @State pressedRow: string = '';
+  @State sidePad: number = 0;
   @State batchCacheRunning: boolean = false;
   @State batchCacheDone: number = 0;
   @State batchCacheTotal: number = 0;
@@ -350,7 +352,7 @@ export struct SettingsPage {
               }
             }
             .width('100%')
-            .padding({ left: C.pageH, right: C.pageH })
+            .padding({ left: C.pageH + this.sidePad, right: C.pageH + this.sidePad })
 
             // ——— 播放与隐私
             this.groupLabel('播放与隐私', '前台体验与最近任务保护', false)
@@ -376,7 +378,7 @@ export struct SettingsPage {
               }
             }
             .width('100%')
-            .padding({ left: C.pageH, right: C.pageH })
+            .padding({ left: C.pageH + this.sidePad, right: C.pageH + this.sidePad })
 
             // ——— 离线与存储
             this.groupLabel('离线与存储', '下载内容与页面缓存', false)
@@ -414,7 +416,7 @@ export struct SettingsPage {
               }
             }
             .width('100%')
-            .padding({ left: C.pageH, right: C.pageH })
+            .padding({ left: C.pageH + this.sidePad, right: C.pageH + this.sidePad })
 
             // ——— 数据与维护
             this.groupLabel('数据与维护', '本机记录、解析规则与诊断', false)
@@ -454,25 +456,23 @@ export struct SettingsPage {
               }
             }
             .width('100%')
-            .padding({ left: C.pageH, right: C.pageH })
+            .padding({ left: C.pageH + this.sidePad, right: C.pageH + this.sidePad })
 
             // 版权声明：只做页脚说明，不占分组行
             Column({ space: 6 }) {
               Text('每日大赛 HarmonyOS 原生客户端：ArkTS + ArkUI 构建界面，AVPlayer 原生解码站点 HLS 视频流，列表与详情由站点页面实时解析，无 WebView 容器。')
-                .fontSize(12)
+                .fontSize(C.fsMicro)
                 .lineHeight(19)
                 .fontColor(C.muted)
-                .maxFontScale(1.2)
                 .width('100%')
               Text('内容版权归「每日大赛」站点及原作者所有；本客户端仅提供浏览能力。')
-                .fontSize(12)
+                .fontSize(C.fsMicro)
                 .lineHeight(19)
                 .fontColor(C.faint)
-                .maxFontScale(1.2)
                 .width('100%')
             }
             .width('100%')
-            .padding({ left: 20, right: 20, top: 14 })
+            .padding({ left: C.pageH + this.sidePad, right: C.pageH + this.sidePad, top: 14 })
             .alignItems(HorizontalAlign.Start)
           }
           .width('100%')
@@ -491,6 +491,12 @@ export struct SettingsPage {
       .width('100%')
       .height('100%')
       .backgroundColor(C.ground)
+      .onAreaChange((_oldArea: Area, newArea: Area) => {
+        const width: number = Number(newArea.width);
+        if (width > 0) {
+          this.sidePad = Layout.sidePad(width);
+        }
+      })
     }
     .hideTitleBar(true)
     .ignoreLayoutSafeArea([LayoutSafeAreaType.SYSTEM], [LayoutSafeAreaEdge.TOP])
@@ -658,16 +664,16 @@ export struct SettingsPage {
       })
 
       Text('设置')
-        .fontSize(22)
+        .fontSize(C.fsHero)
         .fontWeight(800)
         .letterSpacing(-0.5)
         .fontColor(C.paper)
-        .maxLines(1)
+        .maxLines(2)
         .layoutWeight(1)
     }
     .width('100%')
     .height(60 + this.topInset())
-    .padding({ left: 16, right: C.pageH, top: this.topInset() })
+    .padding({ left: 16 + this.sidePad, right: C.pageH + this.sidePad, top: this.topInset() })
     .backgroundColor(Light.glassStrong)
     .backgroundBlurStyle(BlurStyle.COMPONENT_THICK)
     .border({ width: { bottom: 1 }, color: { bottom: Light.glassLine } })
@@ -683,21 +689,19 @@ export struct SettingsPage {
   groupLabel(label: string, desc: string, first: boolean) {
     Column({ space: 3 }) {
       Text(label)
-        .fontSize(16)
+        .fontSize(C.fsBody)
         .fontWeight(700)
         .fontColor(C.paper)
-        .maxLines(1)
-        .maxFontScale(1.2)
+        .maxLines(2)
       Text(desc)
-        .fontSize(12.5)
+        .fontSize(C.fsSub)
         .fontColor(C.muted)
-        .maxLines(1)
+        .maxLines(2)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
-        .maxFontScale(1.2)
     }
     .width('100%')
     .alignItems(HorizontalAlign.Start)
-    .padding({ left: C.pageH, right: C.pageH, top: first ? 14 : 28, bottom: 10 })
+    .padding({ left: C.pageH + this.sidePad, right: C.pageH + this.sidePad, top: first ? 14 : 28, bottom: 10 })
   }
 
   /**
@@ -723,38 +727,36 @@ export struct SettingsPage {
       Row({ space: 12 }) {
         Column({ space: 4 }) {
           Text(title)
-            .fontSize(15)
+            .fontSize(C.fsBodySm)
             .fontWeight(600)
             .letterSpacing(-0.1)
             .fontColor(C.paper)
-            .maxLines(1)
+            .maxLines(2)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
-            .maxFontScale(1.2)
           Text(subOf())
-            .fontSize(12.5)
+            .fontSize(C.fsSub)
             .fontColor(C.muted)
-            .maxLines(1)
+            .maxLines(2)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
-            .maxFontScale(1.2)
         }
         .alignItems(HorizontalAlign.Start)
         .layoutWeight(1)
 
         Text(actionOf())
-          .fontSize(13)
+          .fontSize(C.fsSub)
           .fontWeight(600)
           .fontColor(danger ? Light.warnInk : C.paper)
-          .maxLines(1)
-          .maxFontScale(1.2)
+          .maxLines(2)
       }
       .width('100%')
-      .height(60)
+      .constraintSize({ minHeight: 64 })
       .padding({ left: 18, right: 18 })
       .backgroundColor(this.pressedRow === 'plain:' + title ? Light.pressed : 0x00000000)
       .onTouch((event: TouchEvent) => {
         this.trackRowPress('plain:' + title, event);
       })
       .accessibilityText(title + '，' + actionOf())
+      .accessibilityRole(AccessibilityRoleType.BUTTON)
       .onClick(() => {
         this.releaseRowPress();
         onTap();
@@ -781,25 +783,23 @@ export struct SettingsPage {
       Row({ space: 12 }) {
         Column({ space: 4 }) {
           Text(title)
-            .fontSize(15)
+            .fontSize(C.fsBodySm)
             .fontWeight(600)
             .letterSpacing(-0.1)
             .fontColor(C.paper)
-            .maxLines(1)
+            .maxLines(2)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
-            .maxFontScale(1.2)
           Text(subOf())
-            .fontSize(12.5)
+            .fontSize(C.fsSub)
             .fontColor(C.muted)
-            .maxLines(1)
+            .maxLines(2)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
-            .maxFontScale(1.2)
         }
         .alignItems(HorizontalAlign.Start)
         .layoutWeight(1)
       }
       .width('100%')
-      .height(60)
+      .constraintSize({ minHeight: 64 })
       .padding({ left: 18, right: 18 })
       .accessibilityText(title + '：' + subOf())
     }
@@ -823,18 +823,16 @@ export struct SettingsPage {
       Row({ space: 12 }) {
         Column({ space: 4 }) {
           Text(title)
-            .fontSize(15)
+            .fontSize(C.fsBodySm)
             .fontWeight(600)
             .letterSpacing(-0.1)
             .fontColor(C.paper)
-            .maxLines(1)
-            .maxFontScale(1.2)
+            .maxLines(2)
           Text(subOf())
-            .fontSize(12.5)
+            .fontSize(C.fsSub)
             .fontColor(C.muted)
-            .maxLines(1)
+            .maxLines(2)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
-            .maxFontScale(1.2)
         }
         .alignItems(HorizontalAlign.Start)
         .layoutWeight(1)
@@ -842,13 +840,15 @@ export struct SettingsPage {
         SettingsSwitchPill({ isOn: isOnOf() })
       }
       .width('100%')
-      .height(60)
+      .constraintSize({ minHeight: 64 })
       .padding({ left: 18, right: 18 })
       .backgroundColor(this.pressedRow === 'switch:' + title ? Light.pressed : 0x00000000)
       .onTouch((event: TouchEvent) => {
         this.trackRowPress('switch:' + title, event);
       })
       .accessibilityText(title + '，' + (isOnOf() ? '已开启' : '已关闭'))
+      .accessibilityRole(AccessibilityRoleType.SWITCH)
+      .accessibilityChecked(isOnOf())
       .onClick(() => {
         this.releaseRowPress();
         onTap();
@@ -869,18 +869,16 @@ export struct SettingsPage {
     Row({ space: 12 }) {
       Column({ space: 4 }) {
         Text(this.lineTitle())
-          .fontSize(12.5)
+          .fontSize(C.fsSub)
           .fontColor(C.muted)
-          .maxLines(1)
-          .maxFontScale(1.2)
+          .maxLines(2)
         Text(this.displayBase().replace('https://', ''))
-          .fontSize(17)
+          .fontSize(C.fsTitle)
           .fontWeight(700)
           .fontFeature('"tnum" 1')
           .fontColor(C.paper)
-          .maxLines(1)
+          .maxLines(2)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
-          .maxFontScale(1.2)
       }
       .alignItems(HorizontalAlign.Start)
       .layoutWeight(1)
@@ -893,25 +891,25 @@ export struct SettingsPage {
             .borderRadius(3)
             .backgroundColor(C.flame)
           Text('当前')
-            .fontSize(12)
+            .fontSize(C.fsMicro)
             .fontWeight(700)
             .fontColor(Light.flameTintInk)
-            .maxFontScale(1.2)
-            .maxLines(1)
+            .maxLines(2)
         }
         .alignItems(VerticalAlign.Center)
         .padding({ left: 9, right: 10, top: 4, bottom: 4 })
         .backgroundColor(Light.flameTintBg)
-        .border({ width: 1, color: Light.glassLine })
+        .border({ width: 1, color: Light.glassLineStrong })
         .borderRadius(C.pill)
 
         Text(this.probing ? '检测中' : '检测')
-          .fontSize(13)
+          .fontSize(C.fsSub)
           .fontWeight(600)
           .fontColor(C.paper)
-          .maxFontScale(1.2)
+          .constraintSize({ minHeight: 48, minWidth: 48 })
           .padding({ left: 8, top: 16, bottom: 16 })
           .accessibilityText('检测并修复全部线路')
+          .accessibilityRole(AccessibilityRoleType.BUTTON)
           .onClick(() => {
             this.probeAll();
           })
@@ -919,7 +917,7 @@ export struct SettingsPage {
       .alignItems(VerticalAlign.Center)
     }
     .width('100%')
-    .height(74)
+    .constraintSize({ minHeight: 74 })
     .padding({ left: 18, right: 18 })
     .accessibilityText('当前线路，' + this.displayBase().replace('https://', ''))
   }
@@ -930,19 +928,17 @@ export struct SettingsPage {
     Row({ space: 12 }) {
       Column({ space: 3 }) {
         Text(row.url.replace('https://', ''))
-          .fontSize(15)
+          .fontSize(C.fsBodySm)
           .fontWeight(600)
           .letterSpacing(-0.1)
           .fontColor(this.isCurrentRow(row) ? C.paper : C.paperSoft)
-          .maxLines(1)
+          .maxLines(2)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
-          .maxFontScale(1.2)
         Text(row.label.length > 0 ? row.label + ' · ' + row.latency : row.latency)
-          .fontSize(12.5)
+          .fontSize(C.fsSub)
           .letterSpacing(0.02)
           .fontColor(C.faint)
-          .maxLines(1)
-          .maxFontScale(1.2)
+          .maxLines(2)
       }
       .alignItems(HorizontalAlign.Start)
       .layoutWeight(1)
@@ -956,32 +952,32 @@ export struct SettingsPage {
             .borderRadius(3)
             .backgroundColor(C.flame)
           Text('当前')
-            .fontSize(12)
+            .fontSize(C.fsMicro)
             .fontWeight(700)
             .fontColor(Light.flameTintInk)
-            .maxFontScale(1.2)
-            .maxLines(1)
+            .maxLines(2)
         }
         .alignItems(VerticalAlign.Center)
         .padding({ left: 9, right: 10, top: 4, bottom: 4 })
         .backgroundColor(Light.flameTintBg)
-        .border({ width: 1, color: Light.glassLine })
+        .border({ width: 1, color: Light.glassLineStrong })
         .borderRadius(C.pill)
       } else {
         Text('切换')
-          .fontSize(13)
+          .fontSize(C.fsSub)
           .fontWeight(600)
           .fontColor(C.paper)
-          .maxFontScale(1.2)
+          .constraintSize({ minHeight: 48, minWidth: 48 })
           .padding({ left: 8, top: 15, bottom: 15 })
           .accessibilityText('切换到 ' + row.url.replace('https://', ''))
+          .accessibilityRole(AccessibilityRoleType.BUTTON)
           .onClick(() => {
             this.switchLine(row.url);
           })
       }
     }
     .width('100%')
-    .height(60)
+    .constraintSize({ minHeight: 64 })
     .padding({ left: 18, right: 18 })
     .border({ width: { top: 1 }, color: { top: SETTINGS_ROW_DIVIDER } })
   }
@@ -993,33 +989,32 @@ export struct SettingsPage {
       Row({ space: 12 }) {
         Column({ space: 3 }) {
           Text('自定义线路')
-            .fontSize(15)
+            .fontSize(C.fsBodySm)
             .fontWeight(600)
             .letterSpacing(-0.1)
             .fontColor(C.paper)
-            .maxLines(1)
-            .maxFontScale(1.2)
+            .maxLines(2)
           Text(this.customExpanded ? '浏览器能直接打开的域名' : '手动填写站点域名')
-            .fontSize(12.5)
+            .fontSize(C.fsSub)
             .letterSpacing(0.02)
             .fontColor(C.faint)
-            .maxLines(1)
+            .maxLines(2)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
-            .maxFontScale(1.2)
         }
         .alignItems(HorizontalAlign.Start)
         .layoutWeight(1)
 
         Text(this.customExpanded ? '收起' : '填写')
-          .fontSize(13)
+          .fontSize(C.fsSub)
           .fontWeight(600)
           .fontColor(C.paper)
-          .maxFontScale(1.2)
       }
       .width('100%')
-      .height(60)
+      .constraintSize({ minHeight: 64 })
       .padding({ left: 18, right: 18 })
       .accessibilityText('自定义线路，手动填写站点域名')
+      .accessibilityRole(AccessibilityRoleType.BUTTON)
+      .accessibilityChecked(this.customExpanded)
       .onClick(() => {
         this.customExpanded = !this.customExpanded;
       })
@@ -1029,12 +1024,12 @@ export struct SettingsPage {
           TextInput({ text: this.customLine, placeholder: 'https://example.com' })
             .width('100%')
             .height(48)
-            .fontSize(13)
+            .fontSize(C.fsSub)
             .fontColor(C.paper)
             .placeholderColor(C.faint)
             .backgroundColor(Light.glassInput)
             .borderRadius(14)
-            .border({ width: 1, color: Light.glassLine })
+            .border({ width: 1, color: Light.glassLineStrong })
             .padding({ left: 12, right: 12 })
             .onChange((v: string) => {
               this.customLine = v;
@@ -1043,12 +1038,13 @@ export struct SettingsPage {
           Row({ space: 8 }) {
             Blank()
             Text('清除')
-              .fontSize(13)
+              .fontSize(C.fsSub)
               .fontWeight(600)
               .fontColor(Light.warnInk)
-              .maxFontScale(1.2)
+              .constraintSize({ minHeight: 48, minWidth: 48 })
               .padding({ left: 10, right: 10, top: 12, bottom: 12 })
               .accessibilityText('清除自定义线路')
+              .accessibilityRole(AccessibilityRoleType.BUTTON)
               .onClick(() => {
                 this.customLine = '';
                 Store.setCustomLine('').then(() => {
@@ -1061,12 +1057,13 @@ export struct SettingsPage {
                 });
               })
             Text('保存')
-              .fontSize(13)
+              .fontSize(C.fsSub)
               .fontWeight(600)
               .fontColor(C.paper)
-              .maxFontScale(1.2)
+              .constraintSize({ minHeight: 48, minWidth: 48 })
               .padding({ left: 10, right: 2, top: 12, bottom: 12 })
               .accessibilityText('保存自定义线路')
+              .accessibilityRole(AccessibilityRoleType.BUTTON)
               .onClick(() => {
                 let v: string = this.customLine.trim();
                 if (v.length > 0 && !v.startsWith('http')) {
@@ -1099,41 +1096,41 @@ export struct SettingsPage {
     Row({ space: 12 }) {
       Column({ space: 3 }) {
         Text('线路缓存')
-          .fontSize(15)
+          .fontSize(C.fsBodySm)
           .fontWeight(600)
           .letterSpacing(-0.1)
           .fontColor(C.paper)
-          .maxLines(1)
-          .maxFontScale(1.2)
+          .maxLines(2)
         Text(this.routeSub())
-          .fontSize(12.5)
+          .fontSize(C.fsSub)
           .letterSpacing(0.02)
           .fontColor(C.faint)
-          .maxLines(1)
+          .maxLines(2)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
-          .maxFontScale(1.2)
       }
       .alignItems(HorizontalAlign.Start)
       .layoutWeight(1)
 
       Row({ space: 8 }) {
         Text('重解析')
-          .fontSize(13)
+          .fontSize(C.fsSub)
           .fontWeight(600)
           .fontColor(C.paper)
-          .maxFontScale(1.2)
+          .constraintSize({ minHeight: 48, minWidth: 48 })
           .padding({ top: 15, bottom: 15 })
           .accessibilityText('重新解析线路')
+          .accessibilityRole(AccessibilityRoleType.BUTTON)
           .onClick(() => {
             this.reprobeRoute();
           })
         Text('清除')
-          .fontSize(13)
+          .fontSize(C.fsSub)
           .fontWeight(600)
           .fontColor(Light.warnInk)
-          .maxFontScale(1.2)
+          .constraintSize({ minHeight: 48, minWidth: 48 })
           .padding({ left: 2, top: 15, bottom: 15 })
           .accessibilityText('清除线路缓存')
+          .accessibilityRole(AccessibilityRoleType.BUTTON)
           .onClick(() => {
             this.clearRouteCache();
           })
@@ -1141,7 +1138,7 @@ export struct SettingsPage {
       .alignItems(VerticalAlign.Center)
     }
     .width('100%')
-    .height(60)
+    .constraintSize({ minHeight: 64 })
     .padding({ left: 18, right: 18 })
     .border({ width: { top: 1 }, color: { top: SETTINGS_ROW_DIVIDER } })
   }
@@ -1156,12 +1153,12 @@ export struct SettingsPage {
         TextInput({ text: this.proxyHost, placeholder: '127.0.0.1' })
           .layoutWeight(2)
           .height(48)
-          .fontSize(13)
+          .fontSize(C.fsSub)
           .fontColor(C.paper)
           .placeholderColor(C.faint)
           .backgroundColor(Light.glassInput)
           .borderRadius(14)
-            .border({ width: 1, color: Light.glassLine })
+            .border({ width: 1, color: Light.glassLineStrong })
           .padding({ left: 12, right: 12 })
           .onChange((v: string) => {
             this.proxyHost = v;
@@ -1169,12 +1166,12 @@ export struct SettingsPage {
         TextInput({ text: this.proxyPort.toString(), placeholder: '7890' })
           .layoutWeight(1)
           .height(48)
-          .fontSize(13)
+          .fontSize(C.fsSub)
           .fontColor(C.paper)
           .placeholderColor(C.faint)
           .backgroundColor(Light.glassInput)
           .borderRadius(14)
-            .border({ width: 1, color: Light.glassLine })
+            .border({ width: 1, color: Light.glassLineStrong })
           .padding({ left: 12, right: 12 })
           .type(InputType.Number)
           .onChange((v: string) => {
@@ -1189,12 +1186,13 @@ export struct SettingsPage {
       Row({ space: 8 }) {
         Blank()
         Text('保存')
-          .fontSize(13)
+          .fontSize(C.fsSub)
           .fontWeight(600)
           .fontColor(C.paper)
-          .maxFontScale(1.2)
+          .constraintSize({ minHeight: 48, minWidth: 48 })
           .padding({ left: 10, right: 2, top: 12, bottom: 12 })
           .accessibilityText('保存代理设置')
+          .accessibilityRole(AccessibilityRoleType.BUTTON)
           .onClick(() => {
             const host: string = this.proxyHost.trim();
             if (host.length === 0 || this.proxyPort < 1 || this.proxyPort > 65535) {

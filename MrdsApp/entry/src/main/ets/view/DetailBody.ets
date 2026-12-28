@@ -85,7 +85,14 @@ export struct DetailBody {
             if (block.kind === 'image') {
               if (this.imageOrdinal(index) < this.imageBudget) {
                 Stack({ alignContent: Alignment.BottomEnd }) {
-                  NetImage({ src: block.src, cover: false, autoRatio: true, targetWidth: 720 })
+                  NetImage({
+                    src: block.src,
+                    cover: false,
+                    autoRatio: true,
+                    targetWidth: 720,
+                    alt: '正文图片 ' + (this.imageOrdinal(index) + 1).toString() +
+                      '，共 ' + this.imageCount.toString() + ' 张'
+                  })
                   Text(Fmt.pad2(this.indexOfImage(block.src) + 1) + ' / ' + Fmt.pad2(this.images().length))
                     .fontSize(C.fsMicro)
                     .fontWeight(700)
@@ -106,9 +113,8 @@ export struct DetailBody {
               } else {
                 Row() {
                   Text('图片 ' + (this.imageOrdinal(index) + 1).toString() + ' 未加载 · 点击加载')
-                    .fontSize(11.5)
+                    .fontSize(C.fsMicro)
                     .fontColor(C.faint)
-                    .maxFontScale(1.2)
                 }
                 .width('100%')
                 .height(72)
@@ -164,15 +170,17 @@ export struct DetailBody {
 
         if (this.imageCount > this.imageBudget) {
           Text('继续加载图片（剩余 ' + (this.imageCount - this.imageBudget).toString() + ' 张）')
-            .fontSize(11.5)
+            .fontSize(C.fsSub)
             .fontWeight(600)
-            .fontColor(C.muted)
-            .height(36)
-            .padding({ left: 16, right: 16 })
+            .fontColor(C.paper)
+            .constraintSize({ minHeight: 48 })
+            .padding({ left: 16, right: 16, top: 12, bottom: 12 })
             .borderRadius(C.pill)
-            .border({ width: 1, color: C.line })
+            .border({ width: 1, color: C.lineStrong })
             .textAlign(TextAlign.Center)
             .margin({ top: 14 })
+            .accessibilityRole(AccessibilityRoleType.BUTTON)
+            .accessibilityText('继续加载图片，剩余 ' + (this.imageCount - this.imageBudget).toString() + ' 张')
             .onClick(() => {
               this.onLoadMore();
             })

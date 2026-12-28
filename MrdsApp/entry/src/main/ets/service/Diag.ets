@@ -353,6 +353,12 @@ export class Diag {
     if (ms <= 0) {
       return;
     }
+    // 进程被挂起/长时间后台后恢复时，Date.now()-launchAt 会把数十秒/数分钟前的内容
+    // 误记为“冷启动首内容耗时”（真机曾出现 2514962ms）。超过 2 分钟不再作为样本。
+    if (ms > 120000) {
+      Diag.contentMeasured = true;
+      return;
+    }
     Diag.contentMeasured = true;
     Diag.firstContentMs = ms;
     Diag.record('startup', 'firstContent', true, ms, 0, '', 0, 'home feed visible');
@@ -423,13 +429,13 @@ export class Diag {
       '解析空页：' + Diag.parseEmpty.toString(),
       '播放失败：' + Diag.playerErrorCount.toString(),
       '评论失败：' + Diag.commentFailCount.toString(),
-      '窗口加载：' + (Diag.coldStartMs > 0 ? Diag.coldStartMs.toString() + ' ms' : '未记录'),
-      '首内容可见：' + (Diag.firstContentMs > 0 ? Diag.firstContentMs.toString() + ' ms' : '未记录'),
+      '窗口加载：' + Diag.durationText(Diag.coldStartMs),
+      '首内容可见：' + Diag.durationText(Diag.firstContentMs),
       '最近崩溃/卡顿：' + (Diag.crashNote.length > 0 ? Diag.crashNote : '无记录'),
       '最近事件：' + Diag.events.length.toString() + ' 条' + (latest !== null ?
         ' · ' + latest.kind + '/' + latest.stage + ' ' + (latest.ok ? 'OK' : 'FAIL') : ''),
       '',
-      'M0 性能样本（累计，清空诊断可重置）'
+      '性能样本（累计，清空诊断可重置）'
     ];
     const feedStarts: number = Diag.perfCountOf('feed.first.starts');
     if (feedStarts > 0) {
@@ -465,6 +471,20 @@ export class Diag {
       lines.push(offline[i]);
     }
     return lines.join('\n');
+  }
+
+  /** 诊断耗时统一格式：短耗时用 ms，长耗时用秒，异常大值明确标注。 */
+  private static durationText(ms: number): string {
+    if (ms <= 0) {
+      return '未记录';
+    }
+    if (ms > 600000) {
+      return (ms / 1000).toFixed(1) + ' s（异常偏大）';
+    }
+    if (ms >= 10000) {
+      return (ms / 1000).toFixed(2) + ' s';
+    }
+    return ms.toString() + ' ms';
   }
 
   static eventList(): DiagEvent[] {

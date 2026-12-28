@@ -1,4 +1,5 @@
 import { C, Fmt, Light } from '../common/Theme';
+import { Layout } from '../common/Layout';
 import { SymIcon } from './SymIcon';
 import { FeedList } from './FeedList';
 import { PageMasthead } from './PageMasthead';
@@ -13,6 +14,7 @@ import { PageMasthead } from './PageMasthead';
  */
 @Component
 export struct HomeTab {
+  @State sidePad: number = 0;
   onOpenSearch: () => void = () => {
   };
   onOpenChannels: () => void = () => {
@@ -48,16 +50,18 @@ export struct HomeTab {
         .width(40)
         .height(40)
         .backgroundColor(C.surface)
-        .border({ width: 1, color: C.line })
+        .border({ width: 1, color: C.lineStrong })
         .borderRadius(C.pill)
         .accessibilityText('搜索')
+        .accessibilityRole(AccessibilityRoleType.BUTTON)
+        .responseRegion({ x: -4, y: -4, width: 48, height: 48 })
         .onClick(() => {
           this.onOpenSearch();
         })
       }
       .width('100%')
       .alignItems(VerticalAlign.Center)
-      .padding({ left: C.pageH, right: C.pageH })
+      .padding({ left: C.pageH + this.sidePad, right: C.pageH + this.sidePad })
 
       // 悬浮底栏净空走列表内部末尾垫高（bottomInset）：根容器不留 padding，
       // 信息流才能真正延伸到玻璃栏下方，滚动时透出栏体，否则栏后是一片纯黑地面
@@ -66,5 +70,11 @@ export struct HomeTab {
     .width('100%')
     .height('100%')
     .backgroundColor(C.ground)
+    .onAreaChange((_oldArea: Area, newArea: Area) => {
+      const width: number = Number(newArea.width);
+      if (width > 0) {
+        this.sidePad = Layout.sidePad(width);
+      }
+    })
   }
 }

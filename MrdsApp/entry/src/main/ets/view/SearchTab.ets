@@ -1,27 +1,31 @@
-import { C, Fmt, Light, T } from '../common/Theme';
+import { C, Light, T } from '../common/Theme';
 import { SiteService } from '../service/SiteService';
 import { Store } from '../service/Store';
 import { FeedList } from './FeedList';
 import { SymIcon } from './SymIcon';
+import { PageMasthead } from './PageMasthead';
+import { Layout } from '../common/Layout';
 
 /**
  * 搜索（设计稿 04）
  *
- * 版式：刊头 → 胶囊搜索框 → 热门榜（细热度条）→ 最近搜索（可换行胶囊）→ 按频道浏览卡。
+ * 版式：刊头 → 胶囊搜索框 → 推荐搜索 → 最近搜索（可换行胶囊）。
  *
  * 排版取舍：
  * 1. 刊头、搜索框、分节头、卡片各自吃自己的页边距（20），而不是统一套一层页面 padding。
  *    这样分节头可以做成「文字贴 20、右侧链接也贴 20」的通栏结构，卡片则独立成 16 圆角浮动块。
  * 2. 搜索框仍是官方 Search 组件：放大镜 / 清除键 / 提交按钮 / 返回键提交都由它托管，
  *    页面只负责把它调成胶囊（raised 底 + line 描边），键盘与光标行为完全不变。
- * 3. 热门榜的热度条宽度按名次递减（100/82/64/54/44/31%），前 3 名为朱砂，
- *    第 4 名之后换暖灰，让「前三是重点」这件事靠颜色与长度双重表达。
+ * 3. 搜索词来自站点常量推荐，不冒充实时热搜/热度数据；不展示伪热度条。
  */
 @Component
 export struct SearchTab {
   @State query: string = '';
   @State keyword: string = '';
   @State history: string[] = [];
+  @State searchFocused: boolean = false;
+  @State sidePad: number = 0;
+  @State showAllRecommend: boolean = false;
   @StorageProp('storeRev') @Watch('onStoreChanged') storeRev: number = 0;
   /** 状态栏避让：沉浸式出血后刊头自补（EntryAbility 下发 px） */
   @StorageProp('topAvoid') topAvoid: number = 0;
@@ -29,13 +33,6 @@ export struct SearchTab {
   private topInset(): number {
     return this.getUIContext().px2vp(this.topAvoid);
   }
-  /**
-   * 「按频道浏览」的跳转出口：SearchTab 拿不到 HdsTabs 的切页能力，
-   * 也不该凭空 push 某个具体频道，因此由容器注入回调（Index 未接线时保持纯视觉，不造假入口）。
-   */
-  onOpenChannels: () => void = () => {
-  };
-
   aboutToAppear(): void {
     this.history = Store.searchHistory().slice(0);
   }
@@ -45,20 +42,9 @@ export struct SearchTab {
     this.history = Store.searchHistory().slice(0);
   }
 
-  /** 榜单固定取前 6 个热词：设计给的热度阶梯只有 6 档，多出来的词会破坏递减比例 */
+  /** 推荐搜索固定取前 6 个词；来源是编辑常量，不是实时热搜。 */
   private hotWords(): string[] {
-    return SiteService.HOT_WORDS.slice(0, 6);
-  }
-
-  private hotCount(): number {
-    return this.hotWords().length;
-  }
-
-  /** 热度条填充宽度（轨道 64vp）：按名次取设计给定的百分比，超出档位按最窄一档 */
-  private heatWidth(index: number): number {
-    const pct: number[] = [100, 82, 64, 54, 44, 31];
-    const p: number = index >= 0 && index < pct.length ? pct[index] : 31;
-    return 64 * p / 100;
+    return this.showAllRecommend ? SiteService.HOT_WORDS : SiteService.HOT_WORDS.slice(0, 6);
   }
 
   private submit(word: string): void {
@@ -120,52 +106,33 @@ export struct SearchTab {
     .height('100%')
     // 根容器不留底 padding：净空走各面板滚动末尾（发现面板自带、结果走 FeedList.bottomInset）
     .backgroundColor(C.ground)
+    .onAreaChange((_oldArea: Area, newArea: Area) => {
+      const width: number = Number(newArea.width);
+      if (width > 0) {
+        this.sidePad = Layout.sidePad(width);
+      }
+    })
   }
 
   /**
-   * 刊头：30/800 主标题 + 10/700 kicker。
-   * 标题行距收到 -1.2vp、kicker 拉开 1.1vp，一紧一松是这一版刊头的性格。
+   * 刊头与首页/频道/我的共享 PageMasthead，保证四个主 Tab 的顶部基线一致。
    */
   @Builder
   pageHead() {
-    Column({ space: 6 }) {
-      Text('搜索')
-        .fontSize(C.fsMasthead)
-        .fontWeight(800)
-        .letterSpacing(T.mastheadTrack)
-        .fontColor(C.paper)
-        .maxLines(1)
-
-      Row({ space: 7 }) {
-        Text('SEARCH')
-          .fontSize(C.fsKicker)
-          .fontWeight(700)
-          .letterSpacing(T.trackMeta)
-          .fontColor(C.flame)
-          .maxLines(1)
-        Text('·')
-          .fontSize(C.fsKicker)
-          .fontWeight(700)
-          .letterSpacing(T.trackMeta)
-          .fontColor(C.faint)
-          .maxLines(1)
-        Text('标题 / 作者 / 频道')
-          .fontSize(C.fsKicker)
-          .fontWeight(700)
-          .letterSpacing(T.trackMeta)
-          .fontColor(C.faint)
-          .maxLines(1)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
-      }
-      .alignItems(VerticalAlign.Center)
+    Column() {
+      PageMasthead({
+        title: '搜索',
+        en: '',
+        sub: '标题 / 作者 / 频道'
+      })
     }
     .width('100%')
     .alignItems(HorizontalAlign.Start)
-    .padding({ top: 2 + this.topInset(), left: C.pageH, right: C.pageH })
+    .padding({ left: C.pageH + this.sidePad, right: C.pageH + this.sidePad })
   }
 
   /**
-   * 搜索框：54 高、胶囊、raised 底 + line 描边。
+   * 搜索框：54 高、胶囊、raised 底 + 高对比交互边界；聚焦时边界加粗并转为浅朱砂。
    * 外边距 16/10 是给「刊头 → 输入 → 榜单」三段留呼吸，不再加额外分割线。
    */
   @Builder
@@ -175,17 +142,23 @@ export struct SearchTab {
         .width('100%')
         .height(54)
         .backgroundColor(C.raised)
-        .border({ width: 1, color: C.line })
+        .border({ width: this.searchFocused ? 2 : 1, color: this.searchFocused ? C.flameSoft : C.lineStrong })
         .borderRadius(C.pill)
         .fontColor(C.paper)
         .placeholderColor(C.faint)
-        .placeholderFont({ size: C.fsSub })
-        .textFont({ size: C.fsSub })
+        .placeholderFont({ size: C.fsBodySm })
+        .textFont({ size: C.fsBody })
         .caretStyle({ color: C.flame })
-        .searchIcon({ size: 19, color: C.faint })
+        .searchIcon({ size: 19, color: C.muted })
         // 清除键只在有输入时出现；空框上常驻一个 × 会像多余的控件
         .cancelButton({ style: CancelButtonStyle.INPUT, icon: { size: 18, color: C.faint } })
         .searchButton('搜索', { fontSize: C.fsSub, fontColor: C.flame })
+        .onFocus(() => {
+          this.searchFocused = true;
+        })
+        .onBlur(() => {
+          this.searchFocused = false;
+        })
         .onChange((v: string) => {
           this.query = v;
           // 输入内容一旦偏离已提交的关键词，就回到建议面板，
@@ -199,13 +172,12 @@ export struct SearchTab {
         })
     }
     .width('100%')
-    .padding({ left: C.pageH, right: C.pageH })
+    .padding({ left: C.pageH + this.sidePad, right: C.pageH + this.sidePad })
     .margin({ top: 16, bottom: 10 })
   }
 
   /**
-   * 小分节头：左「标题 17/800 + 副标 9/700 字距 1.3」两行，右侧一个低层级文字动作。
-   * clickable 为 false 时只当标签用（如「完整榜单」没有落地页，不做假点击）。
+   * 小分节头：左标题 + 可选副标，右侧仅在有真实动作时给文字动作（不渲染假入口）。
    */
   @Builder
   sectionHeadSm(title: string, sub: string, link: string, clickable: boolean, action: () => void) {
@@ -217,12 +189,14 @@ export struct SearchTab {
           .letterSpacing(-0.34)
           .fontColor(C.paper)
           .maxLines(1)
-        Text(sub)
-          .fontSize(C.fsMicro)
-          .fontWeight(700)
-          .letterSpacing(T.trackKicker)
-          .fontColor(C.faint)
-          .maxLines(1)
+        if (sub.length > 0) {
+          Text(sub)
+            .fontSize(C.fsMicro)
+            .fontWeight(700)
+            .letterSpacing(T.trackKicker)
+            .fontColor(C.faint)
+            .maxLines(1)
+        }
       }
       .alignItems(HorizontalAlign.Start)
       .layoutWeight(1)
@@ -233,8 +207,10 @@ export struct SearchTab {
           .fontWeight(700)
           .fontColor(C.muted)
           .maxLines(1)
-          // 只在左侧加内边距：文字右缘仍贴页边距，但点击区更宽、不难点
-          .padding({ left: 14 })
+          .constraintSize({ minHeight: 48 })
+          .padding({ left: 14, right: 2, top: 12, bottom: 12 })
+          .textAlign(TextAlign.Center)
+          .accessibilityRole(AccessibilityRoleType.BUTTON)
           .onClick(() => {
             if (clickable) {
               action();
@@ -243,24 +219,17 @@ export struct SearchTab {
       }
     }
     .width('100%')
-    .alignItems(VerticalAlign.Bottom)
-    .padding({ top: 20, left: C.pageH, right: C.pageH, bottom: 10 })
+    .padding({ top: 12, left: C.pageH + this.sidePad, right: C.pageH + this.sidePad, bottom: 6 })
+    .alignItems(VerticalAlign.Center)
   }
 
-  /** 热门榜：一张 list-card，行高 45，行间 1vp 半透明白线（末行不画） */
+  /** 推荐搜索：静态编辑词，不冒充实时热搜/热度；每行 48vp 可点。 */
   @Builder
   hotCard() {
     Column() {
       Column() {
-        ForEach(this.hotWords(), (w: string, index: number) => {
-          Row({ space: 11 }) {
-            Text(Fmt.pad2(index + 1))
-              .fontSize(C.fsKicker)
-              .fontWeight(800)
-              .fontColor(index < 3 ? C.flame : C.faint)
-              .width(20)
-              .maxLines(1)
-
+        ForEach(this.hotWords(), (w: string) => {
+          Row({ space: 12 }) {
             Text(w)
               .fontSize(C.fsRowTitle)
               .fontWeight(600)
@@ -268,46 +237,32 @@ export struct SearchTab {
               .layoutWeight(1)
               .maxLines(1)
               .textOverflow({ overflow: TextOverflow.Ellipsis })
-
-            // 热度条：64×3 的轨道 + 按名次收窄的填充；用 Stack 让填充从左侧起步
-            Stack({ alignContent: Alignment.Start }) {
-              Row()
-                .width(64)
-                .height(3)
-                .borderRadius(2)
-                .backgroundColor('#2B2B32')
-              Row()
-                .width(this.heatWidth(index))
-                .height(3)
-                .borderRadius(2)
-                .backgroundColor(index < 3 ? C.flame : '#615C54')
-            }
-            .width(64)
-            .height(3)
+            SymIcon({ glyph: $r('sys.symbol.magnifyingglass'), glyphSize: 16, glyphColor: C.faint, glyphWeight: 500 })
           }
           .width('100%')
-          .height(45)
+          .height(48)
+          .padding({ left: 14, right: 14 })
           .border({
-            width: { bottom: index === this.hotCount() - 1 ? 0 : 1 },
-            color: { bottom: '#14FFFFFF' }
+            width: { bottom: 1 },
+            color: { bottom: Light.hairline }
           })
-          .accessibilityText('热门第 ' + (index + 1).toString() + ' 名 ' + w)
+          .accessibilityRole(AccessibilityRoleType.BUTTON)
+          .accessibilityText('搜索推荐词 ' + w)
           .onClick(() => {
             this.submit(w);
           })
         }, (w: string) => w)
       }
       .width('100%')
-      .padding({ top: 2, bottom: 2, left: 14, right: 14 })
       .backgroundColor(C.surface)
       .border({ width: 1, color: C.line })
       .borderRadius(C.radiusL)
     }
     .width('100%')
-    .padding({ left: C.pageH, right: C.pageH })
+    .padding({ left: C.pageH + this.sidePad, right: C.pageH + this.sidePad })
   }
 
-  /** 最近搜索：可换行胶囊，高 34，间距 8；空历史时整块不渲染（由调用处判断） */
+  /** 最近搜索：可换行胶囊，命中区 ≥48vp；空历史时整块不渲染。 */
   @Builder
   historyChips() {
     Column() {
@@ -315,17 +270,19 @@ export struct SearchTab {
         ForEach(this.history, (w: string) => {
           Row() {
             Text(w)
-              .fontSize(12)
-              .fontColor(C.muted)
+              .fontSize(C.fsSub)
+              .fontColor(C.paperSoft)
               .maxLines(1)
               .textOverflow({ overflow: TextOverflow.Ellipsis })
           }
-          .height(34)
-          .padding({ left: 13, right: 13 })
+          .constraintSize({ minHeight: 48, minWidth: 48, maxWidth: '100%' })
+          .padding({ left: 14, right: 14, top: 12, bottom: 12 })
           .backgroundColor(C.surface)
-          .border({ width: 1, color: C.line })
+          .border({ width: 1, color: C.lineStrong })
           .borderRadius(C.pill)
           .margin({ right: 8, bottom: 8 })
+          .accessibilityRole(AccessibilityRoleType.BUTTON)
+          .accessibilityText('历史搜索 ' + w)
           .onClick(() => {
             this.submit(w);
           })
@@ -334,51 +291,13 @@ export struct SearchTab {
       .width('100%')
     }
     .width('100%')
-    .padding({ left: C.pageH, right: C.pageH })
-  }
-
-  /** 底部「按频道浏览」入口卡：主行 + 副行 + chevron，整卡可点 */
-  @Builder
-  discoverCard() {
-    Column() {
-      Row({ space: 12 }) {
-        Column({ space: 3 }) {
-          Text('按频道浏览')
-            .fontSize(13.5)
-            .fontWeight(700)
-            .fontColor(C.paper)
-            .maxLines(1)
-          Text(SiteService.CATEGORIES.length.toString() + ' 个频道 · 按更新排序')
-            .fontSize(C.fsKicker)
-            .fontColor(C.faint)
-            .maxLines(1)
-            .textOverflow({ overflow: TextOverflow.Ellipsis })
-        }
-        .alignItems(HorizontalAlign.Start)
-        .layoutWeight(1)
-
-        SymIcon({ glyph: $r('sys.symbol.chevron_right'), glyphSize: 18, glyphColor: C.muted, glyphWeight: 500 })
-      }
-      .width('100%')
-      .alignItems(VerticalAlign.Center)
-      .padding({ top: 15, bottom: 15, left: 16, right: 16 })
-      .backgroundColor(C.surface)
-      .border({ width: 1, color: C.line })
-      .borderRadius(C.radiusL)
-      .accessibilityText('按频道浏览')
-      .onClick(() => {
-        this.onOpenChannels();
-      })
-    }
-    .width('100%')
-    .padding({ left: C.pageH, right: C.pageH })
-    .margin({ top: 18 })
+    .padding({ left: C.pageH + this.sidePad, right: C.pageH + this.sidePad })
   }
 
   private suggestions(): string[] {
     const q: string = this.query.trim().toLowerCase();
     const out: string[] = [];
-    const pool: string[] = this.hotWords().concat(this.history);
+    const pool: string[] = SiteService.HOT_WORDS.concat(this.history);
     for (let i = 0; i < pool.length && out.length < 8; i++) {
       const w: string = pool[i];
       if (w.toLowerCase().indexOf(q) >= 0 && out.indexOf(w) < 0) {
@@ -410,8 +329,11 @@ export struct SearchTab {
           .height(48)
           .border({
             width: { bottom: index === this.suggestions().length - 1 ? 0 : 1 },
-            color: { bottom: '#14FFFFFF' }
+            color: { bottom: Light.hairline }
           })
+          .padding({ left: 14, right: 14 })
+          .accessibilityRole(AccessibilityRoleType.BUTTON)
+          .accessibilityText('搜索 ' + w)
           .onClick(() => {
             this.submit(w);
           })
@@ -426,33 +348,31 @@ export struct SearchTab {
         }
       }
       .width('100%')
-      .padding({ top: 2, bottom: 2, left: 14, right: 14 })
       .backgroundColor(C.surface)
       .border({ width: 1, color: C.line })
       .borderRadius(C.radiusL)
     }
     .width('100%')
-    .padding({ left: C.pageH, right: C.pageH })
+    .padding({ left: C.pageH + this.sidePad, right: C.pageH + this.sidePad })
   }
 
-  /** 发现面板：热门榜 → 最近搜索 → 按频道浏览，整块可滚动 */
+  /** 发现面板：推荐搜索 → 最近搜索（频道入口由底部“频道”Tab 承担，不再重复）。 */
   @Builder
   discoverPanel() {
     Scroll() {
       Column() {
-        // 「完整榜单」在设计里只是标签：没有落地页就不挂点击，避免假入口
-        this.sectionHeadSm('热门搜索', 'TRENDING · 近 24 小时', '完整榜单', false, () => {})
+        this.sectionHeadSm('推荐搜索', '编辑精选关键词', this.showAllRecommend ? '收起' : '全部推荐词', true, () => {
+          this.showAllRecommend = !this.showAllRecommend;
+        })
         this.hotCard()
 
         // 无历史时不渲染「最近搜索」，避免出现一个空标题加一条空行
         if (this.history.length > 0) {
-          this.sectionHeadSm('最近搜索', 'RECENT', '清空', true, () => {
+          this.sectionHeadSm('最近搜索', '', '清空', true, () => {
             this.clearHistory();
           })
           this.historyChips()
         }
-
-        this.discoverCard()
       }
       .width('100%')
       .alignItems(HorizontalAlign.Start)

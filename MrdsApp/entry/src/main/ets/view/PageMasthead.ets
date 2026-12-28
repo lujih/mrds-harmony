@@ -37,7 +37,7 @@ export struct PageMasthead {
         .fontWeight(FontWeight.Bold)
         .letterSpacing(T.mastheadTrack)
         .fontColor(C.paper)
-        .maxLines(1)
+        .maxLines(2)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
 
       if (this.en.length > 0 || this.sub.length > 0) {
@@ -61,8 +61,7 @@ export struct PageMasthead {
               .fontWeight(FontWeight.Bold)
               .letterSpacing(T.trackMeta)
               .fontColor(C.faint)
-              .maxLines(1)
-              .maxFontScale(1.15)
+              .maxLines(2)
               .textOverflow({ overflow: TextOverflow.Ellipsis })
               .layoutWeight(1)
           }

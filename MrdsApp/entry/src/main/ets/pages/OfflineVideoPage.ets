@@ -6,6 +6,8 @@ import { VideoDownload, VideoDownloadService } from '../service/VideoDownloadSer
 import { SiteService } from '../service/SiteService';
 import { Nav } from '../service/Nav';
 import { PlayerParams } from '../model/Nav';
+import { Layout } from '../common/Layout';
+import { SymIcon } from '../view/SymIcon';
 
 /** 行间细线：与设置页同一套光感令牌。 */
 const OFFLINE_ROW_DIVIDER: string = Light.hairline;
@@ -24,6 +26,7 @@ export struct OfflineVideoPage {
   @State pressedRow: string = '';
   /** 当前筛选：all | active | completed | failed */
   @State filter: string = 'all';
+  @State sidePad: number = 0;
 
   aboutToAppear(): void {
     this.downloadRev = AppStorage.get<number>('downloadRev') ?? 0;
@@ -151,6 +154,27 @@ export struct OfflineVideoPage {
     this.toast('已删除离线视频', 1600);
   }
 
+  /** 批量清除已完成视频：与单条删除、设置页清理保持同一条确认规则。 */
+  private async confirmClearCompleted(): Promise<void> {
+    try {
+      const res = await this.getUIContext().getPromptAction().showDialog({
+        title: '清除已完成的离线视频',
+        message: '将删除全部已完成的离线视频，不可恢复；不影响图文缓存、下载中或失败的视频。',
+        buttons: [
+          { text: '取消', color: C.muted },
+          { text: '清除', color: C.flame }
+        ]
+      });
+      if (res.index !== 1) {
+        return;
+      }
+    } catch (e) {
+      return;
+    }
+    const n: number = VideoDownloadService.clearCompleted();
+    this.toast('已清除 ' + n.toString() + ' 个离线视频', 1600);
+  }
+
   private summary(): string {
     if (!this.videoDownloadSupported) {
       return '当前系统仅支持图文离线缓存';
@@ -266,7 +290,15 @@ export struct OfflineVideoPage {
                   }
                 }
                 .width('100%')
-                .padding({ left: C.pageH, right: C.pageH, top: 10 })
+                .padding({ left: C.pageH + this.sidePad, right: C.pageH + this.sidePad, top: 10 })
+              } else if (VideoDownloadService.list().length === 0) {
+                Column() {
+                  GlassPanel({ radius: 24 }) {
+                    this.emptyState('还没有离线视频', '在详情页点「缓存到本机」，下载完成后可离线播放。')
+                  }
+                }
+                .width('100%')
+                .padding({ left: C.pageH + this.sidePad, right: C.pageH + this.sidePad, top: 10 })
               } else {
                 this.overviewCard()
                 this.controlCard()
@@ -284,7 +316,7 @@ export struct OfflineVideoPage {
                     .maxLines(1)
                 }
                 .width('100%')
-                .padding({ left: C.pageH, right: C.pageH, top: 26, bottom: 10 })
+                .padding({ left: C.pageH + this.sidePad, right: C.pageH + this.sidePad, top: 26, bottom: 10 })
 
                 Row({ space: 8 }) {
                   this.filterChip('全部', 'all')
@@ -293,24 +325,16 @@ export struct OfflineVideoPage {
                   this.filterChip('失败', 'failed')
                 }
                 .width('100%')
-                .padding({ left: C.pageH, right: C.pageH, bottom: 12 })
+                .padding({ left: C.pageH + this.sidePad, right: C.pageH + this.sidePad, bottom: 12 })
 
-                if (VideoDownloadService.list().length === 0) {
-                  Column() {
-                    GlassPanel({ radius: 24 }) {
-                      this.emptyState('还没有离线视频', '在详情页点「缓存到本机」，下载完成后可离线播放。')
-                    }
-                  }
-                  .width('100%')
-                  .padding({ left: C.pageH, right: C.pageH })
-                } else if (this.downloadItems().length === 0) {
+                if (this.downloadItems().length === 0) {
                   Column() {
                     GlassPanel({ radius: 24 }) {
                       this.emptyState('当前筛选下暂无任务', '切换到「全部」查看其它离线视频。')
                     }
                   }
                   .width('100%')
-                  .padding({ left: C.pageH, right: C.pageH })
+                  .padding({ left: C.pageH + this.sidePad, right: C.pageH + this.sidePad })
                 } else {
                   Column() {
                     ForEach(this.downloadItems(), (task: VideoDownload) => {
@@ -319,7 +343,7 @@ export struct OfflineVideoPage {
                       task.updatedAt.toString() + ':' + task.status)
                   }
                   .width('100%')
-                  .padding({ left: C.pageH, right: C.pageH })
+                  .padding({ left: C.pageH + this.sidePad, right: C.pageH + this.sidePad })
                 }
 
                 if (VideoDownloadService.count() > 0) {
@@ -332,15 +356,14 @@ export struct OfflineVideoPage {
                           true,
                           false,
                           () => {
-                            const n: number = VideoDownloadService.clearCompleted();
-                            this.toast('已清除 ' + n.toString() + ' 个离线视频', 1600);
+                            this.confirmClearCompleted();
                           })
                       }
                       .width('100%')
                     }
                   }
                   .width('100%')
-                  .padding({ left: C.pageH, right: C.pageH, top: 4 })
+                  .padding({ left: C.pageH + this.sidePad, right: C.pageH + this.sidePad, top: 4 })
                 }
               }
 
@@ -348,9 +371,8 @@ export struct OfflineVideoPage {
                 .fontSize(C.fsSub)
                 .lineHeight(19)
                 .fontColor(C.faint)
-                .maxFontScale(1.2)
                 .width('100%')
-                .padding({ left: C.pageH, right: C.pageH, top: 20, bottom: 4 })
+                .padding({ left: C.pageH + this.sidePad, right: C.pageH + this.sidePad, top: 20, bottom: 4 })
             }
             .width('100%')
             .padding({ top: 10, bottom: 32 })
@@ -367,6 +389,12 @@ export struct OfflineVideoPage {
       .width('100%')
       .height('100%')
       .backgroundColor(C.ground)
+      .onAreaChange((_oldArea: Area, newArea: Area) => {
+        const width: number = Number(newArea.width);
+        if (width > 0) {
+          this.sidePad = Layout.sidePad(width);
+        }
+      })
     }
     .hideTitleBar(true)
     .ignoreLayoutSafeArea([LayoutSafeAreaType.SYSTEM], [LayoutSafeAreaEdge.TOP])
@@ -405,7 +433,7 @@ export struct OfflineVideoPage {
     }
     .width('100%')
     .height(60 + this.topInset())
-    .padding({ left: 16, right: C.pageH, top: this.topInset() })
+    .padding({ left: 16 + this.sidePad, right: C.pageH + this.sidePad, top: this.topInset() })
     .backgroundColor(Light.glassStrong)
     .backgroundBlurStyle(BlurStyle.COMPONENT_THICK)
     .border({ width: { bottom: 1 }, color: { bottom: Light.glassLine } })
@@ -455,7 +483,6 @@ export struct OfflineVideoPage {
               .border({ width: 1, color: Light.glassLine })
               .borderRadius(C.pill)
               .maxLines(1)
-              .maxFontScale(1.2)
           }
           .width('100%')
           .alignItems(VerticalAlign.Top)
@@ -474,7 +501,6 @@ export struct OfflineVideoPage {
                 .fontColor(C.paperSoft)
                 .fontFeature('"tnum" 1')
                 .maxLines(1)
-                .maxFontScale(1.2)
             }
             .width('100%')
             .alignItems(VerticalAlign.Center)
@@ -493,7 +519,7 @@ export struct OfflineVideoPage {
       }
     }
     .width('100%')
-    .padding({ left: C.pageH, right: C.pageH, top: 6 })
+    .padding({ left: C.pageH + this.sidePad, right: C.pageH + this.sidePad, top: 6 })
   }
 
   @Builder
@@ -527,6 +553,11 @@ export struct OfflineVideoPage {
               VideoDownloadService.resumeAll();
               this.toast(VideoDownloadService.getLastMessage(), 1600);
             })
+          }
+          .width('100%')
+          .padding({ left: 16, right: 16, top: 12 })
+
+          Row({ space: 8 }) {
             this.bulkAction('清理失败', this.hasStatus('failed'), true, () => {
               VideoDownloadService.clearFailed();
               this.toast(VideoDownloadService.getLastMessage(), 1600);
@@ -536,43 +567,39 @@ export struct OfflineVideoPage {
             })
           }
           .width('100%')
-          .padding({ left: 16, right: 16, top: 12, bottom: 14 })
+          .padding({ left: 16, right: 16, top: 8, bottom: 14 })
         }
         .width('100%')
       }
     }
     .width('100%')
-    .padding({ left: C.pageH, right: C.pageH, top: 12 })
+    .padding({ left: C.pageH + this.sidePad, right: C.pageH + this.sidePad, top: 12 })
   }
 
   @Builder
   emptyState(title: string, sub: string) {
     Column({ space: 10 }) {
       Stack() {
-        Text('↓')
-          .fontSize(C.fsLg)
-          .fontWeight(700)
-          .fontColor(C.flameSoft)
+        SymIcon({ glyph: $r('sys.symbol.chevron_down'), glyphSize: 24, glyphColor: C.flameSoft, glyphWeight: 600 })
       }
       .width(54)
       .height(54)
-      .backgroundColor(Light.glass)
-      .border({ width: 1, color: Light.glassLine })
+      .backgroundColor(C.surface)
+      .border({ width: 1, color: C.line })
       .borderRadius(C.pill)
 
       Text(title)
         .fontSize(C.fsLead)
         .fontWeight(700)
         .fontColor(C.paper)
-        .maxLines(1)
-        .maxFontScale(1.2)
+        .maxLines(2)
+        .textAlign(TextAlign.Center)
       Text(sub)
         .fontSize(C.fsSub)
         .fontColor(C.muted)
         .lineHeight(20)
         .textAlign(TextAlign.Center)
         .maxLines(3)
-        .maxFontScale(1.2)
     }
     .width('100%')
     .alignItems(HorizontalAlign.Center)
@@ -602,15 +629,13 @@ export struct OfflineVideoPage {
             .fontSize(C.fsBody)
             .fontWeight(600)
             .fontColor(C.paper)
-            .maxLines(1)
+            .maxLines(2)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
-            .maxFontScale(1.2)
           Text(subOf())
             .fontSize(C.fsSub)
             .fontColor(C.muted)
-            .maxLines(1)
+            .maxLines(2)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
-            .maxFontScale(1.2)
         }
         .alignItems(HorizontalAlign.Start)
         .layoutWeight(1)
@@ -620,16 +645,16 @@ export struct OfflineVideoPage {
           .fontWeight(600)
           .fontColor(danger ? Light.warnInk : C.paper)
           .maxLines(1)
-          .maxFontScale(1.2)
       }
       .width('100%')
-      .height(60)
-      .padding({ left: 18, right: 18 })
+      .constraintSize({ minHeight: 64 })
+      .padding({ left: 18, right: 18, top: 10, bottom: 10 })
       .backgroundColor(this.pressedRow === 'plain:' + title ? Light.pressed : 0x00000000)
       .onTouch((event: TouchEvent) => {
         this.trackRowPress('plain:' + title, event);
       })
       .accessibilityText(title + '，' + actionOf())
+      .accessibilityRole(AccessibilityRoleType.BUTTON)
       .onClick(() => {
         this.releaseRowPress();
         onTap();
@@ -658,14 +683,13 @@ export struct OfflineVideoPage {
             .fontSize(C.fsBody)
             .fontWeight(600)
             .fontColor(C.paper)
-            .maxLines(1)
-            .maxFontScale(1.2)
+            .maxLines(2)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
           Text(subOf())
             .fontSize(C.fsSub)
             .fontColor(C.muted)
-            .maxLines(1)
+            .maxLines(2)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
-            .maxFontScale(1.2)
         }
         .alignItems(HorizontalAlign.Start)
         .layoutWeight(1)
@@ -673,13 +697,15 @@ export struct OfflineVideoPage {
         SettingsSwitchPill({ isOn: isOnOf() })
       }
       .width('100%')
-      .height(60)
-      .padding({ left: 18, right: 18 })
+      .constraintSize({ minHeight: 64 })
+      .padding({ left: 18, right: 18, top: 10, bottom: 10 })
       .backgroundColor(this.pressedRow === 'switch:' + title ? Light.pressed : 0x00000000)
       .onTouch((event: TouchEvent) => {
         this.trackRowPress('switch:' + title, event);
       })
       .accessibilityText(title + '，' + (isOnOf() ? '已开启' : '已关闭'))
+      .accessibilityRole(AccessibilityRoleType.SWITCH)
+      .accessibilityChecked(isOnOf())
       .onClick(() => {
         this.releaseRowPress();
         onTap();
@@ -694,16 +720,17 @@ export struct OfflineVideoPage {
       .fontSize(C.fsSub)
       .fontWeight(this.filter === key ? 700 : 600)
       .fontColor(this.filter === key ? C.onFlame : C.muted)
-      .height(34)
+      .height(48)
       .layoutWeight(1)
       .textAlign(TextAlign.Center)
       .backgroundColor(this.filter === key ? C.flame : Light.glass)
-      .border({ width: 1, color: this.filter === key ? C.flame : Light.glassLine })
+      .border({ width: 1, color: this.filter === key ? C.flame : Light.glassLineStrong })
       .borderRadius(C.pill)
       .maxLines(1)
-      .maxFontScale(1.2)
       .accessibilityText(label + '，' + this.filterCount(key).toString() + ' 项' +
         (this.filter === key ? '，当前筛选' : ''))
+      .accessibilityRole(AccessibilityRoleType.BUTTON)
+      .accessibilitySelected(this.filter === key)
       .onClick(() => {
         this.filter = key;
       })
@@ -715,16 +742,18 @@ export struct OfflineVideoPage {
       .fontSize(C.fsSub)
       .fontWeight(600)
       .fontColor(!enabled ? C.faint : (danger ? Light.warnInk : C.paper))
-      .height(34)
+      .constraintSize({ minHeight: 48 })
       .layoutWeight(1)
+      .padding({ top: 12, bottom: 12 })
       .textAlign(TextAlign.Center)
       .backgroundColor(Light.glass)
-      .border({ width: 1, color: Light.glassLine })
+      .border({ width: 1, color: Light.glassLineStrong })
       .borderRadius(C.pill)
       .opacity(enabled ? 1 : 0.42)
       .maxLines(1)
-      .maxFontScale(1.2)
       .accessibilityText(label + (enabled ? '' : '，当前不可用'))
+      .accessibilityRole(AccessibilityRoleType.BUTTON)
+      .enabled(enabled)
       .onClick(() => {
         if (enabled) {
           onTap();
@@ -738,15 +767,15 @@ export struct OfflineVideoPage {
       .fontSize(C.fsSub)
       .fontWeight(700)
       .fontColor(primary ? C.onFlame : (danger ? Light.warnInk : C.paper))
-      .height(34)
-      .padding({ left: 14, right: 14 })
+      .constraintSize({ minHeight: 48 })
+      .padding({ left: 14, right: 14, top: 12, bottom: 12 })
       .textAlign(TextAlign.Center)
       .backgroundColor(primary ? C.flame : Light.glass)
-      .border({ width: 1, color: primary ? C.flame : Light.glassLine })
+      .border({ width: 1, color: primary ? C.flame : Light.glassLineStrong })
       .borderRadius(C.pill)
       .maxLines(1)
-      .maxFontScale(1.2)
       .accessibilityText(a11y)
+      .accessibilityRole(AccessibilityRoleType.BUTTON)
       .onClick(() => {
         onTap();
       })
@@ -764,14 +793,12 @@ export struct OfflineVideoPage {
             .fontColor(C.paper)
             .maxLines(2)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
-            .maxFontScale(1.2)
             .lineHeight(20)
           Text(VideoDownloadService.statusLabel(task))
             .fontSize(C.fsSub)
             .fontColor(task.status === 'failed' ? Light.warnInk : C.muted)
             .maxLines(2)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
-            .maxFontScale(1.2)
             .lineHeight(18)
         }
         .alignItems(HorizontalAlign.Start)

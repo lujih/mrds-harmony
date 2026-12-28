@@ -1,5 +1,6 @@
 import { display } from '@kit.ArkUI';
 import { C, Fmt, T, clockNow } from '../common/Theme';
+import { Layout } from '../common/Layout';
 import { PageResult, PostItem } from '../model/Models';
 import { Nav } from '../service/Nav';
 import { SiteService } from '../service/SiteService';
@@ -92,6 +93,8 @@ export struct FeedList {
   @State inited: boolean = false;
   /** 宽屏（≥720vp，平板/折叠展开）时给内容加侧边留白，控制阅读宽度 */
   @State sidePad: number = 0;
+  /** 最近一次成功刷新的时刻（HH:mm），不把渲染时刻冒充内容更新时间 */
+  @State updatedAt: string = '';
 
   private page: number = 0;
   private rows: FeedRowsSource = new FeedRowsSource();
@@ -113,7 +116,7 @@ export struct FeedList {
     try {
       const d = display.getDefaultDisplaySync();
       const vpWidth: number = this.getUIContext().px2vp(d.width);
-      this.sidePad = vpWidth >= 720 ? (vpWidth - 680) / 2 : 0;
+      this.sidePad = Layout.sidePad(vpWidth);
     } catch (e) {
       this.sidePad = 0;
     }
@@ -192,6 +195,7 @@ export struct FeedList {
         return;
       }
       this.page = nextPage;
+      this.updatedAt = clockNow();
       if (reset) {
         // 新一轮覆盖结果前再次清空，避免旧行或旧 seen 残留影响首批合并。
         this.clearResults();
@@ -279,17 +283,17 @@ export struct FeedList {
                 ListItem() {
                   SectionHead({
                     label: '最新',
-                    sub: 'LATEST · ' + (this.items.length - 1).toString() + ' 条',
-                    trailing: '更新 ' + clockNow()
+                    sub: '已加载 ' + (this.items.length - 1).toString() + ' 条',
+                    trailing: this.updatedAt.length > 0 ? '刷新于 ' + this.updatedAt : ''
                   })
                 }
               }
             } else {
               ListItem() {
                 SectionHead({
-                  label: '结果',
-                  sub: 'RESULTS · ' + this.items.length.toString() + ' 条',
-                  trailing: '关键词 ' + this.keyword
+                  label: '搜索结果',
+                  sub: '已加载 ' + this.items.length.toString() + ' 条',
+                  trailing: ''
                 })
               }
             }
@@ -338,9 +342,65 @@ export struct FeedList {
     .onAreaChange((_oldArea: Area, newArea: Area) => {
       const width: number = Number(newArea.width);
       if (width > 0) {
-        this.sidePad = width >= 720 ? (width - 680) / 2 : 0;
+        this.sidePad = Layout.sidePad(width);
       }
     })
+  }
+
+  @Builder
+  errorActions() {
+    // 三枚恢复动作在 320vp + 大字号下允许换行，命中区随字号增长且不低于 48vp。
+    Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.Center }) {
+      Text('设置网络代理')
+        .fontSize(C.fsSub)
+        .fontWeight(FontWeight.Medium)
+        .fontColor(C.onFlame)
+        .constraintSize({ minHeight: 48 })
+        .textAlign(TextAlign.Center)
+        .padding({ left: 18, right: 18, top: 12, bottom: 12 })
+        .backgroundColor(C.flame)
+        .borderRadius(C.pill)
+        .margin({ right: 8, bottom: 8 })
+        .accessibilityRole(AccessibilityRoleType.BUTTON)
+        .onClick(() => {
+          Nav.push('settings', new Object());
+        })
+      Text('重新解析线路')
+        .fontSize(C.fsSub)
+        .fontWeight(FontWeight.Medium)
+        .fontColor(C.paper)
+        .constraintSize({ minHeight: 48 })
+        .textAlign(TextAlign.Center)
+        .padding({ left: 18, right: 18, top: 12, bottom: 12 })
+        .backgroundColor(C.surface)
+        .border({ width: 1, color: C.lineStrong })
+        .borderRadius(C.pill)
+        .margin({ right: 8, bottom: 8 })
+        .accessibilityRole(AccessibilityRoleType.BUTTON)
+        .onClick(() => {
+          SiteService.resetSession();
+          DomainResolver.force().then(() => {
+            this.fetchNext(this.seq, this.items.length === 0);
+          });
+        })
+      Text('重试')
+        .fontSize(C.fsSub)
+        .fontWeight(FontWeight.Medium)
+        .fontColor(C.paper)
+        .constraintSize({ minHeight: 48 })
+        .textAlign(TextAlign.Center)
+        .padding({ left: 18, right: 18, top: 12, bottom: 12 })
+        .backgroundColor(C.surface)
+        .border({ width: 1, color: C.lineStrong })
+        .borderRadius(C.pill)
+        .margin({ bottom: 8 })
+        .accessibilityRole(AccessibilityRoleType.BUTTON)
+        .onClick(() => {
+          this.fetchNext(this.seq, this.items.length === 0);
+        })
+    }
+    .width('100%')
+    .margin({ top: 4 })
   }
 
   @Builder
@@ -366,7 +426,7 @@ export struct FeedList {
             .height(1)
             .backgroundColor(C.line)
             .margin({ bottom: 6 })
-          Text('ERROR')
+          Text('加载失败')
             .fontSize(C.fsMicro)
             .fontWeight(FontWeight.Bold)
             .letterSpacing(T.trackKicker)
@@ -381,66 +441,14 @@ export struct FeedList {
             .fontSize(C.fsKicker)
             .fontColor(C.dim)
             .textAlign(TextAlign.Center)
-          // 三个动作在 320vp 窄屏 + 1.2 倍字体下会挤出屏幕：允许换行，
-          // 每个动作保持 44 高点击区，不再互相压缩。
-          Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.Center }) {
-            Text('设置网络代理')
-              .fontSize(C.fsSub)
-              .fontWeight(FontWeight.Medium)
-              .fontColor(C.onFlame)
-              .height(44)
-              .maxFontScale(1.2)
-              .textAlign(TextAlign.Center)
-              .padding({ left: 18, right: 18 })
-              .backgroundColor(C.flame)
-              .borderRadius(C.pill)
-              .margin({ right: 8, bottom: 8 })
-              .onClick(() => {
-                Nav.push('settings', new Object());
-              })
-            Text('重新解析线路')
-              .fontSize(C.fsSub)
-              .fontWeight(FontWeight.Medium)
-              .fontColor(C.paper)
-              .height(44)
-              .maxFontScale(1.2)
-              .textAlign(TextAlign.Center)
-              .padding({ left: 18, right: 18 })
-              .backgroundColor(C.surface)
-              .border({ width: 1, color: C.line })
-              .borderRadius(C.pill)
-              .margin({ right: 8, bottom: 8 })
-              .onClick(() => {
-                SiteService.resetSession();
-                DomainResolver.force().then(() => {
-                  this.fetchNext(this.seq, this.items.length === 0);
-                });
-              })
-            Text('重试')
-              .fontSize(C.fsSub)
-              .fontWeight(FontWeight.Medium)
-              .fontColor(C.muted)
-              .height(44)
-              .maxFontScale(1.2)
-              .textAlign(TextAlign.Center)
-              .padding({ left: 18, right: 18 })
-              .backgroundColor(C.surface)
-              .border({ width: 1, color: C.line })
-              .borderRadius(C.pill)
-              .margin({ bottom: 8 })
-              .onClick(() => {
-                this.fetchNext(this.seq, this.items.length === 0);
-              })
-          }
-          .width('100%')
-          .margin({ top: 4 })
+          this.errorActions()
         }
         .width('100%')
         .padding({ top: 18, bottom: 18 })
       } else if (!this.hasMore && this.items.length > 0) {
         Row({ space: 10 }) {
           Divider().color(C.rule).layoutWeight(1)
-          Text('END')
+          Text('已全部加载')
             .fontSize(C.fsKicker)
             .letterSpacing(T.trackKicker)
             .fontColor(C.dim)
@@ -519,11 +527,6 @@ export struct FeedList {
   @Builder
   emptyView() {
     Column({ space: 12 }) {
-      Text(this.error.length > 0 ? 'ERROR' : 'EMPTY')
-        .fontSize(C.fsMicro)
-        .fontWeight(FontWeight.Bold)
-        .letterSpacing(T.trackKicker)
-        .fontColor(C.flame)
       Text(this.error.length > 0 ? '内容加载失败' :
         (this.mode === 'search' ? '没有找到相关内容' :
           (this.mode === 'category' ? '这个频道还没有内容' : '本期还没有内容')))
@@ -543,21 +546,25 @@ export struct FeedList {
           .padding({ left: 30, right: 30 })
           .textAlign(TextAlign.Center)
       }
-      Text('重新加载')
-        .fontSize(C.fsSub)
-        .fontWeight(FontWeight.Medium)
-        .fontColor(C.paper)
-        .height(40)
-        .maxFontScale(1.15)
-        .textAlign(TextAlign.Center)
-        .padding({ left: 20, right: 20 })
-        .backgroundColor(C.surface)
-        .border({ width: 1, color: C.line })
-        .borderRadius(C.pill)
-        .margin({ top: 8 })
-        .onClick(() => {
-          this.reload();
-        })
+      if (this.error.length > 0) {
+        this.errorActions()
+      } else {
+        Text('重新加载')
+          .fontSize(C.fsSub)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(C.paper)
+          .constraintSize({ minHeight: 48 })
+          .textAlign(TextAlign.Center)
+          .padding({ left: 20, right: 20, top: 12, bottom: 12 })
+          .backgroundColor(C.surface)
+          .border({ width: 1, color: C.lineStrong })
+          .borderRadius(C.pill)
+          .margin({ top: 8 })
+          .accessibilityRole(AccessibilityRoleType.BUTTON)
+          .onClick(() => {
+            this.reload();
+          })
+      }
     }
     .width('100%')
     .layoutWeight(1)

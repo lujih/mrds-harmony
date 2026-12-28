@@ -44,3 +44,6 @@ design/baseline/*.png
 
 # applied-patch backups.ui-polish-backup/
 .ui-polish-backup/
+
+# local UI/UX review evidence (screenshots/layout dumps)
+.uiux-review/
