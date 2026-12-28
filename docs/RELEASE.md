@@ -70,7 +70,7 @@ SIGNING_CONFIG=<YOUR_RELEASE_CERT_CONFIG> bash scripts/release.sh
 
 | 版本 | versionCode | Release 唯一 HAP | 大小/字节 | SHA-256 |
 | --- | --- | --- | --- | --- |
-| **v1.9.0（最新）** | 1000037 | `Mrds-HarmonyOS-1.9.0.hap` | 1.21 MB / 1,265,570 | `25206fe7b57fb6851aade090b6dc7627191c32cf13f09716d0d820d594c6a8a7` |
+| **v1.9.0（最新）** | 1000037 | `Mrds-HarmonyOS-1.9.0.hap` | 1.21 MB / 1,264,982 | `f0ae08661f958176ef50b8b4e0121408989dc89cbbb09950db0c721716db1bc8` |
 | v1.8.11 | 1000036 | `Mrds-HarmonyOS-1.8.11.hap` | 1.08 MB / 1,129,961 | `64e32bb0aa84338e83e2463c4312bd42f864b9bb58b4708b67debb8414c31eea` |
 | v1.8.9 | 1000034 | `Mrds-HarmonyOS-1.8.9.hap` | 1.02 MB / 1,064,870 | `2807cac177f4451b6b245e701ca5791e5903679dec7c374bfd17265fedf9723b` |
 | v1.8.8 | 1000033 | `Mrds-HarmonyOS-1.8.8.hap` | 1.01 MB / 1,060,275 | `9eb8ddd9bde9a3839420b54bc99c12585cc21810628219f245ac49a6a3fb2259` |

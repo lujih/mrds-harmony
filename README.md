@@ -29,7 +29,7 @@
 
 | 文件 | 大小 | SHA-256 |
 | --- | --- | --- |
-| [`Mrds-HarmonyOS-1.9.0.hap`](https://github.com/lujih/mrds-harmony/releases/download/v1.9.0/Mrds-HarmonyOS-1.9.0.hap) | 1,265,570 bytes（1.21 MB） | `25206fe7b57fb6851aade090b6dc7627191c32cf13f09716d0d820d594c6a8a7` |
+| [`Mrds-HarmonyOS-1.9.0.hap`](https://github.com/lujih/mrds-harmony/releases/download/v1.9.0/Mrds-HarmonyOS-1.9.0.hap) | 1,264,982 bytes（1.21 MB） | `f0ae08661f958176ef50b8b4e0121408989dc89cbbb09950db0c721716db1bc8` |
 
 [GitHub 发布页](https://github.com/lujih/mrds-harmony/releases/tag/v1.9.0) · [全部版本](https://github.com/lujih/mrds-harmony/releases) · 历史版本见 [CHANGELOG.md](CHANGELOG.md)
 
