@@ -7,6 +7,7 @@ import { HttpCache } from '../service/HttpCache';
 import { OfflineService } from '../service/OfflineService';
 import { VideoDownloadService } from '../service/VideoDownloadService';
 import { DomainResolver, RouteLine, RouteStatus } from '../service/DomainResolver';
+import { RouteConfig } from '../service/RouteConfig';
 import { ParserConfig } from '../service/ParserConfig';
 import { HealthItem, HealthReport, SiteHealth } from '../service/SiteHealth';
 import { SiteService } from '../service/SiteService';
@@ -42,7 +43,6 @@ class SettingsRouteRow {
  */
 @Component
 export struct SettingsPage {
-  @StorageProp('baseUrl') baseUrl: string = Store.DEFAULT_BASE;
   @StorageProp('blurCover') blurCover: boolean = false;
   @StorageProp('privacyProtectEnabled') privacyProtectEnabled: boolean = true;
   @StorageProp('topAvoid') topAvoid: number = 0;
@@ -57,9 +57,12 @@ export struct SettingsPage {
   @State mirrorExpanded: boolean = false;
   @State customExpanded: boolean = false;
   @State customLine: string = '';
+  /** 当前线路的页面快照。activeBase 是会话内静态值，切换后必须显式刷新才能驱动 UI 重绘。 */
+  @State currentBase: string = Store.DEFAULT_BASE;
   @State routeCache: string[] = [];
   @State routeAge: string = '';
   @State routeLatency: string = '';
+  @State configLabel: string = '';
   /** 当前按下的设置项 key；显式触摸状态机清零，杜绝 pressed 覆膜滞留泛白。 */
   @State pressedRow: string = '';
   @State sidePad: number = 0;
@@ -76,8 +79,7 @@ export struct SettingsPage {
 
   /** 展示当前实际生效线路：优先 activeBase，其次用户保存的 baseUrl */
   private displayBase(): string {
-    const active: string = SiteService.activeBaseUrl();
-    return active.length > 0 ? active : this.baseUrl;
+    return this.currentBase;
   }
 
   /** 当前线路标题：能识别出国内/海外时带上标签 */
@@ -109,7 +111,8 @@ export struct SettingsPage {
 
   /** 线路缓存副文案：条数 + 缓存年龄（+ 最近一次内容探测结果） */
   private routeSub(): string {
-    const base: string = '官方线路 ' + this.routeCache.length.toString() + ' 条 · ' + this.routeAge;
+    const config: string = this.configLabel.length > 0 ? this.configLabel + ' · ' : '';
+    const base: string = config + '官方线路 ' + this.routeCache.length.toString() + ' 条 · ' + this.routeAge;
     return this.routeLatency.length > 0 ? base + ' · 探测 ' + this.routeLatency : base;
   }
 
@@ -165,25 +168,37 @@ export struct SettingsPage {
       return;
     }
     this.discovering = true;
-    this.toast('正在从发布页同步最新地址…', 1500);
+    this.toast('正在更新线路配置并解析最新地址…', 1600);
     try {
-      let hosts: string[] = await SiteService.fetchRouteLines();
-      if (hosts.length === 0) {
-        hosts = await SiteService.discoverLatest();
-      }
-      if (hosts.length === 0) {
-        this.toast('官方地址暂不可用，已保留当前线路', 1800);
+      const config = await RouteConfig.refresh(true);
+      if (config.updateRequired) {
+        this.refreshRouteStatus();
+        this.toast(config.message, 2400);
         return;
       }
-      const picked: string = this.normalizeOrigin(hosts[0]);
+      // 显式同步官方线路时先撤销自定义线路，避免 routes(true) 直接返回自定义项而不重解析。
       if (Store.customLine().length > 0) {
         await Store.setCustomLine('');
         this.customLine = '';
       }
+      await SiteService.fetchRouteLines();
+      const status: RouteStatus = DomainResolver.status();
+      if (!status.reachedReleasePage || !status.verifiedTarget || status.bestTarget.length === 0) {
+        this.refreshRouteStatus();
+        const reason: string = status.lastError.length > 0 ? status.lastError : '未获取到可用线路';
+        this.toast(reason + '，已保留当前线路', 2400);
+        return;
+      }
+      const picked: string = this.normalizeOrigin(status.bestTarget);
       await Store.setBase(picked);
       SiteService.resetActive();
       this.refreshRouteStatus();
-      this.toast('已切换到 ' + picked.replace('https://', ''), 1800);
+      let message: string = '已切换到 ' + picked.replace('https://', '');
+      if (!config.ok) {
+        message += '（配置源暂不可用，使用' + (config.source === '内置' ? '内置配置' :
+          '缓存 v' + config.version.toString()) + '）';
+      }
+      this.toast(message, config.ok ? 1800 : 2600);
     } catch (e) {
       this.toast('获取失败：' + (e as Error).message, 1800);
     }
@@ -597,7 +612,11 @@ export struct SettingsPage {
   }
 
   private refreshRouteStatus(): void {
+    const active: string = SiteService.activeBaseUrl();
+    this.currentBase = active.length > 0 ? active : Store.baseUrl();
     const st: RouteStatus = DomainResolver.status();
+    const config = RouteConfig.snapshot();
+    this.configLabel = '线路配置 v' + config.version.toString() + ' · ' + config.source;
     this.routeCache = st.routes;
     if (st.savedAt <= 0) {
       this.routeAge = '未缓存';

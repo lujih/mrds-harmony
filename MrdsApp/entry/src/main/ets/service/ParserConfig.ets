@@ -44,8 +44,8 @@ export interface ParserRules {
 }
 
 export const DEFAULT_PARSER_RULES: ParserRules = {
-  version: 6,
-  updatedAt: '2026-12-25',
+  version: 7,
+  updatedAt: '2026-12-28',
   list: {
     title: [
       '<h2[^>]*class="[^"]*post-card-title[^"]*"[^>]*>([\\s\\S]*?)</h2>',
@@ -80,10 +80,9 @@ export const DEFAULT_PARSER_RULES: ParserRules = {
     next: 'class="next"[\\s\\S]{0,120}?href="([^"]+)"'
   },
   routes: {
-    homeway: ['https://actual.drdvdthsg.cc/ybml.html', 'https://1wtb9.ehgqjcwz.cc/ybml.html',
-      'https://www.mrds66.com/ybml.html'],
-    canonical: ['https://www.mrds66.com', 'https://mrds.com'],
-    suffixes: ['drdvdthsg.cc', 'zjhoezdfj.cc', 'ehgqjcwz.cc', 'mvcoqqar.cc', 'baabfkmxe.cc']
+    homeway: ['https://army.rdsfxgry.cc/ybml.html'],
+    canonical: ['https://mrds116.com', 'https://mrds.com'],
+    suffixes: ['zolykxbts.cc', 'kkwgwamn.cc', 'sxmddjtxj.cc', 'rdsfxgry.cc', 'drdvdthsg.cc']
   }
 };
 
@@ -132,6 +131,11 @@ export class ParserConfig {
 
   static routes(): RoutesRules {
     return ParserConfig.rules.routes;
+  }
+
+  /** 供 RouteConfig 复用的严格线路规则校验。 */
+  static isValidRoutes(routes: RoutesRules): boolean {
+    return ParserConfig.checkRoutes(routes);
   }
 
   /** 拉取远端 parser.json；返回是否成功应用新规则 */

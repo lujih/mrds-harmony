@@ -7,6 +7,7 @@ import { HttpCache } from '../service/HttpCache';
 import { OfflineService } from '../service/OfflineService';
 import { VideoDownloadService } from '../service/VideoDownloadService';
 import { ParserConfig } from '../service/ParserConfig';
+import { RouteConfig } from '../service/RouteConfig';
 import { DomainResolver } from '../service/DomainResolver';
 import { Store } from '../service/Store';
 import { ImageLoader } from '../service/ImageLoader';
@@ -183,6 +184,7 @@ export default class EntryAbility extends UIAbility {
         Store.init(this.context),
         Diag.init(this.context),
         ParserConfig.init(this.context),
+        RouteConfig.init(this.context),
         OfflineService.init(this.context)
       ]);
       await DomainResolver.init(this.context);

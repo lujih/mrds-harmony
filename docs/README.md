@@ -11,8 +11,9 @@
 | [../ROADMAP.md](../ROADMAP.md) | 仅未完成事项与验收标准 |
 | [../CHANGELOG.md](../CHANGELOG.md) | 版本变化（公开最新 1.8.11；1.8.9 播放面板/隐私遮罩；1.8.8 详情性能/多视频离线；1.8.7 站点改版；1.8.6 下载中心；1.8.0 自研播放器；1.7.0 首个开源版本） |
 | [PERF-OPTIMIZATION-PLAN-2026-12-27.md](PERF-OPTIMIZATION-PLAN-2026-12-27.md) | 性能优化计划：现状与官方文档依据、M0–M4 分阶段工作、验收门槛与回滚 |
-| [PERF-M0-BASELINE-2026-12-27.md](PERF-M0-BASELINE-2026-12-27.md) | M0 性能初步基线：真机 5 次冷进程、清图缓存与在线播放样本、剩余收口项 |
+| [PERF-M0-BASELINE-2026-12-27.md](PERF-M0-BASELINE-2026-12-27.md) | M0 收口基线：release 12 次冷进程、图像/播放试点、门槛依据与已知缺口 |
 | [SITE-API-AUDIT-2026-12-25.md](SITE-API-AUDIT-2026-12-25.md) | 2026-12-25 站点接口审计：现行线路/后缀、可用 JSON API、解析适配结论与 P0/P1/P2 建议 |
+| [ROUTE-CONFIG.md](ROUTE-CONFIG.md) | **线路远程配置与自愈（2026-12-29，待发布）**：签名 routes.json、最后可用配置、强制同步、动态内容域探测、监测工作流与密钥运维 |
 | [../THIRD-PARTY-NOTICES.md](../THIRD-PARTY-NOTICES.md) | 第三方许可、系统能力与参考项目致谢（v1.8.0 已移除旧 vendor） |
 | [PLAYER-1.8.0.md](PLAYER-1.8.0.md) | **v1.8.0 自研 AVPlayer+XComponent 播放器（已发布）**：架构、交互、测试与 Mate 60 Pro 真机验收矩阵 |
 | [PLAYER-1.8.1.md](PLAYER-1.8.1.md) | v1.8.1 播放器体验修复（历史）**：遮罩收紧、紧凑 HUD/按钮；其中系统音量整数档位方案已在 v1.8.2 纠正 |

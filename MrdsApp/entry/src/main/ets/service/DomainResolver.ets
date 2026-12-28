@@ -3,7 +3,7 @@ import { common } from '@kit.AbilityKit';
 import { SiteConfig } from '../common/SiteConfig';
 import { HtmlUtil } from '../common/HtmlUtil';
 import { HttpClient } from '../net/HttpClient';
-import { ParserConfig } from './ParserConfig';
+import { RouteConfig } from './RouteConfig';
 import { Store } from './Store';
 
 /**
@@ -39,6 +39,13 @@ export class RouteStatus {
   routes: string[] = [];
   savedAt: number = 0;
   resolving: boolean = false;
+  reachedReleasePage: boolean = false;
+  verifiedTarget: boolean = false;
+  bestTarget: string = '';
+  lastError: string = '';
+  configVersion: number = 0;
+  configUpdatedAt: string = '';
+  configSource: string = '';
 }
 
 /**
@@ -49,14 +56,14 @@ export class RouteStatus {
  * - 用户自定义线路始终优先。
  */
 export class DomainResolver {
-  private static readonly HOME_WAY: string = 'https://actual.drdvdthsg.cc/ybml.html';
+  private static readonly HOME_WAY: string = 'https://army.rdsfxgry.cc/ybml.html';
   private static readonly TTL_MS: number = 10 * 60 * 1000;
   /** 标签到链接之间允许的原始 HTML 距离 */
   private static readonly LABEL_RANGE: number = 300;
   /** 去标签后标签距链接的最大字符数，避免把上一行的标签算到下一行 */
   private static readonly LABEL_GAP: number = 80;
   /** 导航页最多跟多少个候选域，避免一次解析打太多请求 */
-  private static readonly MAX_FOLLOW: number = 4;
+  private static readonly MAX_FOLLOW: number = 6;
   private static readonly DOMESTIC_LABELS: string[] = ['国内访问', '最新地址', '国内线路'];
   private static readonly OVERSEAS_LABELS: string[] = ['海外访问', '永久地址', '海外线路'];
   private static pref: preferences.Preferences | null = null;
@@ -65,6 +72,10 @@ export class DomainResolver {
   private static savedAt: number = 0;
   private static resolving: Promise<string[]> | null = null;
   private static failures: number = 0;
+  private static reachedReleasePage: boolean = false;
+  private static verifiedTarget: boolean = false;
+  private static bestTarget: string = '';
+  private static lastError: string = '';
 
   static async init(ctx: common.UIAbilityContext): Promise<void> {
     try {
@@ -129,6 +140,14 @@ export class DomainResolver {
     st.routes = DomainResolver.cache.slice(0);
     st.savedAt = DomainResolver.savedAt;
     st.resolving = DomainResolver.resolving !== null;
+    st.reachedReleasePage = DomainResolver.reachedReleasePage;
+    st.verifiedTarget = DomainResolver.verifiedTarget;
+    st.bestTarget = DomainResolver.bestTarget;
+    st.lastError = DomainResolver.lastError;
+    const config = RouteConfig.snapshot();
+    st.configVersion = config.version;
+    st.configUpdatedAt = config.updatedAt;
+    st.configSource = config.source;
     return st;
   }
 
@@ -142,6 +161,10 @@ export class DomainResolver {
     DomainResolver.cache = [];
     DomainResolver.savedAt = 0;
     DomainResolver.failures = 0;
+    DomainResolver.reachedReleasePage = false;
+    DomainResolver.verifiedTarget = false;
+    DomainResolver.bestTarget = '';
+    DomainResolver.lastError = '';
     if (DomainResolver.pref !== null) {
       DomainResolver.pref.put('lines', '').catch(() => {
       });
@@ -184,6 +207,14 @@ export class DomainResolver {
   static async routes(force: boolean = false): Promise<string[]> {
     if (force) {
       DomainResolver.invalidate();
+      if (DomainResolver.resolving !== null) {
+        // 强制同步必须等旧的后台解析结束，再用新远程配置重新解析，不能复用旧结果。
+        try {
+          await DomainResolver.resolving;
+        } catch (e) {
+        }
+        DomainResolver.invalidate();
+      }
     }
     const custom: string = Store.customLine();
     if (custom.length > 0) {
@@ -207,7 +238,7 @@ export class DomainResolver {
   /** 抓发布页，只取「国内访问 / 海外访问」两条线路，并解析出入口的真实内容域 */
   private static async resolve(): Promise<string[]> {
     const entries: string[] = [];
-    const homeways: string[] = ParserConfig.routes().homeway;
+    const homeways: string[] = RouteConfig.routes().homeway;
     for (let i = 0; i < homeways.length; i++) {
       entries.push(homeways[i]);
     }
@@ -252,6 +283,12 @@ export class DomainResolver {
     if (domesticTarget.length === 0) {
       overseasTarget = await DomainResolver.resolveTarget(overseas);
     }
+    const verified: boolean = domesticTarget.length > 0 || overseasTarget.length > 0;
+    DomainResolver.reachedReleasePage = reached;
+    DomainResolver.verifiedTarget = verified;
+    DomainResolver.bestTarget = domesticTarget.length > 0 ? domesticTarget : overseasTarget;
+    DomainResolver.lastError = !reached ? '官方发布页暂不可访问' :
+      (!verified ? '未探测到可用的真实内容域' : '');
 
     const lines: RouteLine[] = [];
     lines.push(RouteLine.domestic(domestic, domesticTarget));
@@ -260,16 +297,17 @@ export class DomainResolver {
     }
     DomainResolver.lines = lines;
     DomainResolver.cache = DomainResolver.cacheOf(lines);
-    // 发布页都没打开时不写 TTL，下一次请求继续重试。
-    DomainResolver.savedAt = reached ? Date.now() : 0;
+    // 只有拿到并验证真实内容域才写 TTL；仅抓到入口或全部失败时下次继续重试。
+    DomainResolver.savedAt = verified ? Date.now() : 0;
     DomainResolver.failures = 0;
     DomainResolver.persist();
-    // 旧版本可能把已下线的镜像存成了 baseUrl；只在它不属于任何线路时纠正。
-    if (Store.customLine().length === 0 && DomainResolver.labelOf(Store.baseUrl()).length === 0) {
-      Store.setBase(DomainResolver.cache[0]).catch(() => {
+    // 旧版本可能把已下线的镜像存成了 baseUrl；只切到本次已探测成功的真实内容域。
+    if (verified && Store.customLine().length === 0 && DomainResolver.labelOf(Store.baseUrl()).length === 0) {
+      Store.setBase(DomainResolver.bestTarget).catch(() => {
       });
     }
-    console.info('route resolved -> ' + DomainResolver.cache.join(','));
+    console.info('route resolved -> ' + DomainResolver.cache.join(',') +
+      ' verified=' + (verified ? 'true' : 'false') + ' target=' + DomainResolver.bestTarget);
     return DomainResolver.cache;
   }
 
@@ -312,19 +350,22 @@ export class DomainResolver {
     return '';
   }
 
-  /** 导航页上的链接是否更像本站内容域：mrds 前缀或命中当前后缀表 */
+  /**
+   * 导航页上的链接是否更像本站内容域：
+   * - 远程 suffix 命中优先；
+   * - 轮换内容域通常为「随机词 + 随机后缀」，按多级子域形态优先，不再把后缀表当白名单；
+   * - 所有候选仍必须通过真实内容页标记验证。
+   */
   private static likelyContent(origin: string): boolean {
     const host: string = origin.replace('https://', '').replace('http://', '');
-    if (host.indexOf('mrds') >= 0) {
-      return true;
-    }
-    const suffixes: string[] = ParserConfig.routes().suffixes;
+    const suffixes: string[] = RouteConfig.routes().suffixes;
     for (let i = 0; i < suffixes.length; i++) {
       if (host.endsWith('.' + suffixes[i]) || host === suffixes[i]) {
         return true;
       }
     }
-    return false;
+    const labels: string[] = host.split('.');
+    return labels.length >= 3 && !host.startsWith('www.') && host.indexOf('mrds') < 0;
   }
 
   /**

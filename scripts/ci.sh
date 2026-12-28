@@ -7,6 +7,7 @@ echo "== parser regression / release / source contracts =="
 node tests/parse.test.mjs
 node tests/release.test.mjs
 node tests/parser_rules.test.mjs
+node tests/route-config.test.mjs
 node tests/comments_contract.test.mjs
 node tests/version_consistency.test.mjs
 node tests/source_contracts.test.mjs

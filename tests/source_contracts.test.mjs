@@ -95,23 +95,29 @@ const checks = [
     (s) => assert.match(s, /private miniBarTransition: TransitionEffect = TransitionEffect\.asymmetric\(/) && assert.match(s, /TransitionEffect\.OPACITY\.animation\(\{ duration: Motion\.duration\(C\.durEnter\), curve: Curve\.EaseOut \}\)[\s\S]*?TransitionEffect\.translate\(\{ y: 24 \}\)/) && assert.match(s, /TransitionEffect\.OPACITY\.animation\(\{ duration: Motion\.duration\(C\.durExit\), curve: Curve\.EaseIn \}\)[\s\S]*?TransitionEffect\.translate\(\{ y: 18 \}\)/) && assert.match(s, /\.hitTestBehavior\(HitTestMode\.Transparent\)\s*\.transition\(this\.miniBarTransition\)/)],
   ['后台隐私保护：直接上滑进多任务 PAUSED 时启用（排除分屏/自由窗口），HIDDEN 兜底，SHOWN/RESUMED/前台立即关闭系统隐私模式', 'MrdsApp/entry/src/main/ets/entryability/EntryAbility.ets',
     (s) => assert.match(s, /windowStage\.on\('windowStageLifecycleEvent'/) && assert.match(s, /event === window\.WindowStageLifecycleEventType\.PAUSED[\s\S]*?getWindowStatus\(\)[\s\S]*?status !== window\.WindowStatusType\.FLOATING[\s\S]*?status !== window\.WindowStatusType\.SPLIT_SCREEN[\s\S]*?AppStorage\.setOrCreate<boolean>\('showPrivacyMask', true\);[\s\S]*?this\.setPrivacyModeSafely\(true\);/) && assert.match(s, /event === window\.WindowStageLifecycleEventType\.HIDDEN[\s\S]*?AppStorage\.setOrCreate<boolean>\('showPrivacyMask', true\);[\s\S]*?this\.setPrivacyModeSafely\(true\);/) && assert.match(s, /event === window\.WindowStageLifecycleEventType\.SHOWN \|\|[\s\S]*?WindowStageLifecycleEventType\.RESUMED[\s\S]*?AppStorage\.setOrCreate<boolean>\('showPrivacyMask', false\);[\s\S]*?this\.setPrivacyModeSafely\(false\);/) && assert.match(s, /onForeground\(\): void \{[\s\S]*?this\.setPrivacyModeSafely\(false\);/) && assert.match(s, /await win\.setWindowPrivacyMode\(enabled\);/) && assert.match(s, /windowStage\.off\('windowStageLifecycleEvent'\)/) && assert.match(fs.readFileSync(new URL('../MrdsApp/entry/src/main/module.json5', import.meta.url), 'utf8'), /ohos\.permission\.PRIVACY_WINDOW/) && assert.match(fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/common/PrivacyMask.ets', import.meta.url), 'utf8'), /@StorageProp\('showPrivacyMask'\) showPrivacyMask: boolean = false;/) && assert.match(fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/pages/Index.ets', import.meta.url), 'utf8'), /if \(!this\.ageAccepted\) \{\s*this\.ageGate\(\)\s*\}\s*\/\/[^\n]*\n\s*PrivacyMask\(\)/)],
-  ['站点线路种子与 PoW 重试上限跟上 2026-12-25 审计：v6 路由、当前后缀、最多 3 次挑战', 'MrdsApp/entry/src/main/ets/net/HttpClient.ets',
+  ['站点线路种子跟随 2026-12-28 新「回家的路」发布页：v7 路由、国内入口 mrds116.com、新内容后缀与 PoW 重试上限', 'MrdsApp/entry/src/main/ets/net/HttpClient.ets',
     (s) => {
       const p = JSON.parse(fs.readFileSync(new URL('../parser.json', import.meta.url), 'utf8'));
-      assert.equal(p.version, 6);
-      assert.equal(p.updatedAt, '2026-12-25');
-      assert.deepEqual(p.routes.homeway, ['https://actual.drdvdthsg.cc/ybml.html', 'https://1wtb9.ehgqjcwz.cc/ybml.html', 'https://www.mrds66.com/ybml.html']);
-      assert.deepEqual(p.routes.suffixes, ['drdvdthsg.cc', 'zjhoezdfj.cc', 'ehgqjcwz.cc', 'mvcoqqar.cc', 'baabfkmxe.cc']);
+      assert.equal(p.version, 7);
+      assert.equal(p.updatedAt, '2026-12-28');
+      assert.deepEqual(p.routes.homeway, ['https://army.rdsfxgry.cc/ybml.html']);
+      assert.deepEqual(p.routes.canonical, ['https://mrds116.com', 'https://mrds.com']);
+      assert.deepEqual(p.routes.suffixes, ['zolykxbts.cc', 'kkwgwamn.cc', 'sxmddjtxj.cc', 'rdsfxgry.cc', 'drdvdthsg.cc']);
       const parser = fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/service/ParserConfig.ets', import.meta.url), 'utf8');
       const resolver = fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/service/DomainResolver.ets', import.meta.url), 'utf8');
       const site = fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/common/SiteConfig.ets', import.meta.url), 'utf8');
-      assert.match(parser, /version: 6,[\s\S]*?updatedAt: '2026-12-25'/);
-      assert.match(parser, /homeway: \['https:\/\/actual\.drdvdthsg\.cc\/ybml\.html', 'https:\/\/1wtb9\.ehgqjcwz\.cc\/ybml\.html',/);
-      assert.match(parser, /suffixes: \['drdvdthsg\.cc', 'zjhoezdfj\.cc', 'ehgqjcwz\.cc', 'mvcoqqar\.cc', 'baabfkmxe\.cc'\]/);
-      assert.match(resolver, /HOME_WAY: string = 'https:\/\/actual\.drdvdthsg\.cc\/ybml\.html'/);
-      assert.match(site, /DOMESTIC_LINE: string = 'https:\/\/mrds115\.com'/);
+      assert.match(parser, /version: 7,[\s\S]*?updatedAt: '2026-12-28'/);
+      assert.match(parser, /homeway: \['https:\/\/army\.rdsfxgry\.cc\/ybml\.html'\],/);
+      assert.match(parser, /suffixes: \['zolykxbts\.cc', 'kkwgwamn\.cc', 'sxmddjtxj\.cc', 'rdsfxgry\.cc', 'drdvdthsg\.cc'\]/);
+      assert.match(resolver, /HOME_WAY: string = 'https:\/\/army\.rdsfxgry\.cc\/ybml\.html'/);
+      assert.match(site, /DOMESTIC_LINE: string = 'https:\/\/mrds116\.com'/);
       return assert.match(s, /CHALLENGE_MAX_RETRIES: number = 3;/) && assert.match(s, /challengeRetries >= HttpClient\.CHALLENGE_MAX_RETRIES/);
     }],
+  ['设置页同步线路后刷新当前线路快照：activeBase 为静态值，currentBase 必须用 @State 驱动重绘', 'MrdsApp/entry/src/main/ets/pages/SettingsPage.ets',
+    (s) => assert.match(s, /@State currentBase: string = Store\.DEFAULT_BASE;/) &&
+      assert.match(s, /private displayBase\(\): string \{\s*return this\.currentBase;/) &&
+      assert.match(s, /private refreshRouteStatus\(\): void \{\s*const active: string = SiteService\.activeBaseUrl\(\);\s*this\.currentBase = active\.length > 0 \? active : Store\.baseUrl\(\);/) &&
+      assert.match(s, /await Store\.setBase\(picked\);\s*SiteService\.resetActive\(\);\s*this\.refreshRouteStatus\(\);/)],
   ['设置页后台隐私保护总开关：默认开启、Store 持久化，关闭后 PAUSED/HIDDEN 不启用遮罩或系统隐私模式', 'MrdsApp/entry/src/main/ets/service/Store.ets',
     (s) => {
       const settings = fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/pages/SettingsPage.ets', import.meta.url), 'utf8');

@@ -51,7 +51,7 @@ Mrds HarmonyOS（`com.mrds.app`）是一个使用 **ArkTS / ArkUI** 原生构建
 - **短视频流**：底栏中间「视频」页签进入竖向全屏视频流；Swiper 索引驱动仅当前播放、相邻卡片静默预加载、循环播放；单击暂停/继续、双击收藏并播放爱心动画、顶部静音、右侧收藏/评论/复制链接/查看详情；评论以约 70% 高度的半屏弹层展示，上方保留视频画面（横屏片源自动避让状态栏）并继续播放。详见 [docs/SHORT-VIDEO-FLOW.md](docs/SHORT-VIDEO-FLOW.md)。
 - **离线**：图文离线缓存；视频下载中心（默认仅 Wi-Fi、串行队列、暂停/继续/重试/删除、软容量上限），多视频帖可按视频序号分别缓存与续播，完成后由本机回环 HLS 服务离线播放。
 - **本机数据**：收藏、稍后再看、历史、搜索记录、播放进度、代理与线路设置，全部保存在应用沙箱。
-- **线路**：发布页只解析「国内访问 / 海外访问」两条官方线路，支持自定义线路、HTTP 代理与逐条线路检测。
+- **线路**：发布页只解析「国内访问 / 海外访问」两条官方线路；发布页地址与后缀由 [远程签名配置](docs/ROUTE-CONFIG.md) 更新并保留最后可用配置，支持自定义线路、HTTP 代理与逐条线路检测。
 - **更新**：应用内直接读取 GitHub Releases，展示版本说明与 HAP 名称/大小/摘要；不静默下载、不静默安装。
 
 ## 兼容性
@@ -138,6 +138,7 @@ npm test
 - [docs/README.md](docs/README.md)：文档索引
 - [docs/RELEASE.md](docs/RELEASE.md)：发布流程与资产策略
 - [docs/TESTING.md](docs/TESTING.md)：测试矩阵与门禁
+- [docs/ROUTE-CONFIG.md](docs/ROUTE-CONFIG.md)：线路远程配置、签名、同步自愈与自动监测
 - [docs/notes/engineering.md](docs/notes/engineering.md)：工程笔记
 - 1.8.6 专题：[沉浸光感](docs/IMMERSIVE-MATERIAL-1.8.6.md) · [API 20 兼容](docs/COMPAT-API20-1.8.6.md) · [下载中心重构](docs/DOWNLOAD-REDESIGN-1.8.6.md)
 

@@ -1,15 +1,18 @@
 /**
  * 站点与客户端常量集中配置。
- * 域名/后缀轮换时优先改这里；线上可通过「立即同步」动态获取，无需发版。
+ * 发布页、国内入口与内容后缀由远程签名配置 RouteConfig 更新；这里只保留首次启动的兜底种子。
+ * 即使发布页地址再次迁移，只要稳定配置源可达，也无需发版。
  */
 export class SiteConfig {
   // ---------- 官方入口 ----------
-  /** 国内访问：发布页上的地址会不定时轮换，真实值由 DomainResolver 解析。 */
-  static readonly DOMESTIC_LINE: string = 'https://mrds115.com';
+  /** 国内访问兜底入口：真实值由 DomainResolver 从发布页解析；发布页不可达时使用此入口。 */
+  static readonly DOMESTIC_LINE: string = 'https://mrds116.com';
   /** 海外访问：几乎不变，国内访问不可达时兜底。 */
   static readonly OVERSEAS_LINE: string = 'https://mrds.com';
   static readonly OFFICIAL_LINES: string[] = [SiteConfig.DOMESTIC_LINE, SiteConfig.OVERSEAS_LINE];
   static readonly DEFAULT_BASE: string = SiteConfig.DOMESTIC_LINE;
+  /** 与 AppScope/app.json5 的 versionCode 保持一致；远程配置据此判断最低客户端版本。 */
+  static readonly APP_VERSION_CODE: number = 1000037;
 
   /** 离线视频下载暂时搁置：关闭入口与后台任务 */
   static readonly DOWNLOAD_ENABLED: boolean = true;
@@ -27,8 +30,24 @@ export class SiteConfig {
   // ---------- 应用内更新 ----------
   // 公开源码仓库：https://github.com/lujih/mrds-harmony
   // 应用内更新由 UpdateService 直接读取该仓库的 GitHub Releases 最新正式版本（tag 为 vX.Y.Z）。
-  // 下方 parserUrls 仍用于可选的远程解析规则；默认关闭，不参与更新检查。
-  /** 远程解析规则 parser.json 地址；手动分发时默认关闭远程刷新 */
+  // ---------- 远程线路配置 ----------
+  // 独立于站点域名：GitHub Raw 为主源，jsDelivr 为独立镜像；均支持 HTTPS 长缓存与版本回滚。
+  static readonly ROUTE_CONFIG_URLS: string[] = [
+    'https://raw.githubusercontent.com/lujih/mrds-harmony/main/routes.json',
+    'https://fastly.jsdelivr.net/gh/lujih/mrds-harmony@main/routes.json',
+    'https://gcore.jsdelivr.net/gh/lujih/mrds-harmony@main/routes.json',
+    'https://cdn.jsdelivr.net/gh/lujih/mrds-harmony@main/routes.json'
+  ];
+  static readonly ROUTE_CONFIG_KEY_ID: string = 'mrds-routes-2026-12';
+  /** ECDSA P-256 公钥（SubjectPublicKeyInfo DER，Base64）；私钥只保存在发布端密钥库。 */
+  static readonly ROUTE_CONFIG_PUBLIC_KEY: string =
+    'MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEZquZvuKQRmR9mJkUP89demXEtpkM7q5/7iiP94dgwfu6PcWRmnkgq89Y1xPZf2pYpUM7r4hsfXEaLdyPuEqAVw==';
+
+  static routeConfigUrls(): string[] {
+    return SiteConfig.ROUTE_CONFIG_URLS.slice(0);
+  }
+
+  /** 旧解析器远程刷新入口保持默认关闭；线路种子改由 RouteConfig 独立管理。 */
   static parserUrls(): string[] {
     const urls: string[] = [];
     if (SiteConfig.CHANNEL_PARSER_URL.length > 0) {
