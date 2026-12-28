@@ -25,7 +25,7 @@
 ## 4. 画面适配
 
 - HarmonyOS 7 真机上 AVPlayer `VIDEO_SCALE_TYPE_FIT_CROP` 对竖屏 surface 上的横屏片源会裁成方形；因此引擎固定 `setScaleByIndex(0)`（SCALED_ASPECT），播放面尺寸由卡片自算（`stageWidth()/stageHeight()`，根据 AVPlayer 上报的片源宽高）：
-  - 横屏片源：宽度撑满卡片、按比例算高、垂直居中；上下区域用同封面 `NetImage(blur 28, dim 0.7)` 作虚化背景。评论弹层打开时改为按可用高度等比缩小并水平居中，保证整帧不被弹层或状态栏遮挡。
+  - 横屏片源：宽度撑满卡片、按比例算高，上下区域用同封面 `NetImage(blur 28, dim 0.7)` 作虚化背景。非弹层时整帧上移到操作栏上方——底边对齐到「底部信息/操作栏顶沿上方 `STAGE_OVERLAY_GAP = 12vp`」，顶边不高于「标题区底沿（`topInset() + TOP_BAR_BLOCK(40vp)`）」，接近方形的横屏片源再按 `landscapeStageMaxHeight()` 等比缩小；底部操作栏高度由 `onAreaChange` 实测（未量到前用默认字号兜底 `BOTTOM_ROW_FALLBACK_H = 258vp`），因此头像/收藏/评论/复制链接不会压到视频画面，字号放大时也能正确避让。暂停播放键、加载/缓冲提示通过 `stateOffsetY()` 跟随片上中心，不落在虚化底上。评论弹层打开时改为按可用高度等比缩小并水平居中，保证整帧不被弹层或状态栏遮挡。
   - 竖屏/方形片源：按 cover 放大（`max(cardW/vw, cardH/vh)`），超出卡片部分由根 `Stack.clip(true)` 裁剪。
   - 比例未知时按整张卡片创建 surface，保证缓存卡先建立 surface 完成 prepare。
 - **无上下黑幕**：不再渲染任何渐变遮罩（旧 `scrims()` 已删除），文字仅靠 `textShadow` 与右侧按钮的玻璃圆底保证可读；封面虚化背景仅用于横屏片源留白，不是黑色渐层。
@@ -36,7 +36,7 @@
 - 右侧操作列：作者首字头像（进详情）、收藏、评论、复制链接；顶部右侧静音钮（跨卡片共享 `muted`，`@Prop` 下发到卡片引擎音量）。
 - **操作按钮命中**：静音、头像、查看详情、收藏、评论、复制链接均加 `hitTestBehavior(HitTestMode.Block)`——按钮自己消费点击，不穿透到底层手势层，避免点击按钮时误触发暂停。
 - **收藏态刷新**：`@Builder favButton()` 无值参、内联读取 `@State isFav`（值参 `@Builder` 不会随状态刷新，是“收藏后心不变红”的根因）；收藏成功 `isFav = added` 后切换 `sys.symbol.heart_fill` + `C.flame` 并显示“已收藏”，同时 `Store.toggleFavorite` 持久化并 Toast。
-- 底部信息：`@作者`、标题（2 行）、分类·日期、`FLOW xx / yy`、进度条与“查看详情”。
+- 底部信息：`@作者`、标题（2 行）、分类·日期、`FLOW xx / yy`、进度条与“查看详情”。手势提示随状态切换：播放中“轻点暂停 · 双击收藏”，暂停后“轻点继续 · 双击收藏”；“查看详情”触控热区高度固定 `DETAIL_TOUCH_HEIGHT = 48vp` 并带朗读语义。
 
 ## 6. 评论弹层（半屏）
 
@@ -50,7 +50,7 @@
 - `devecocli check arkts`：0 error（仅既有权限/API 版本 warning，新增仅 `VIBRATE` 权限静态提示，权限已在 `module.json5` 声明）。
 - `devecocli build`：BUILD SUCCESSFUL（产物 `MrdsApp/entry/build/default/outputs/default/entry-default-signed.hap`）。
 - `node tools/lint_ui.mjs`：PASS（新增违规 0）。
-- `node tests/source_contracts.test.mjs`：PASS（新增 8 条短视频流契约：中间入口/AppStorage、Swiper 索引与补货、静默预加载/循环/自适应面、无黑幕 + Block 命中、评论弹层与状态栏避让、收藏变色、PlayerEngine 扩展、SiteService.loadVideoUrls）。
+- `node tests/source_contracts.test.mjs`：PASS（11 条短视频流契约：中间入口/AppStorage、Swiper 索引与补货、静默预加载/循环/自适应面、无黑幕 + Block 命中、评论弹层与状态栏避让、横屏避让操作栏与状态提示跟随、手势提示与详情热区、收藏变色、PlayerEngine 扩展、SiteService.loadVideoUrls、错误态中文提示与重试）。
 
 ## 8. 真机验证（HUAWEI Mate 60 Pro / HarmonyOS 7.0.0.130）
 
@@ -59,7 +59,7 @@
 | 项 | 结果 | 证据 |
 | --- | --- | --- |
 | 中间“视频”页签入口，5 页签 | PASS | `round2.png`、`round20_feed.png` |
-| 首屏竖向流、横屏片源 16:9 居中 + 虚化封面、操作栏和信息栏 | PASS | `round20_feed.png` |
+| 首屏竖向流、横屏片源完整显示 + 虚化封面、操作栏和信息栏（早先垂直居中版本） | PASS | `round20_feed.png` |
 | 去掉上下黑幕（无渐变遮罩） | PASS | `round20_feed.png`（与旧 `round12_play.png` 对比） |
 | 相邻卡片静默预加载、仅当前项播放 | PASS | 日志 `prepared` 两路、只有卡 0 `state=playing` |
 | 竖滑换片、横竖片源自适应、循环与预取续页 | PASS | `round13_swipe.png`、`round15_swipe_preloaded.png`、`round9_adaptive.png` |
@@ -78,12 +78,45 @@
 
 > 设备为多工作区共享（`192.168.3.198:39477`），另一 worktree 会反复卸载安装 1.8.11，导致部分验证在旧/新构建间切换；`devecocli run` 偶发 `FAIL_CRASH` 是拉到了 2026-12-22 的旧 appfreeze 日志误报，真实判断看前台 App 与截图/`hilog`。
 
+## 8.1 模拟器验证（Mate 60 Pro 模拟器 / `127.0.0.1:5557` / API 26 / 1260×2720）
+
+截图均在 `MrdsApp/screenshots/emulator/`（gitignored，仅本机证据）。分两阶段：
+
+**阶段一：线路超时期间的加载态/错误态 UX**（`hilog` 为 `code=2300028 Operation timeout`）
+
+| 项 | 结果 | 证据 |
+| --- | --- | --- |
+| 首启年龄门 → 首页 → 中间「视频」页签进入加载态 | PASS | `e01_launch.png`、`e02_home.png`、`e08_loading.png`（「短视频 / 正在准备短视频… / 正在选择可用线路并解析视频，网络较慢时请稍候 / SHORT VIDEO」） |
+| 线路超时后进入友好错误态：图标徽标 + 中文提示 + 错误详情 + 线路建议 + 48vp 重试按钮 | PASS | `e09_error.png`（「网络连接超时，请检查网络后重试」+「错误详情：Operation timeout」） |
+| 点击「重新加载」回到加载态，超时后再次进入错误态（重试可循环） | PASS | `e10_retry_loading.png`、`e12_retry_error.png`；`hilog` 再次出现 `route fail` |
+
+**阶段二：线路修复后（main `2920ee0` 签名远程线路配置）完整走查**——模拟器已可正常加载站点内容，播放链路与布局改动均在此实测：
+
+| 项 | 结果 | 证据 |
+| --- | --- | --- |
+| 首屏加载并自动播放（16:9 横屏 1280×720） | PASS | `f02_feed.png`；`hilog` `prepared duration=302037 size=1280x720`、`state=playing` |
+| 单击暂停/继续，暂停播放键落在画面中心 | PASS | `f03_paused.png`、`g04_paused.png`；`hilog` `state=paused` → `state=playing` |
+| 暂停后底部提示切换为「轻点继续 · 双击收藏」 | PASS | `h02_paused.png` |
+| 双击收藏：心形变红「已收藏」+ 爱心 + Toast | PASS | `f04_doubletap.png`、`f04_doubletap_b.png` |
+| 评论弹层（16:9 与 4:3 片源）：整帧缩小居中落在状态栏与弹层之间、底部输入栏固定 | PASS | `f05_comments.png`、`g06_comments43.png`；两帧上方视频区变化证明持续播放 |
+| 静音按钮只切音量不暂停，静音跨片保持 | PASS | `f07_muted.png`；`hilog` `volume=0.000` 无 `paused` |
+| 竖滑换片（4:3 `1440x1080`、竖屏 `720x1280`）、预加载、`FLOW xx / yy` 更新 | PASS | `f08_swiped.png`、`f14_portrait.png`；`hilog` 多路 `prepared`，滑后 `paused` → `playing` |
+| 连续滑动多页（滑至 `FLOW 04 / 07`） | PASS | `k_swipe1..3.png` |
+| 复制链接：Toast「链接已复制」+ 剪贴板变更 | PASS | `f12_copied.png`；`hilog` `PBS OnPasteboardChangedStub` |
+| 进入详情暂停、返回恢复播放 | PASS | `f10_detail.png`、`f11_back.png`；`hilog` `state=paused` → `state=playing` |
+| 切换 Tab 暂停/恢复（首页 ↔ 视频） | PASS | `f13_home.png`；`hilog` `state=paused` → `state=playing` |
+| **横屏避让右侧操作栏（新）**：16:9 与 4:3 片源整帧上移，操作栏落在画面下方虚化区 | PASS | `g03_feed.png`（16:9）、`g05_swiped43.png`（4:3）；布局树：4:3 视频 `XComponent y=[580..1523]`，操作栏顶沿 `y=1562`，间距 39px = 12vp，头像/收藏/评论/复制零重叠 |
+| **横屏评论弹层（4:3，新）**：按可用高度等比缩小、水平居中、整帧在弹层上方 | PASS | `g06_comments43.png`、`g06_comments43_b.png` |
+| **「查看详情」48vp 热区（新）**：布局树 `Row [65,2246][222,2402]` 高 156px = 48vp，点击进入详情 | PASS | `tmp/layout3.json`、`h03_detail.png`、`h04_back.png` |
+| 评论发送、后台隐私遮罩、预加载时延 ≤230ms | 未在本轮复测 | 未向站点提交真实评论；时延需真机连续采样 |
+
 ## 9. 已知限制
 
 - 横屏片源在竖屏卡片里按 16:9 完整显示（上下为虚化封面，不是视频铺满）；这是为了避开 HarmonyOS 7 的 `FIT_CROP` 方形裁切缺陷。
 - 短视频流每次从视频开头播放并循环，不接续详情页播放进度；不涉及离线缓存/下载。
 - `PlayerEngine.setScaleByIndex(0)` + 自算播放面是当前设备实测方案；其他比例片源的极端宽高比可能仍有 1–2vp 取整误差。
 - 真机 UI 自动化受设备并行占用干扰较大，部分交互项待独立设备复测。
+- 横屏片源（非弹层）不再垂直居中，而是整体上移到操作栏上方并保留顶部标题区；竖屏片源仍按 cover 铺满屏幕。
 
 ## 10. 关键文件
 

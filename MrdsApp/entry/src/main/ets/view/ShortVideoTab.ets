@@ -11,6 +11,35 @@ const SHORT_VIDEO_AHEAD: number = 3;
 const SHORT_VIDEO_CANDIDATE_LOW: number = 4;
 /** 连续扫描到非视频内容的容忍上限，避免无视频站点无限请求详情页 */
 const SHORT_VIDEO_SCAN_CAP: number = 24;
+/** 重试按钮最小高度（vp）：保证触控热区 */
+const RETRY_BUTTON_HEIGHT: number = 48;
+
+/**
+ * 把网络层的原始异常文案（含英文系统错误，如 Operation timeout）转换为面向用户的中文提示。
+ * 无法识别时保留原文，避免吞掉诊断信息。
+ */
+function friendlyLoadError(raw: string): string {
+  const lower: string = raw.toLowerCase();
+  if (lower.length === 0) {
+    return '内容加载失败，请稍后重试';
+  }
+  if (lower.indexOf('timeout') >= 0 || lower.indexOf('超时') >= 0 || lower.indexOf('2300028') >= 0) {
+    return '网络连接超时，请检查网络后重试';
+  }
+  if (lower.indexOf('resolve') >= 0 || lower.indexOf('2300006') >= 0) {
+    return '无法解析站点地址，请检查网络或切换线路';
+  }
+  if (lower.indexOf('connect') >= 0 || lower.indexOf('refused') >= 0 || lower.indexOf('2300007') >= 0) {
+    return '站点连接失败，请检查网络或切换线路';
+  }
+  if (lower.indexOf('ssl') >= 0 || lower.indexOf('tls') >= 0 || lower.indexOf('certificate') >= 0) {
+    return '安全连接失败，请检查网络或切换线路';
+  }
+  if (raw.indexOf('HTTP ') === 0) {
+    return '站点服务暂时不可用（' + raw + '），请稍后重试';
+  }
+  return raw;
+}
 
 /** 短视频流 LazyForEach 数据源：只存已确认带视频的条目，按业务 ID 增删。 */
 class ShortVideoSource implements IDataSource {
@@ -82,6 +111,8 @@ export struct ShortVideoTab {
   @State muted: boolean = false;
   @State firstLoading: boolean = false;
   @State loadError: string = '';
+  /** 原始错误文案（与友好提示不同时展示，便于排查） */
+  @State loadErrorDetail: string = '';
   @State emptyHint: boolean = false;
   @State moreError: string = '';
 
@@ -147,6 +178,7 @@ export struct ShortVideoTab {
     this.feedCount = 0;
     this.firstLoading = true;
     this.loadError = '';
+    this.loadErrorDetail = '';
     this.emptyHint = false;
     this.moreError = '';
     try {
@@ -211,9 +243,11 @@ export struct ShortVideoTab {
   }
 
   private reportLoadError(msg: string): void {
+    const friendly: string = friendlyLoadError(msg);
     if (this.feedCount === 0) {
       this.firstLoading = false;
-      this.loadError = msg;
+      this.loadError = friendly;
+      this.loadErrorDetail = msg.length > 0 && msg !== friendly ? msg : '';
     } else {
       this.moreError = '下一条加载失败 · 点击重试';
     }
@@ -280,6 +314,7 @@ export struct ShortVideoTab {
           this.firstLoading = false;
           this.emptyHint = false;
           this.loadError = '';
+          this.loadErrorDetail = '';
         } else {
           this.scanCount++;
           if (this.scanCount >= SHORT_VIDEO_SCAN_CAP) {
@@ -316,6 +351,7 @@ export struct ShortVideoTab {
       this.firstLoading = true;
     }
     this.loadError = '';
+    this.loadErrorDetail = '';
     this.emptyHint = false;
     this.moreError = '';
     this.scanCount = 0;
@@ -422,6 +458,11 @@ export struct ShortVideoTab {
       Text('正在准备短视频…')
         .fontSize(C.fsSub)
         .fontColor(C.muted)
+      Text('正在选择可用线路并解析视频，网络较慢时请稍候')
+        .fontSize(C.fsKicker)
+        .fontColor(C.faint)
+        .textAlign(TextAlign.Center)
+        .padding({ left: 40, right: 40 })
       Text('SHORT VIDEO')
         .fontSize(C.fsKicker)
         .fontWeight(700)
@@ -437,7 +478,23 @@ export struct ShortVideoTab {
 
   @Builder
   emptyView() {
-    Column({ space: 12 }) {
+    Column({ space: 14 }) {
+      // 状态徽标：失败用警示色信息图标，空态用兜底片源图标
+      Stack() {
+        SymIcon({
+          glyph: this.emptyHint ? $r('sys.symbol.rectangle_portrait') : $r('sys.symbol.info_circle'),
+          glyphSize: 30,
+          glyphColor: this.emptyHint ? C.muted : C.warn,
+          glyphWeight: 600
+        })
+      }
+      .width(68)
+      .height(68)
+      .borderRadius(C.pill)
+      .backgroundColor(Light.videoGlass)
+      .border({ width: 1, color: Light.videoGlassLine })
+      .margin({ bottom: 4 })
+
       Text(this.emptyHint ? '暂时没有可播放的视频' : '视频流加载失败')
         .fontSize(C.fsBody)
         .fontWeight(700)
@@ -446,8 +503,17 @@ export struct ShortVideoTab {
       if (this.loadError.length > 0) {
         Text(this.loadError)
           .fontSize(C.fsSub)
-          .fontColor(C.faint)
+          .fontColor(C.paperSoft)
           .maxLines(3)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+          .textAlign(TextAlign.Center)
+          .padding({ left: 36, right: 36 })
+      }
+      if (this.loadErrorDetail.length > 0) {
+        Text('错误详情：' + this.loadErrorDetail)
+          .fontSize(C.fsKicker)
+          .fontColor(C.faint)
+          .maxLines(2)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
           .textAlign(TextAlign.Center)
           .padding({ left: 36, right: 36 })
@@ -463,11 +529,12 @@ export struct ShortVideoTab {
         .fontSize(C.fsSub)
         .fontWeight(700)
         .fontColor(C.onFlame)
-        .height(40)
-        .padding({ left: 22, right: 22 })
+        .height(RETRY_BUTTON_HEIGHT)
+        .padding({ left: 28, right: 28 })
         .backgroundColor(C.flame)
         .borderRadius(C.pill)
-        .margin({ top: 6 })
+        .margin({ top: 8 })
+        .textAlign(TextAlign.Center)
         .accessibilityText('重新加载视频流')
         .onClick(() => {
           this.retryFeed();

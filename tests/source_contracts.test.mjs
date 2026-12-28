@@ -291,6 +291,16 @@ const checks = [
       assert.match(s, /AppStorage\.setOrCreate<number>\('mainTabIndex'/) &&
       assert.match(s, /AppStorage\.setOrCreate<boolean>\('mainNavBarVisible'/) &&
       assert.match(s, /onNavBarStateChange\(\(isVisible: boolean\)/)],
+  ['短视频流错误态：原始异常转中文友好提示并保留错误详情，加载态有线路提示，重试按钮 48vp', 'MrdsApp/entry/src/main/ets/view/ShortVideoTab.ets',
+    (s) => assert.match(s, /function friendlyLoadError\(raw: string\): string/) &&
+      assert.match(s, /return '网络连接超时，请检查网络后重试';/) &&
+      assert.match(s, /return '无法解析站点地址，请检查网络或切换线路';/) &&
+      assert.match(s, /const friendly: string = friendlyLoadError\(msg\);/) &&
+      assert.match(s, /this\.loadErrorDetail = msg\.length > 0 && msg !== friendly \? msg : '';/) &&
+      assert.match(s, /Text\('错误详情：' \+ this\.loadErrorDetail\)/) &&
+      assert.match(s, /正在选择可用线路并解析视频/) &&
+      assert.match(s, /const RETRY_BUTTON_HEIGHT: number = 48;/) &&
+      assert.match(s, /\.accessibilityText\('重新加载视频流'\)/)],
   ['短视频流竖向 Swiper：LazyForEach + cachedCount(1) + onAnimationStart 索引驱动 + 分页解析缓冲 3 条', 'MrdsApp/entry/src/main/ets/view/ShortVideoTab.ets',
     (s) => assert.match(s, /const SHORT_VIDEO_AHEAD: number = 3;/) && assert.match(s, /LazyForEach\(this\.source/) &&
       assert.match(s, /\.vertical\(true\)/) && assert.match(s, /\.cachedCount\(1\)/) &&
@@ -310,17 +320,38 @@ const checks = [
     (s) => assert.doesNotMatch(s, /scrims\(|linearGradient\(/) &&
       (s.match(/HitTestMode\.Block/g) || []).length >= 6 &&
       assert.match(s, /if \(this\.phase === PlayerPhase\.PLAYING \|\| this\.phase === PlayerPhase\.LOADING\)/)],
-  ['短视频流评论弹层：约 70% 高度、透明遮罩，横屏片源上移并避让状态栏，底部输入栏固定', 'MrdsApp/entry/src/main/ets/view/ShortVideoCard.ets',
+  ['短视频流评论弹层：约 70% 高度、透明遮罩，横屏片源避让状态栏与弹层，底部输入栏固定', 'MrdsApp/entry/src/main/ets/view/ShortVideoCard.ets',
     (s) => assert.match(s, /return Math\.round\(base \* 0\.70\);/) &&
       assert.match(s, /height: this\.commentsSheetHeight\(\)/) &&
       assert.match(s, /maskColor: Color\.Transparent/) &&
-      assert.match(s, /if \(this\.sheetOpen && this\.isLandscapeVideo\(\)\) \{\s*return FlexAlign\.Start;/) &&
+      assert.match(s, /if \(this\.isLandscapeVideo\(\)\) \{\s*return FlexAlign\.Start;/) &&
       assert.match(s, /private stageTopInset\(\): number/) &&
+      assert.match(s, /if \(this\.sheetOpen\) \{\s*return this\.topInset\(\);/) &&
       assert.match(s, /\.padding\(\{ top: this\.stageTopInset\(\) \}\)/) &&
       assert.match(s, /private sheetStageMaxHeight\(\): number/) &&
       assert.match(s, /this\.sheetStageMaxHeight\(\) \* this\.videoAspectW \/ this\.videoAspectH/) &&
       assert.match(s, /private submitCommentDraft\(\): void/) &&
       assert.match(s, /List\(\{ space: 14 \}\)/)],
+  ['短视频流横屏片源避让右侧操作栏：底边对齐操作栏上方、实测栏高、顶部标题底沿兜底、状态提示跟随画面中心', 'MrdsApp/entry/src/main/ets/view/ShortVideoCard.ets',
+    (s) => assert.match(s, /const STAGE_OVERLAY_GAP: number = 12;/) &&
+      assert.match(s, /const TOP_BAR_BLOCK: number = 40;/) &&
+      assert.match(s, /const BOTTOM_ROW_FALLBACK_H: number = 258;/) &&
+      assert.match(s, /@State bottomRowH: number = 0;/) &&
+      assert.match(s, /private bottomOverlayTop\(\): number \{[\s\S]*?return this\.cardH - this\.bottomClearance - rowH;/) &&
+      assert.match(s, /private topBarBottom\(\): number \{\s*return this\.topInset\(\) \+ TOP_BAR_BLOCK;/) &&
+      assert.match(s, /private landscapeStageMaxHeight\(\): number \{[\s\S]*?this\.bottomOverlayTop\(\) - STAGE_OVERLAY_GAP/) &&
+      assert.match(s, /return Math\.max\(1, Math\.min\(naturalW, Math\.floor\(this\.landscapeStageMaxHeight\(\) \* this\.videoAspectW \/ this\.videoAspectH\)\)\);/) &&
+      assert.match(s, /const limitBottom: number = this\.bottomOverlayTop\(\) - STAGE_OVERLAY_GAP;\s*return Math\.max\(this\.topBarBottom\(\), limitBottom - this\.stageHeight\(\)\);/) &&
+      assert.match(s, /\.onAreaChange\(\(_oldArea: Area, newArea: Area\): void => \{\s*const h: number = Number\(newArea\.height\);/) &&
+      assert.match(s, /\.padding\(\{ bottom: this\.bottomClearance \}\)/) &&
+      assert.match(s, /private stateOffsetY\(\): number \{[\s\S]*?this\.stageTopInset\(\) \+ this\.stageHeight\(\) \/ 2 - this\.cardH \/ 2;/) &&
+      (s.match(/\.offset\(\{ y: this\.stateOffsetY\(\) \}\)/g) || []).length >= 3],
+  ['短视频流底部手势提示随暂停状态切换，「查看详情」触控热区 48vp 并带朗读语义', 'MrdsApp/entry/src/main/ets/view/ShortVideoCard.ets',
+    (s) => assert.match(s, /private gestureHint\(\): string \{\s*return this\.userPaused \? '轻点继续 · 双击收藏' : '轻点暂停 · 双击收藏';/) &&
+      assert.match(s, /Text\(this\.gestureHint\(\)\)/) &&
+      assert.match(s, /const DETAIL_TOUCH_HEIGHT: number = 48;/) &&
+      assert.match(s, /\.height\(DETAIL_TOUCH_HEIGHT\)/) &&
+      assert.match(s, /\.accessibilityText\('查看详情'\)/)],
   ['收藏按钮内联读取 @State isFav，收藏后心形填充并变红', 'MrdsApp/entry/src/main/ets/view/ShortVideoCard.ets',
     (s) => assert.match(s, /this\.isFav = added;/) &&
       assert.match(s, /if \(this\.isFav\) \{\s*SymIcon\(\{ glyph: \$r\('sys\.symbol\.heart_fill'\), glyphSize: 22, glyphColor: C\.flame/) &&

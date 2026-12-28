@@ -19,6 +19,14 @@ const GLASS_BORDER: string = Light.videoGlassLine;
 const TEXT_SHADOW: ShadowOptions = { radius: 8, color: 0x99000000, offsetX: 0, offsetY: 1 };
 /** 评论弹层打开时横屏片源底边与弹层顶沿保留的间距（vp），避免画面贴边或被弹层压住 */
 const SHEET_VIDEO_GAP: number = 12;
+/** 非弹层横屏片源底边与底部信息/操作栏顶沿保留的间距（vp），保证操作栏不压到视频帧 */
+const STAGE_OVERLAY_GAP: number = 12;
+/** 顶部标题区高度估算（vp）：标题 + 副标题 + 间距，用于保证横屏视频上移后不顶到标题 */
+const TOP_BAR_BLOCK: number = 40;
+/** 底部信息/操作栏高度兜底（vp）：首帧尚未量到实际高度时使用，约等于默认字号下的右侧操作栏 */
+const BOTTOM_ROW_FALLBACK_H: number = 258;
+/** 「查看详情」触控热区高度（vp）：保证 ≥48vp，便于单手点按 */
+const DETAIL_TOUCH_HEIGHT: number = 48;
 
 /** 仅接收 XComponent 的 surface 生命周期，再交给本卡片的播放引擎。 */
 class ShortVideoSurfaceController extends XComponentController {
@@ -131,6 +139,8 @@ export struct ShortVideoCard {
   /** 片源宽高（AVPlayer 上报）：用于按视频真实比例计算播放面尺寸 */
   @State videoAspectW: number = 0;
   @State videoAspectH: number = 0;
+  /** 底部信息/操作栏实测高度（vp）：横屏片源据此上移，避免操作栏压住画面 */
+  @State bottomRowH: number = 0;
 
   private engine: PlayerEngine | null = null;
   private surfaceController: ShortVideoSurfaceController = new ShortVideoSurfaceController();
@@ -559,13 +569,19 @@ export struct ShortVideoCard {
     return this.dateText.length > 0 ? cat + ' · ' + this.dateText : cat;
   }
 
+  /** 底部手势提示：与当前播放状态保持一致，暂停后提示改为「轻点继续」 */
+  private gestureHint(): string {
+    return this.userPaused ? '轻点继续 · 双击收藏' : '轻点暂停 · 双击收藏';
+  }
+
   private isLandscapeVideo(): boolean {
     return this.videoAspectW > 0 && this.videoAspectH > 0 && this.videoAspectW > this.videoAspectH;
   }
 
   /**
    * 播放面尺寸（vp）：
-   * - 横屏片源：完整显示，宽度撑满卡片、垂直居中，15:9 左右的比例差异交给虚化封面兜底；
+   * - 横屏片源：完整显示，宽度撑满卡片；非弹层时底边对齐到「底部操作栏顶沿上方 STAGE_OVERLAY_GAP」，
+   *   使整帧落在标题栏与操作栏之间（接近方形的片源再等比缩小以避让标题栏）；
    *   评论弹层打开时改为按「状态栏下方到弹层顶沿」的可用高度等比缩小，保证整帧画面可见；
    * - 竖屏/方形片源：按 cover 放大到铺满卡片高度或宽度，超出部分由卡片 clip 裁剪。
    * 比例未知（尚未 prepared）时退回整张卡片，保证 surface 先建立以完成 prepare。
@@ -582,7 +598,7 @@ export struct ShortVideoCard {
       if (this.sheetOpen) {
         return Math.max(1, Math.min(naturalW, Math.floor(this.sheetStageMaxHeight() * this.videoAspectW / this.videoAspectH)));
       }
-      return naturalW;
+      return Math.max(1, Math.min(naturalW, Math.floor(this.landscapeStageMaxHeight() * this.videoAspectW / this.videoAspectH)));
     }
     const scale: number = Math.max(this.cardW / this.videoAspectW, this.cardH / this.videoAspectH);
     return Math.ceil(this.videoAspectW * scale);
@@ -603,26 +619,60 @@ export struct ShortVideoCard {
     return Math.ceil(this.videoAspectH * scale);
   }
 
-  /** 视频层在卡片内的纵向对齐：评论弹层打开时横屏片源上移到顶部，保证上方露出的区域仍是画面而非虚化底 */
+  /** 视频层在卡片内的纵向对齐：横屏片源一律从顶部安全区起排，由 stageTopInset 给出精确的顶边偏移 */
   private stageJustify(): FlexAlign {
-    if (this.sheetOpen && this.isLandscapeVideo()) {
+    if (this.isLandscapeVideo()) {
       return FlexAlign.Start;
     }
     return FlexAlign.Center;
   }
 
-  /** 评论弹层打开且横屏片源上移时，顶部留出状态栏安全区，避免画面被状态栏遮挡 */
+  /**
+   * 横屏片源在卡片内的顶边偏移（vp）：
+   * - 评论弹层打开：留出状态栏安全区，由 sheetStageMaxHeight 等比缩小到弹层上方；
+   * - 非弹层：底边对齐到底部操作栏上方，整帧不被头像/收藏/评论等操作栏控件遮挡，也不顶到顶部标题。
+   * 竖屏/方形片源与比例未知时返回 0，保持 cover 铺满。
+   */
   private stageTopInset(): number {
-    if (this.sheetOpen && this.isLandscapeVideo()) {
+    if (!this.isLandscapeVideo() || this.cardW <= 0 || this.cardH <= 0) {
+      return 0;
+    }
+    if (this.sheetOpen) {
       return this.topInset();
     }
-    return 0;
+    const limitBottom: number = this.bottomOverlayTop() - STAGE_OVERLAY_GAP;
+    return Math.max(this.topBarBottom(), limitBottom - this.stageHeight());
+  }
+
+  /** 底部信息/操作栏顶沿的纵坐标（vp）：卡片总高减去底部净空与实测行高，未量到前用默认字号下的兜底高度 */
+  private bottomOverlayTop(): number {
+    const rowH: number = this.bottomRowH > 0 ? this.bottomRowH : BOTTOM_ROW_FALLBACK_H;
+    return this.cardH - this.bottomClearance - rowH;
+  }
+
+  /** 顶部标题区底沿（vp）：状态栏安全区 + 标题块高度 */
+  private topBarBottom(): number {
+    return this.topInset() + TOP_BAR_BLOCK;
+  }
+
+  /** 非弹层横屏片源可用的最大高度（vp）：顶部标题区底沿到底部操作栏顶沿之间 */
+  private landscapeStageMaxHeight(): number {
+    const limitBottom: number = this.bottomOverlayTop() - STAGE_OVERLAY_GAP;
+    return Math.max(1, limitBottom - this.topBarBottom());
   }
 
   /** 弹层打开时横屏片源可用的最大高度（vp）：状态栏下方到弹层顶沿之间，保留 SHEET_VIDEO_GAP 间距 */
   private sheetStageMaxHeight(): number {
     const sheetTop: number = this.cardH - this.commentsSheetHeight();
     return Math.max(1, sheetTop - this.stageTopInset() - SHEET_VIDEO_GAP);
+  }
+
+  /** 暂停/加载/缓冲提示相对卡片中心的纵向偏移：横屏片源上移后提示跟随画面中心，不落在虚化底上 */
+  private stateOffsetY(): number {
+    if (this.sheetOpen || !this.isLandscapeVideo() || this.cardH <= 0) {
+      return 0;
+    }
+    return this.stageTopInset() + this.stageHeight() / 2 - this.cardH / 2;
   }
 
   private displayTitle(): string {
@@ -745,7 +795,7 @@ export struct ShortVideoCard {
               .textShadow(TEXT_SHADOW)
               .maxLines(1)
             Blank()
-            Text('轻点暂停 · 双击收藏')
+            Text(this.gestureHint())
               .fontSize(C.fsKicker)
               .fontWeight(500)
               .fontColor(C.paperSoft)
@@ -770,16 +820,21 @@ export struct ShortVideoCard {
           .borderRadius(C.pill)
           .margin({ top: 2 })
 
-          Text('查看详情')
-            .fontSize(C.fsMicro)
-            .fontWeight(600)
-            .fontColor(C.paperSoft)
-            .textShadow(TEXT_SHADOW)
-            .padding({ top: 4, bottom: 4 })
-            .hitTestBehavior(HitTestMode.Block)
-            .onClick(() => {
-              this.openDetail();
-            })
+          Row() {
+            Text('查看详情')
+              .fontSize(C.fsMicro)
+              .fontWeight(600)
+              .fontColor(C.paperSoft)
+              .textShadow(TEXT_SHADOW)
+              .maxLines(1)
+          }
+          .height(DETAIL_TOUCH_HEIGHT)
+          .alignItems(VerticalAlign.Center)
+          .hitTestBehavior(HitTestMode.Block)
+          .accessibilityText('查看详情')
+          .onClick(() => {
+            this.openDetail();
+          })
         }
         .layoutWeight(1)
         .alignItems(HorizontalAlign.Start)
@@ -812,11 +867,19 @@ export struct ShortVideoCard {
       }
       .width('100%')
       .alignItems(VerticalAlign.Bottom)
-      .padding({ left: C.pageH, right: 10, bottom: this.bottomClearance })
+      .padding({ left: C.pageH, right: 10 })
+      // 实测信息/操作栏高度：横屏片源据此把底边停在操作栏上方，字号放大导致栏高变化时也能正确避让
+      .onAreaChange((_oldArea: Area, newArea: Area): void => {
+        const h: number = Number(newArea.height);
+        if (h > 0 && Math.abs(h - this.bottomRowH) > 0.5) {
+          this.bottomRowH = h;
+        }
+      })
     }
     .width('100%')
     .height('100%')
     .justifyContent(FlexAlign.End)
+    .padding({ bottom: this.bottomClearance })
     .hitTestBehavior(HitTestMode.Transparent)
   }
 
@@ -955,6 +1018,7 @@ export struct ShortVideoCard {
       .shadow({ radius: 12, color: 0x59000000, offsetX: 0, offsetY: 4 })
       .accessibilityText('继续播放')
       .hitTestBehavior(HitTestMode.None)
+      .offset({ y: this.stateOffsetY() })
     } else if (this.phase === PlayerPhase.LOADING || (this.buffering && !this.started)) {
       Column({ space: 10 }) {
         LoadingProgress()
@@ -968,12 +1032,14 @@ export struct ShortVideoCard {
           .textShadow(TEXT_SHADOW)
       }
       .hitTestBehavior(HitTestMode.None)
+      .offset({ y: this.stateOffsetY() })
     } else if (this.buffering) {
       LoadingProgress()
         .width(30)
         .height(30)
         .color(C.paper)
         .hitTestBehavior(HitTestMode.None)
+        .offset({ y: this.stateOffsetY() })
     }
   }
 
