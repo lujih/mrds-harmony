@@ -25,6 +25,7 @@
 | [IMMERSIVE-MATERIAL-1.8.6.md](IMMERSIVE-MATERIAL-1.8.6.md) | **v1.8.6 当前公开最新 / 1000031**：应用级enable+能力分级MaterialPolicy；原生Toggle systemMaterial品牌降级；HDS底部页签保留IMMERSIVE+ADAPTIVE；功耗边界与真机日志 |
 | [COMPAT-API20-1.8.6.md](COMPAT-API20-1.8.6.md) | **v1.8.6 当前公开最新 向下兼容整改**：compatible 6.0.0(20)保留target26；HDS页签/材质/AVDownloader/亮度版本守卫；不申请商店签名；旧系统真机与正式Release工具链仍待补齐 |
 | [DOWNLOAD-REDESIGN-1.8.6.md](DOWNLOAD-REDESIGN-1.8.6.md) | **v1.8.6 当前公开最新 下载中心重构**：联网调研成熟离线做法+AVDownloaderManager官方约束；串行队列/Wi-Fi策略/暂停恢复/持久复制/应用内管理/离线播放；真机Wi-Fi限制与Beta源拒绝限制如实记录 |
+| [DOUYIN-FLOW.md](DOUYIN-FLOW.md) | **抖音流（v1.8.9 分支新增，未提交版本）**：中间「视频」页签入口、竖向 Swiper + 索引驱动、静默预加载/循环、自适应播放面、半屏评论弹层、交互细节与真机验收记录 |
 | [TESTING.md](TESTING.md) | 测试入口、真实基线、更新检查/播放器行为测试、必跑真机清单 |
 | [RELEASE.md](RELEASE.md) | 版本不可变、release 构建/签名、GitHub Release 发包步骤 |
 | [distribution.md](distribution.md) | 发布流程已迁移到 RELEASE.md 的入口说明 |
