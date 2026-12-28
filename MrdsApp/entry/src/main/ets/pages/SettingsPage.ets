@@ -2,7 +2,7 @@ import { HdsNavDestination } from '@kit.UIDesignKit';
 import { AmbientGlow, GlassPanel, RoundBackButton } from '../view/LightChrome';
 import { SettingsSwitchPill } from '../view/SettingsSwitchPill';
 import { C, Light } from '../common/Theme';
-import { Diag } from '../service/Diag';
+import { Layout } from '../common/Layout';
 import { HttpCache } from '../service/HttpCache';
 import { OfflineService } from '../service/OfflineService';
 import { VideoDownloadService } from '../service/VideoDownloadService';
@@ -44,6 +44,7 @@ class SettingsRouteRow {
 export struct SettingsPage {
   @StorageProp('baseUrl') baseUrl: string = Store.DEFAULT_BASE;
   @StorageProp('blurCover') blurCover: boolean = false;
+  @StorageProp('privacyProtectEnabled') privacyProtectEnabled: boolean = true;
   @StorageProp('topAvoid') topAvoid: number = 0;
   @State proxyOn: boolean = Store.proxyEnabled();
   @State proxyHost: string = Store.proxyHost();
@@ -61,6 +62,11 @@ export struct SettingsPage {
   @State routeLatency: string = '';
   /** 当前按下的设置项 key；显式触摸状态机清零，杜绝 pressed 覆膜滞留泛白。 */
   @State pressedRow: string = '';
+  @State sidePad: number = 0;
+  @State batchCacheRunning: boolean = false;
+  @State batchCacheDone: number = 0;
+  @State batchCacheTotal: number = 0;
+  private batchCacheCancel: boolean = false;
 
   aboutToAppear(): void {
     this.downloadRev = AppStorage.get<number>('downloadRev') ?? 0;
@@ -298,58 +304,46 @@ export struct SettingsPage {
 
         Scroll() {
           Column() {
-            // ——— 线路
-            this.groupLabel('线路', '国内 / 海外官方线路，切换后立即生效', true)
+            // ——— 网络与线路
+            this.groupLabel('网络与线路', '当前线路优先，高级项按需展开', true)
             Column() {
               GlassPanel({ radius: 24 }) {
                 Column() {
                   this.currentLineRow()
-              this.plainRow('自动获取最新地址',
-                () => '从发布页同步国内 / 海外线路',
-                () => (this.discovering ? '同步中' : '同步'),
-                false,
-                true,
-                () => {
-                  this.autoDiscover();
-                })
-              this.plainRow('备用线路',
-                () => '国内 / 海外 · 展开后单条切换',
-                () => (this.mirrorExpanded ? '收起' : '展开'),
-                false,
-                true,
-                () => {
-                  this.mirrorExpanded = !this.mirrorExpanded;
+                  this.plainRow('自动获取最新地址',
+                    () => '从发布页同步国内 / 海外线路',
+                    () => (this.discovering ? '同步中' : '同步'),
+                    false,
+                    true,
+                    () => {
+                      this.autoDiscover();
+                    })
+                  this.plainRow('备用线路',
+                    () => '国内 / 海外 · 展开后单条切换',
+                    () => (this.mirrorExpanded ? '收起' : '展开'),
+                    false,
+                    true,
+                    () => {
+                      this.mirrorExpanded = !this.mirrorExpanded;
+                      if (this.mirrorExpanded) {
+                        this.rebuildMirrorRows();
+                      }
+                    })
                   if (this.mirrorExpanded) {
-                    this.rebuildMirrorRows();
+                    ForEach(this.mirrorRows, (row: SettingsRouteRow) => {
+                      this.mirrorRow(row)
+                    }, (row: SettingsRouteRow) => row.url + ':' + row.latency)
                   }
-                })
-              if (this.mirrorExpanded) {
-                ForEach(this.mirrorRows, (row: SettingsRouteRow) => {
-                  this.mirrorRow(row)
-                }, (row: SettingsRouteRow) => row.url + ':' + row.latency)
-              }
-              this.customLineRow()
+                  this.customLineRow()
                   this.routeCacheRow()
-                }
-                .width('100%')
-              }
-            }
-            .width('100%')
-            .padding({ left: C.pageH, right: C.pageH })
-
-            // ——— 网络
-            this.groupLabel('网络', '代理只作用于本机请求', false)
-            Column() {
-              GlassPanel({ radius: 24 }) {
-                Column() {
                   this.switchRow('HTTP 代理',
-                () => '开启后填写 host / port 再保存',
-                () => this.proxyOn,
-                false,
-                () => {
-                  this.proxyOn = !this.proxyOn;
-                  Store.setProxy(this.proxyOn, this.proxyHost, this.proxyPort);
-                })
+                    () => '开启后填写 host / port 再保存',
+                    () => this.proxyOn,
+                    true,
+                    () => {
+                      this.proxyOn = !this.proxyOn;
+                      Store.setProxy(this.proxyOn, this.proxyHost, this.proxyPort);
+                    })
                   if (this.proxyOn) {
                     this.proxyPanel()
                   }
@@ -358,29 +352,36 @@ export struct SettingsPage {
               }
             }
             .width('100%')
-            .padding({ left: C.pageH, right: C.pageH })
+            .padding({ left: C.pageH + this.sidePad, right: C.pageH + this.sidePad })
 
-            // ——— 播放
-            this.groupLabel('播放', '封面隐私偏好', false)
+            // ——— 播放与隐私
+            this.groupLabel('播放与隐私', '前台体验与最近任务保护', false)
             Column() {
               GlassPanel({ radius: 24 }) {
                 Column() {
                   this.switchRow('封面隐私模糊',
-                () => '公共场合浏览自动打码封面',
-                () => this.blurCover,
-                false,
-                () => {
-                  Store.setBlur(!this.blurCover);
-                })
+                    () => '公共场合浏览自动打码封面',
+                    () => this.blurCover,
+                    false,
+                    () => {
+                      Store.setBlur(!this.blurCover);
+                    })
+                  this.switchRow('后台隐私保护',
+                    () => '多任务/后台隐藏页面，前台截屏不受影响',
+                    () => this.privacyProtectEnabled,
+                    true,
+                    () => {
+                      Store.setPrivacyProtect(!this.privacyProtectEnabled);
+                    })
                 }
                 .width('100%')
               }
             }
             .width('100%')
-            .padding({ left: C.pageH, right: C.pageH })
+            .padding({ left: C.pageH + this.sidePad, right: C.pageH + this.sidePad })
 
-            // ——— 离线视频（列表与开关在独立子页面）
-            this.groupLabel('离线视频', '下载到应用内，无网络也能播放', false)
+            // ——— 离线与存储
+            this.groupLabel('离线与存储', '下载内容与页面缓存', false)
             Column() {
               GlassPanel({ radius: 24 }) {
                 Column() {
@@ -392,64 +393,62 @@ export struct SettingsPage {
                     () => {
                       Nav.push('offline-video', new Object());
                     })
+                  this.plainRow('缓存全部收藏',
+                    () => this.batchCacheRunning ?
+                      '批量缓存中 ' + this.batchCacheDone.toString() + '/' + this.batchCacheTotal.toString() + ' · 点击取消' :
+                      '把收藏批量加入离线队列',
+                    () => this.batchCacheRunning ? '取消' : '缓存',
+                    this.batchCacheRunning,
+                    true,
+                    () => {
+                      this.cacheAllFavorites();
+                    })
+                  this.plainRow('清除页面缓存',
+                    () => '封面与页面临时文件',
+                    () => '清除',
+                    true,
+                    true,
+                    () => {
+                      this.confirmClearCache();
+                    })
                 }
                 .width('100%')
               }
             }
             .width('100%')
-            .padding({ left: C.pageH, right: C.pageH })
+            .padding({ left: C.pageH + this.sidePad, right: C.pageH + this.sidePad })
 
-// ——— 数据
-this.groupLabel('数据', '缓存与本机记录，随时可清', false)
-Column() {
-GlassPanel({ radius: 24 }) {
-Column() {
-              this.plainRow('清除浏览历史',
-                () => '不可恢复',
-                () => '清除',
-                true,
-                true,
-                () => {
-                  this.confirmClear('浏览历史', true);
-                })
-              this.plainRow('清除页面缓存',
-                () => '封面与页面临时文件',
-                () => '清除',
-                true,
-                true,
-                () => {
-                  this.confirmClearCache();
-                })
-              this.plainRow('清除搜索记录',
-                () => '搜索历史与联想词',
-                () => '清除',
-                true,
-                true,
-                () => {
-                  this.confirmClear('搜索记录', false);
-                })
-              this.plainRow('缓存全部收藏',
-                () => '把收藏批量加入离线队列',
-                () => '缓存',
-                false,
-                true,
-                () => {
-                  this.cacheAllFavorites();
-                })
-              this.plainRow('更新解析规则',
-                () => '规则 v' + ParserConfig.version().toString() + ' · ' + ParserConfig.updatedAt(),
-                () => '同步',
-                false,
-                true,
-                () => {
-                  this.refreshParser();
-                })
-              this.plainRow('诊断信息',
-                () => '崩溃、卡顿与启动耗时（仅本机）',
-                () => '查看',
-                false,
-                true,
-                () => {
+            // ——— 数据与维护
+            this.groupLabel('数据与维护', '本机记录、解析规则与诊断', false)
+            Column() {
+              GlassPanel({ radius: 24 }) {
+                Column() {
+                  this.plainRow('清除浏览历史',
+                    () => '不可恢复',
+                    () => '清除',
+                    true,
+                    false,
+                    () => {
+                      this.confirmClear('浏览历史', true);
+                    })
+                  this.plainRow('清除搜索记录',
+                    () => '搜索历史与联想词',
+                    () => '清除',
+                    true,
+                    true,
+                    () => {
+                      this.confirmClear('搜索记录', false);
+                    })
+                  this.infoRow('解析规则',
+                    () => '内置 v' + ParserConfig.version().toString() + ' · ' + ParserConfig.updatedAt() +
+                      ' · 随应用版本更新',
+                    true)
+                  this.plainRow('诊断信息',
+                    () => '崩溃、卡顿与启动耗时（仅本机）',
+                    () => '查看',
+                    false,
+                    true,
+                    () => {
                       this.showDiag();
                     })
                 }
@@ -457,25 +456,23 @@ Column() {
               }
             }
             .width('100%')
-            .padding({ left: C.pageH, right: C.pageH })
+            .padding({ left: C.pageH + this.sidePad, right: C.pageH + this.sidePad })
 
             // 版权声明：只做页脚说明，不占分组行
             Column({ space: 6 }) {
               Text('每日大赛 HarmonyOS 原生客户端：ArkTS + ArkUI 构建界面，AVPlayer 原生解码站点 HLS 视频流，列表与详情由站点页面实时解析，无 WebView 容器。')
-                .fontSize(12)
+                .fontSize(C.fsMicro)
                 .lineHeight(19)
                 .fontColor(C.muted)
-                .maxFontScale(1.2)
                 .width('100%')
               Text('内容版权归「每日大赛」站点及原作者所有；本客户端仅提供浏览能力。')
-                .fontSize(12)
+                .fontSize(C.fsMicro)
                 .lineHeight(19)
                 .fontColor(C.faint)
-                .maxFontScale(1.2)
                 .width('100%')
             }
             .width('100%')
-            .padding({ left: 20, right: 20, top: 14 })
+            .padding({ left: C.pageH + this.sidePad, right: C.pageH + this.sidePad, top: 14 })
             .alignItems(HorizontalAlign.Start)
           }
           .width('100%')
@@ -494,46 +491,67 @@ Column() {
       .width('100%')
       .height('100%')
       .backgroundColor(C.ground)
+      .onAreaChange((_oldArea: Area, newArea: Area) => {
+        const width: number = Number(newArea.width);
+        if (width > 0) {
+          this.sidePad = Layout.sidePad(width);
+        }
+      })
     }
     .hideTitleBar(true)
     .ignoreLayoutSafeArea([LayoutSafeAreaType.SYSTEM], [LayoutSafeAreaEdge.TOP])
   }
 
   private async cacheAllFavorites(): Promise<void> {
+    if (this.batchCacheRunning) {
+      this.batchCacheCancel = true;
+      this.toast('正在取消批量缓存…', 1200);
+      return;
+    }
     const favs = Store.favorites();
+    this.batchCacheTotal = favs.length;
+    this.batchCacheDone = 0;
+    this.batchCacheCancel = false;
+    this.batchCacheRunning = true;
     let queued: number = 0;
+    let failed: number = 0;
     for (let i = 0; i < favs.length; i++) {
+      if (this.batchCacheCancel) {
+        break;
+      }
       const item = favs[i].item;
       if (OfflineService.has(item.id)) {
+        this.batchCacheDone = i + 1;
         continue;
       }
       try {
         const detail = await SiteService.loadDetail(item.url);
         if (OfflineService.enqueue(item, detail)) {
           queued++;
+        } else {
+          failed++;
         }
       } catch (e) {
+        failed++;
       }
+      this.batchCacheDone = i + 1;
     }
-    this.toast(queued > 0 ? '已加入 ' + queued.toString() + ' 条离线缓存' : '收藏已全部缓存或队列中', 1800);
+    const cancelled: boolean = this.batchCacheCancel;
+    this.batchCacheRunning = false;
+    this.batchCacheCancel = false;
+    if (cancelled) {
+      this.toast('已取消，本次加入 ' + queued.toString() + ' 条', 1800);
+    } else if (queued > 0) {
+      this.toast('已加入 ' + queued.toString() + ' 条离线缓存', 1800);
+    } else if (failed > 0) {
+      this.toast('批量缓存完成，' + failed.toString() + ' 条失败', 1800);
+    } else {
+      this.toast('收藏已全部缓存或队列中', 1800);
+    }
   }
 
-  private async refreshParser(): Promise<void> {
-    const ok: boolean = await ParserConfig.refresh();
-    this.toast(ok ? '解析规则已更新到 v' + ParserConfig.version().toString() +
-      ' · ' + ParserConfig.updatedAt() : '规则更新失败，继续使用本地规则', 2000);
-  }
-
-  private async showDiag(): Promise<void> {
-    await Diag.flush();
-    try {
-      await this.getUIContext().getPromptAction().showDialog({
-        title: '诊断信息（仅本机）',
-        message: Diag.summary(),
-        buttons: [{ text: '知道了', color: C.flame }]
-      });
-    } catch (e) {
-    }
+  private showDiag(): void {
+    Nav.push('diag', new Object());
   }
 
   private async confirmClearCache(): Promise<void> {
@@ -646,16 +664,16 @@ Column() {
       })
 
       Text('设置')
-        .fontSize(22)
+        .fontSize(C.fsHero)
         .fontWeight(800)
         .letterSpacing(-0.5)
         .fontColor(C.paper)
-        .maxLines(1)
+        .maxLines(2)
         .layoutWeight(1)
     }
     .width('100%')
     .height(60 + this.topInset())
-    .padding({ left: 16, right: C.pageH, top: this.topInset() })
+    .padding({ left: 16 + this.sidePad, right: C.pageH + this.sidePad, top: this.topInset() })
     .backgroundColor(Light.glassStrong)
     .backgroundBlurStyle(BlurStyle.COMPONENT_THICK)
     .border({ width: { bottom: 1 }, color: { bottom: Light.glassLine } })
@@ -671,21 +689,19 @@ Column() {
   groupLabel(label: string, desc: string, first: boolean) {
     Column({ space: 3 }) {
       Text(label)
-        .fontSize(16)
+        .fontSize(C.fsBody)
         .fontWeight(700)
         .fontColor(C.paper)
-        .maxLines(1)
-        .maxFontScale(1.2)
+        .maxLines(2)
       Text(desc)
-        .fontSize(12.5)
+        .fontSize(C.fsSub)
         .fontColor(C.muted)
-        .maxLines(1)
+        .maxLines(2)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
-        .maxFontScale(1.2)
     }
     .width('100%')
     .alignItems(HorizontalAlign.Start)
-    .padding({ left: C.pageH, right: C.pageH, top: first ? 14 : 28, bottom: 10 })
+    .padding({ left: C.pageH + this.sidePad, right: C.pageH + this.sidePad, top: first ? 14 : 28, bottom: 10 })
   }
 
   /**
@@ -711,38 +727,36 @@ Column() {
       Row({ space: 12 }) {
         Column({ space: 4 }) {
           Text(title)
-            .fontSize(15)
+            .fontSize(C.fsBodySm)
             .fontWeight(600)
             .letterSpacing(-0.1)
             .fontColor(C.paper)
-            .maxLines(1)
+            .maxLines(2)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
-            .maxFontScale(1.2)
           Text(subOf())
-            .fontSize(12.5)
+            .fontSize(C.fsSub)
             .fontColor(C.muted)
-            .maxLines(1)
+            .maxLines(2)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
-            .maxFontScale(1.2)
         }
         .alignItems(HorizontalAlign.Start)
         .layoutWeight(1)
 
         Text(actionOf())
-          .fontSize(13)
+          .fontSize(C.fsSub)
           .fontWeight(600)
           .fontColor(danger ? Light.warnInk : C.paper)
-          .maxLines(1)
-          .maxFontScale(1.2)
+          .maxLines(2)
       }
       .width('100%')
-      .height(60)
+      .constraintSize({ minHeight: 64 })
       .padding({ left: 18, right: 18 })
       .backgroundColor(this.pressedRow === 'plain:' + title ? Light.pressed : 0x00000000)
       .onTouch((event: TouchEvent) => {
         this.trackRowPress('plain:' + title, event);
       })
       .accessibilityText(title + '，' + actionOf())
+      .accessibilityRole(AccessibilityRoleType.BUTTON)
       .onClick(() => {
         this.releaseRowPress();
         onTap();
@@ -752,6 +766,46 @@ Column() {
   }
 
   /** 开关行：整行可点，开关只作视觉呈现（状态从闭包实时读），版式与 plainRow 一致 */
+  @Builder
+  infoRow(title: string, subOf: () => string, topLine: boolean) {
+    Column() {
+      if (topLine) {
+        Column() {
+          Row()
+            .width('100%')
+            .height(1)
+            .backgroundColor(SETTINGS_ROW_DIVIDER)
+        }
+        .width('100%')
+        .padding({ left: 18, right: 18 })
+      }
+
+      Row({ space: 12 }) {
+        Column({ space: 4 }) {
+          Text(title)
+            .fontSize(C.fsBodySm)
+            .fontWeight(600)
+            .letterSpacing(-0.1)
+            .fontColor(C.paper)
+            .maxLines(2)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+          Text(subOf())
+            .fontSize(C.fsSub)
+            .fontColor(C.muted)
+            .maxLines(2)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+        }
+        .alignItems(HorizontalAlign.Start)
+        .layoutWeight(1)
+      }
+      .width('100%')
+      .constraintSize({ minHeight: 64 })
+      .padding({ left: 18, right: 18 })
+      .accessibilityText(title + '：' + subOf())
+    }
+    .width('100%')
+  }
+
   @Builder
   switchRow(title: string, subOf: () => string, isOnOf: () => boolean, topLine: boolean, onTap: () => void) {
     Column() {
@@ -769,18 +823,16 @@ Column() {
       Row({ space: 12 }) {
         Column({ space: 4 }) {
           Text(title)
-            .fontSize(15)
+            .fontSize(C.fsBodySm)
             .fontWeight(600)
             .letterSpacing(-0.1)
             .fontColor(C.paper)
-            .maxLines(1)
-            .maxFontScale(1.2)
+            .maxLines(2)
           Text(subOf())
-            .fontSize(12.5)
+            .fontSize(C.fsSub)
             .fontColor(C.muted)
-            .maxLines(1)
+            .maxLines(2)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
-            .maxFontScale(1.2)
         }
         .alignItems(HorizontalAlign.Start)
         .layoutWeight(1)
@@ -788,13 +840,15 @@ Column() {
         SettingsSwitchPill({ isOn: isOnOf() })
       }
       .width('100%')
-      .height(60)
+      .constraintSize({ minHeight: 64 })
       .padding({ left: 18, right: 18 })
       .backgroundColor(this.pressedRow === 'switch:' + title ? Light.pressed : 0x00000000)
       .onTouch((event: TouchEvent) => {
         this.trackRowPress('switch:' + title, event);
       })
       .accessibilityText(title + '，' + (isOnOf() ? '已开启' : '已关闭'))
+      .accessibilityRole(AccessibilityRoleType.SWITCH)
+      .accessibilityChecked(isOnOf())
       .onClick(() => {
         this.releaseRowPress();
         onTap();
@@ -815,18 +869,16 @@ Column() {
     Row({ space: 12 }) {
       Column({ space: 4 }) {
         Text(this.lineTitle())
-          .fontSize(12.5)
+          .fontSize(C.fsSub)
           .fontColor(C.muted)
-          .maxLines(1)
-          .maxFontScale(1.2)
+          .maxLines(2)
         Text(this.displayBase().replace('https://', ''))
-          .fontSize(17)
+          .fontSize(C.fsTitle)
           .fontWeight(700)
           .fontFeature('"tnum" 1')
           .fontColor(C.paper)
-          .maxLines(1)
+          .maxLines(2)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
-          .maxFontScale(1.2)
       }
       .alignItems(HorizontalAlign.Start)
       .layoutWeight(1)
@@ -839,25 +891,25 @@ Column() {
             .borderRadius(3)
             .backgroundColor(C.flame)
           Text('当前')
-            .fontSize(12)
+            .fontSize(C.fsMicro)
             .fontWeight(700)
             .fontColor(Light.flameTintInk)
-            .maxFontScale(1.2)
-            .maxLines(1)
+            .maxLines(2)
         }
         .alignItems(VerticalAlign.Center)
         .padding({ left: 9, right: 10, top: 4, bottom: 4 })
         .backgroundColor(Light.flameTintBg)
-        .border({ width: 1, color: Light.glassLine })
+        .border({ width: 1, color: Light.glassLineStrong })
         .borderRadius(C.pill)
 
         Text(this.probing ? '检测中' : '检测')
-          .fontSize(13)
+          .fontSize(C.fsSub)
           .fontWeight(600)
           .fontColor(C.paper)
-          .maxFontScale(1.2)
+          .constraintSize({ minHeight: 48, minWidth: 48 })
           .padding({ left: 8, top: 16, bottom: 16 })
           .accessibilityText('检测并修复全部线路')
+          .accessibilityRole(AccessibilityRoleType.BUTTON)
           .onClick(() => {
             this.probeAll();
           })
@@ -865,7 +917,7 @@ Column() {
       .alignItems(VerticalAlign.Center)
     }
     .width('100%')
-    .height(74)
+    .constraintSize({ minHeight: 74 })
     .padding({ left: 18, right: 18 })
     .accessibilityText('当前线路，' + this.displayBase().replace('https://', ''))
   }
@@ -876,19 +928,17 @@ Column() {
     Row({ space: 12 }) {
       Column({ space: 3 }) {
         Text(row.url.replace('https://', ''))
-          .fontSize(15)
+          .fontSize(C.fsBodySm)
           .fontWeight(600)
           .letterSpacing(-0.1)
           .fontColor(this.isCurrentRow(row) ? C.paper : C.paperSoft)
-          .maxLines(1)
+          .maxLines(2)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
-          .maxFontScale(1.2)
         Text(row.label.length > 0 ? row.label + ' · ' + row.latency : row.latency)
-          .fontSize(12.5)
+          .fontSize(C.fsSub)
           .letterSpacing(0.02)
           .fontColor(C.faint)
-          .maxLines(1)
-          .maxFontScale(1.2)
+          .maxLines(2)
       }
       .alignItems(HorizontalAlign.Start)
       .layoutWeight(1)
@@ -902,32 +952,32 @@ Column() {
             .borderRadius(3)
             .backgroundColor(C.flame)
           Text('当前')
-            .fontSize(12)
+            .fontSize(C.fsMicro)
             .fontWeight(700)
             .fontColor(Light.flameTintInk)
-            .maxFontScale(1.2)
-            .maxLines(1)
+            .maxLines(2)
         }
         .alignItems(VerticalAlign.Center)
         .padding({ left: 9, right: 10, top: 4, bottom: 4 })
         .backgroundColor(Light.flameTintBg)
-        .border({ width: 1, color: Light.glassLine })
+        .border({ width: 1, color: Light.glassLineStrong })
         .borderRadius(C.pill)
       } else {
         Text('切换')
-          .fontSize(13)
+          .fontSize(C.fsSub)
           .fontWeight(600)
           .fontColor(C.paper)
-          .maxFontScale(1.2)
+          .constraintSize({ minHeight: 48, minWidth: 48 })
           .padding({ left: 8, top: 15, bottom: 15 })
           .accessibilityText('切换到 ' + row.url.replace('https://', ''))
+          .accessibilityRole(AccessibilityRoleType.BUTTON)
           .onClick(() => {
             this.switchLine(row.url);
           })
       }
     }
     .width('100%')
-    .height(60)
+    .constraintSize({ minHeight: 64 })
     .padding({ left: 18, right: 18 })
     .border({ width: { top: 1 }, color: { top: SETTINGS_ROW_DIVIDER } })
   }
@@ -939,33 +989,32 @@ Column() {
       Row({ space: 12 }) {
         Column({ space: 3 }) {
           Text('自定义线路')
-            .fontSize(15)
+            .fontSize(C.fsBodySm)
             .fontWeight(600)
             .letterSpacing(-0.1)
             .fontColor(C.paper)
-            .maxLines(1)
-            .maxFontScale(1.2)
+            .maxLines(2)
           Text(this.customExpanded ? '浏览器能直接打开的域名' : '手动填写站点域名')
-            .fontSize(12.5)
+            .fontSize(C.fsSub)
             .letterSpacing(0.02)
             .fontColor(C.faint)
-            .maxLines(1)
+            .maxLines(2)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
-            .maxFontScale(1.2)
         }
         .alignItems(HorizontalAlign.Start)
         .layoutWeight(1)
 
         Text(this.customExpanded ? '收起' : '填写')
-          .fontSize(13)
+          .fontSize(C.fsSub)
           .fontWeight(600)
           .fontColor(C.paper)
-          .maxFontScale(1.2)
       }
       .width('100%')
-      .height(60)
+      .constraintSize({ minHeight: 64 })
       .padding({ left: 18, right: 18 })
       .accessibilityText('自定义线路，手动填写站点域名')
+      .accessibilityRole(AccessibilityRoleType.BUTTON)
+      .accessibilityChecked(this.customExpanded)
       .onClick(() => {
         this.customExpanded = !this.customExpanded;
       })
@@ -975,12 +1024,12 @@ Column() {
           TextInput({ text: this.customLine, placeholder: 'https://example.com' })
             .width('100%')
             .height(48)
-            .fontSize(13)
+            .fontSize(C.fsSub)
             .fontColor(C.paper)
             .placeholderColor(C.faint)
             .backgroundColor(Light.glassInput)
             .borderRadius(14)
-            .border({ width: 1, color: Light.glassLine })
+            .border({ width: 1, color: Light.glassLineStrong })
             .padding({ left: 12, right: 12 })
             .onChange((v: string) => {
               this.customLine = v;
@@ -989,12 +1038,13 @@ Column() {
           Row({ space: 8 }) {
             Blank()
             Text('清除')
-              .fontSize(13)
+              .fontSize(C.fsSub)
               .fontWeight(600)
               .fontColor(Light.warnInk)
-              .maxFontScale(1.2)
+              .constraintSize({ minHeight: 48, minWidth: 48 })
               .padding({ left: 10, right: 10, top: 12, bottom: 12 })
               .accessibilityText('清除自定义线路')
+              .accessibilityRole(AccessibilityRoleType.BUTTON)
               .onClick(() => {
                 this.customLine = '';
                 Store.setCustomLine('').then(() => {
@@ -1007,12 +1057,13 @@ Column() {
                 });
               })
             Text('保存')
-              .fontSize(13)
+              .fontSize(C.fsSub)
               .fontWeight(600)
               .fontColor(C.paper)
-              .maxFontScale(1.2)
+              .constraintSize({ minHeight: 48, minWidth: 48 })
               .padding({ left: 10, right: 2, top: 12, bottom: 12 })
               .accessibilityText('保存自定义线路')
+              .accessibilityRole(AccessibilityRoleType.BUTTON)
               .onClick(() => {
                 let v: string = this.customLine.trim();
                 if (v.length > 0 && !v.startsWith('http')) {
@@ -1045,41 +1096,41 @@ Column() {
     Row({ space: 12 }) {
       Column({ space: 3 }) {
         Text('线路缓存')
-          .fontSize(15)
+          .fontSize(C.fsBodySm)
           .fontWeight(600)
           .letterSpacing(-0.1)
           .fontColor(C.paper)
-          .maxLines(1)
-          .maxFontScale(1.2)
+          .maxLines(2)
         Text(this.routeSub())
-          .fontSize(12.5)
+          .fontSize(C.fsSub)
           .letterSpacing(0.02)
           .fontColor(C.faint)
-          .maxLines(1)
+          .maxLines(2)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
-          .maxFontScale(1.2)
       }
       .alignItems(HorizontalAlign.Start)
       .layoutWeight(1)
 
       Row({ space: 8 }) {
         Text('重解析')
-          .fontSize(13)
+          .fontSize(C.fsSub)
           .fontWeight(600)
           .fontColor(C.paper)
-          .maxFontScale(1.2)
+          .constraintSize({ minHeight: 48, minWidth: 48 })
           .padding({ top: 15, bottom: 15 })
           .accessibilityText('重新解析线路')
+          .accessibilityRole(AccessibilityRoleType.BUTTON)
           .onClick(() => {
             this.reprobeRoute();
           })
         Text('清除')
-          .fontSize(13)
+          .fontSize(C.fsSub)
           .fontWeight(600)
           .fontColor(Light.warnInk)
-          .maxFontScale(1.2)
+          .constraintSize({ minHeight: 48, minWidth: 48 })
           .padding({ left: 2, top: 15, bottom: 15 })
           .accessibilityText('清除线路缓存')
+          .accessibilityRole(AccessibilityRoleType.BUTTON)
           .onClick(() => {
             this.clearRouteCache();
           })
@@ -1087,7 +1138,7 @@ Column() {
       .alignItems(VerticalAlign.Center)
     }
     .width('100%')
-    .height(60)
+    .constraintSize({ minHeight: 64 })
     .padding({ left: 18, right: 18 })
     .border({ width: { top: 1 }, color: { top: SETTINGS_ROW_DIVIDER } })
   }
@@ -1102,12 +1153,12 @@ Column() {
         TextInput({ text: this.proxyHost, placeholder: '127.0.0.1' })
           .layoutWeight(2)
           .height(48)
-          .fontSize(13)
+          .fontSize(C.fsSub)
           .fontColor(C.paper)
           .placeholderColor(C.faint)
           .backgroundColor(Light.glassInput)
           .borderRadius(14)
-            .border({ width: 1, color: Light.glassLine })
+            .border({ width: 1, color: Light.glassLineStrong })
           .padding({ left: 12, right: 12 })
           .onChange((v: string) => {
             this.proxyHost = v;
@@ -1115,12 +1166,12 @@ Column() {
         TextInput({ text: this.proxyPort.toString(), placeholder: '7890' })
           .layoutWeight(1)
           .height(48)
-          .fontSize(13)
+          .fontSize(C.fsSub)
           .fontColor(C.paper)
           .placeholderColor(C.faint)
           .backgroundColor(Light.glassInput)
           .borderRadius(14)
-            .border({ width: 1, color: Light.glassLine })
+            .border({ width: 1, color: Light.glassLineStrong })
           .padding({ left: 12, right: 12 })
           .type(InputType.Number)
           .onChange((v: string) => {
@@ -1135,12 +1186,13 @@ Column() {
       Row({ space: 8 }) {
         Blank()
         Text('保存')
-          .fontSize(13)
+          .fontSize(C.fsSub)
           .fontWeight(600)
           .fontColor(C.paper)
-          .maxFontScale(1.2)
+          .constraintSize({ minHeight: 48, minWidth: 48 })
           .padding({ left: 10, right: 2, top: 12, bottom: 12 })
           .accessibilityText('保存代理设置')
+          .accessibilityRole(AccessibilityRoleType.BUTTON)
           .onClick(() => {
             const host: string = this.proxyHost.trim();
             if (host.length === 0 || this.proxyPort < 1 || this.proxyPort > 65535) {

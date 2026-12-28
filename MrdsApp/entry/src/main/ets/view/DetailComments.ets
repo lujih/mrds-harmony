@@ -20,6 +20,7 @@ export struct DetailComments {
   onSend: (text: string) => Promise<boolean> = async () => false;
   @State text: string = '';
   @State submitting: boolean = false;
+  @State inputFocused: boolean = false;
 
   private async submit(): Promise<void> {
     if (this.submitting) {
@@ -50,17 +51,15 @@ export struct DetailComments {
       // 分节头
       Column() {
         Text('评论')
-          .fontSize(15)
+          .fontSize(C.fsBodySm)
           .fontWeight(800)
           .fontColor(C.paper)
-          .maxFontScale(1.2)
-        Text('COMMENTS · ' + this.comments.length.toString() + ' 条')
+        Text(this.comments.length.toString() + ' 条评论')
           .fontSize(C.fsMicro)
           .fontWeight(700)
           .letterSpacing(T.trackKicker)
           .fontColor(C.faint)
           .margin({ top: 3 })
-          .maxFontScale(1.2)
       }
       .alignItems(HorizontalAlign.Start)
       .width('100%')
@@ -70,14 +69,10 @@ export struct DetailComments {
       Column() {
         if (this.comments.length === 0) {
           Text('还没有评论，来说两句')
-            .fontSize(11.5)
-            .fontColor(C.faint)
-            .maxFontScale(1.2)
+            .fontSize(C.fsSub)
+            .fontColor(C.muted)
         } else {
-          CommentList({
-            comments: this.comments,
-            listHeight: Math.min(520, this.comments.length * 80)
-          })
+          CommentList({ comments: this.comments })
         }
       }
       .width('100%')
@@ -96,15 +91,23 @@ export struct DetailComments {
       Row({ space: 8 }) {
         TextInput({ text: this.text, placeholder: '说点什么…' })
           .layoutWeight(1)
-          .height(42)
+          .height(48)
           .borderRadius(C.pill)
           .backgroundColor(C.raised)
-          .border({ width: 1, color: C.line })
+          .border({ width: this.inputFocused ? 2 : 1, color: this.inputFocused ? C.flameSoft : C.lineStrong })
           .padding({ left: 16, right: 16 })
-          .fontSize(13)
+          .fontSize(C.fsBodySm)
           .fontColor(C.paper)
           .placeholderColor(C.faint)
           .caretColor(C.flame)
+          .accessibilityText('评论内容')
+          .accessibilityDescription('输入评论内容，点击发送或回车提交')
+          .onFocus(() => {
+            this.inputFocused = true;
+          })
+          .onBlur(() => {
+            this.inputFocused = false;
+          })
           .onChange((value: string) => {
             this.text = value;
           })
@@ -114,16 +117,18 @@ export struct DetailComments {
           })
 
         Text(this.submitting ? '发送中' : '发送')
-          .fontSize(13)
+          .fontSize(C.fsSub)
           .fontWeight(800)
           .fontColor(C.onFlame)
-          .height(42)
-          .padding({ left: 18, right: 18 })
+          .constraintSize({ minHeight: 48 })
+          .padding({ left: 18, right: 18, top: 12, bottom: 12 })
           .borderRadius(C.pill)
           .backgroundColor(C.flame)
           .textAlign(TextAlign.Center)
-          .maxFontScale(1.2)
           .opacity(this.submitting ? 0.6 : 1)
+          .accessibilityRole(AccessibilityRoleType.BUTTON)
+          .accessibilityText(this.submitting ? '正在发送评论' : '发送评论')
+          .enabled(!this.submitting)
           .onClick(() => {
             this.submit().catch(() => {
             });

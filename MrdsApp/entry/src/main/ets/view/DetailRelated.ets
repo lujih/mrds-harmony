@@ -29,17 +29,15 @@ export struct DetailRelated {
       // 分节头：15/800 + MORE · N 条
       Column() {
         Text('相似内容')
-          .fontSize(15)
+          .fontSize(C.fsBodySm)
           .fontWeight(800)
           .fontColor(C.paper)
-          .maxFontScale(1.2)
-        Text('MORE · ' + this.related.length.toString() + ' 条')
+        Text(this.related.length.toString() + ' 条相关内容')
           .fontSize(C.fsMicro)
           .fontWeight(700)
           .letterSpacing(T.trackKicker)
           .fontColor(C.faint)
           .margin({ top: 3 })
-          .maxFontScale(1.2)
       }
       .alignItems(HorizontalAlign.Start)
       .width('100%')
@@ -59,9 +57,9 @@ export struct DetailRelated {
               .backgroundColor(C.surfaceHigh)
 
               Text(item.title.length > 0 ? item.title : '未命名内容')
-                .fontSize(12)
+                .fontSize(C.fsCaption)
                 .fontWeight(600)
-                .lineHeight(16)
+                .lineHeight(18)
                 .fontColor(C.paper)
                 .maxLines(2)
                 .textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -77,6 +75,9 @@ export struct DetailRelated {
             .alignItems(HorizontalAlign.Start)
             .width(118)
             .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.98 })
+            .accessibilityGroup(true)
+            .accessibilityRole(AccessibilityRoleType.BUTTON)
+            .accessibilityText((item.title.length > 0 ? item.title : '未命名内容') + '，' + this.metaLine(item))
             .onClick(() => {
               this.onOpen(item);
             })

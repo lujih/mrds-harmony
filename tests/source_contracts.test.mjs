@@ -69,12 +69,12 @@ const checks = [
     (s) => !s.includes('stateStyles') && assert.match(s, /this\.pressedRow = title;/) && assert.match(s, /TouchType\.Move \|\| event\.type === TouchType\.Up \|\| event\.type === TouchType\.Cancel/) && assert.match(s, /this\.pressedRow === row\.title \? Light\.pressed : 0x00000000/) && assert.match(s, /this\.releaseRowPress\(\);\s*row\.action\(\);/)],
   ['设置页普通/开关选项按压后显式清零，不持续泛白', 'MrdsApp/entry/src/main/ets/pages/SettingsPage.ets',
     (s) => !s.includes('stateStyles') && assert.match(s, /this\.pressedRow === 'plain:' \+ title \? Light\.pressed : 0x00000000/) && assert.match(s, /this\.pressedRow === 'switch:' \+ title \? Light\.pressed : 0x00000000/) && assert.match(s, /TouchType\.Move \|\| event\.type === TouchType\.Up \|\| event\.type === TouchType\.Cancel/) && assert.match(s, /this\.releaseRowPress\(\);\s*onTap\(\);/)],
-  ['播控无黑色渐变蒙层，底栏紧凑：移除 linearGradient、安全底距6vp、底栏定位预留84vp、进度行40vp操作行42vp', 'MrdsApp/entry/src/main/ets/pages/PlayerPage.ets',
-    (s) => !s.includes('.linearGradient(') && !s.includes('0x8C000000') && !s.includes('0x80000000, 1.0') && assert.match(s, /return \(ctx !== null \? ctx\.px2vp\(this\.bottomAvoid\) : 0\) \+ 6;/) && assert.match(s, /this\.viewHeight - \(84 \+ this\.safeBottom\(\)\)/) && assert.match(s, /\.height\(42\)\s*\.padding\(\{ left: 7, right: 7 \}\)/)],
+  ['播控无黑色渐变蒙层，底栏为 48vp 命中区：安全底距6vp、底栏定位预留98vp、进度条具备可读语义与快进快退按钮', 'MrdsApp/entry/src/main/ets/pages/PlayerPage.ets',
+    (s) => !s.includes('.linearGradient(') && !s.includes('0x8C000000') && !s.includes('0x80000000, 1.0') && assert.match(s, /return \(ctx !== null \? ctx\.px2vp\(this\.bottomAvoid\) : 0\) \+ 6;/) && assert.match(s, /this\.viewHeight - \(98 \+ this\.safeBottom\(\)\)/) && assert.match(s, /constraintSize\(\{ minHeight: 48 \}\)/) && assert.match(s, /accessibilityRole\(AccessibilityRoleType\.PROGRESS\)/) && assert.match(s, /private skipBy\(deltaMs: number\): void/)],
   ['中央播放/暂停按钮缩小，HUD 改为单行紧凑胶囊', 'MrdsApp/entry/src/main/ets/view/player/PlayerHud.ets',
     (s) => assert.match(s, /Row\(\{ space: 7 \}\)/) && !s.includes('minWidth: 136') && !s.includes('.width(116)') && assert.match(s, /glyphSize: 18/) && assert.match(s, /\.borderRadius\(C\.pill\)/)],
   ['中央播放/暂停视觉 56vp（热区 72vp）且重播按钮不再是大色块', 'MrdsApp/entry/src/main/ets/pages/PlayerPage.ets',
-    (s) => assert.match(s, /glyphSize: 26,[\s\S]*?\.width\(56\)\s*\.height\(56\)/) && assert.match(s, /\.width\(72\)\s*\.height\(72\)\s*\.accessibilityText\(this\.phase/) && assert.match(s, /glyphSize: 24, glyphColor: C\.onFlame/)],
+    (s) => assert.match(s, /glyphSize: 26,[\s\S]*?\.width\(56\)\s*\.height\(56\)/) && assert.match(s, /\.width\(72\)\s*\.height\(72\)\s*\.accessibilityRole\(AccessibilityRoleType\.BUTTON\)\s*\.accessibilityText\(this\.phase/) && assert.match(s, /glyphSize: 24, glyphColor: C\.onFlame/)],
   ['引擎暴露音量/亮度/错误重试并兼容续播 Store', 'MrdsApp/entry/src/main/ets/pages/PlayerPage.ets',
     (s) => assert.match(s, /Store\.saveResume\(this\.resumeId, ms\)/) && assert.match(s, /setWindowBrightness\(/) && assert.match(s, /this\.engine\.retry\(\)/)],
   ['正文段落保留内链分段，点击时站内详情压栈、站外走浏览器', 'MrdsApp/entry/src/main/ets/service/SiteService.ets',
@@ -92,9 +92,9 @@ const checks = [
   ['播放设置面板使用系统 bindSheet：透明遮罩、竖屏自适应底部、横屏侧边半模态且不压暗画面', 'MrdsApp/entry/src/main/ets/pages/PlayerPage.ets',
     (s) => assert.match(s, /\.bindSheet\(\$\$this\.panelOpen, this\.playerSettingsSheet\(\), \{/) && assert.match(s, /preferType: this\.settingsAsSide\(\) \? SheetType\.SIDE : SheetType\.BOTTOM/) && assert.match(s, /height: this\.settingsAsSide\(\) \? SheetSize\.LARGE : SheetSize\.FIT_CONTENT/) && assert.match(s, /width: this\.settingsAsSide\(\) \? 300 : '100%'/) && assert.match(s, /maskColor: Color\.Transparent/) && assert.match(s, /enableOutsideInteractive: false/) && assert.match(fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/view/player/PlayerSettingsSheet.ets', import.meta.url), 'utf8'), /@Prop compact: boolean = false;/) && !s.includes('if (this.panelOpen) {\n          PlayerSettingsSheet({')],
   ['续播迷你条使用非对称 TransitionEffect：进场淡入上移、收起/关闭下滑淡出', 'MrdsApp/entry/src/main/ets/pages/DetailPage.ets',
-    (s) => assert.match(s, /private miniBarTransition: TransitionEffect = TransitionEffect\.asymmetric\(/) && assert.match(s, /TransitionEffect\.OPACITY\.animation\(\{ duration: C\.durEnter, curve: Curve\.EaseOut \}\)[\s\S]*?TransitionEffect\.translate\(\{ y: 24 \}\)/) && assert.match(s, /TransitionEffect\.OPACITY\.animation\(\{ duration: C\.durExit, curve: Curve\.EaseIn \}\)[\s\S]*?TransitionEffect\.translate\(\{ y: 18 \}\)/) && assert.match(s, /\.hitTestBehavior\(HitTestMode\.Transparent\)\s*\.transition\(this\.miniBarTransition\)/)],
-  ['后台隐私遮罩：HIDDEN 打开/SHOWN 关闭的 WindowStage 生命周期监听，前台不启用隐私窗口', 'MrdsApp/entry/src/main/ets/entryability/EntryAbility.ets',
-    (s) => assert.match(s, /windowStage\.on\('windowStageLifecycleEvent'/) && assert.match(s, /event === window\.WindowStageLifecycleEventType\.HIDDEN[\s\S]*?AppStorage\.setOrCreate<boolean>\('showPrivacyMask', true\);/) && assert.match(s, /event === window\.WindowStageLifecycleEventType\.SHOWN[\s\S]*?AppStorage\.setOrCreate<boolean>\('showPrivacyMask', false\);/) && assert.match(s, /windowStage\.off\('windowStageLifecycleEvent'\)/) && !s.includes('setWindowPrivacyMode') && assert.match(fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/common/PrivacyMask.ets', import.meta.url), 'utf8'), /@StorageProp\('showPrivacyMask'\) showPrivacyMask: boolean = false;/) && assert.match(fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/pages/Index.ets', import.meta.url), 'utf8'), /if \(!this\.ageAccepted\) \{\s*this\.ageGate\(\)\s*\}\s*\/\/[^\n]*\n\s*PrivacyMask\(\)/)],
+    (s) => assert.match(s, /private miniBarTransition: TransitionEffect = TransitionEffect\.asymmetric\(/) && assert.match(s, /TransitionEffect\.OPACITY\.animation\(\{ duration: Motion\.duration\(C\.durEnter\), curve: Curve\.EaseOut \}\)[\s\S]*?TransitionEffect\.translate\(\{ y: 24 \}\)/) && assert.match(s, /TransitionEffect\.OPACITY\.animation\(\{ duration: Motion\.duration\(C\.durExit\), curve: Curve\.EaseIn \}\)[\s\S]*?TransitionEffect\.translate\(\{ y: 18 \}\)/) && assert.match(s, /\.hitTestBehavior\(HitTestMode\.Transparent\)\s*\.transition\(this\.miniBarTransition\)/)],
+  ['后台隐私保护：直接上滑进多任务 PAUSED 时启用（排除分屏/自由窗口），HIDDEN 兜底，SHOWN/RESUMED/前台立即关闭系统隐私模式', 'MrdsApp/entry/src/main/ets/entryability/EntryAbility.ets',
+    (s) => assert.match(s, /windowStage\.on\('windowStageLifecycleEvent'/) && assert.match(s, /event === window\.WindowStageLifecycleEventType\.PAUSED[\s\S]*?getWindowStatus\(\)[\s\S]*?status !== window\.WindowStatusType\.FLOATING[\s\S]*?status !== window\.WindowStatusType\.SPLIT_SCREEN[\s\S]*?AppStorage\.setOrCreate<boolean>\('showPrivacyMask', true\);[\s\S]*?this\.setPrivacyModeSafely\(true\);/) && assert.match(s, /event === window\.WindowStageLifecycleEventType\.HIDDEN[\s\S]*?AppStorage\.setOrCreate<boolean>\('showPrivacyMask', true\);[\s\S]*?this\.setPrivacyModeSafely\(true\);/) && assert.match(s, /event === window\.WindowStageLifecycleEventType\.SHOWN \|\|[\s\S]*?WindowStageLifecycleEventType\.RESUMED[\s\S]*?AppStorage\.setOrCreate<boolean>\('showPrivacyMask', false\);[\s\S]*?this\.setPrivacyModeSafely\(false\);/) && assert.match(s, /onForeground\(\): void \{[\s\S]*?this\.setPrivacyModeSafely\(false\);/) && assert.match(s, /await win\.setWindowPrivacyMode\(enabled\);/) && assert.match(s, /windowStage\.off\('windowStageLifecycleEvent'\)/) && assert.match(fs.readFileSync(new URL('../MrdsApp/entry/src/main/module.json5', import.meta.url), 'utf8'), /ohos\.permission\.PRIVACY_WINDOW/) && assert.match(fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/common/PrivacyMask.ets', import.meta.url), 'utf8'), /@StorageProp\('showPrivacyMask'\) showPrivacyMask: boolean = false;/) && assert.match(fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/pages/Index.ets', import.meta.url), 'utf8'), /if \(!this\.ageAccepted\) \{\s*this\.ageGate\(\)\s*\}\s*\/\/[^\n]*\n\s*PrivacyMask\(\)/)],
   ['站点线路种子与 PoW 重试上限跟上 2026-12-25 审计：v6 路由、当前后缀、最多 3 次挑战', 'MrdsApp/entry/src/main/ets/net/HttpClient.ets',
     (s) => {
       const p = JSON.parse(fs.readFileSync(new URL('../parser.json', import.meta.url), 'utf8'));
@@ -111,6 +111,174 @@ const checks = [
       assert.match(resolver, /HOME_WAY: string = 'https:\/\/actual\.drdvdthsg\.cc\/ybml\.html'/);
       assert.match(site, /DOMESTIC_LINE: string = 'https:\/\/mrds115\.com'/);
       return assert.match(s, /CHALLENGE_MAX_RETRIES: number = 3;/) && assert.match(s, /challengeRetries >= HttpClient\.CHALLENGE_MAX_RETRIES/);
+    }],
+  ['设置页后台隐私保护总开关：默认开启、Store 持久化，关闭后 PAUSED/HIDDEN 不启用遮罩或系统隐私模式', 'MrdsApp/entry/src/main/ets/service/Store.ets',
+    (s) => {
+      const settings = fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/pages/SettingsPage.ets', import.meta.url), 'utf8');
+      const ability = fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/entryability/EntryAbility.ets', import.meta.url), 'utf8');
+      return assert.match(s, /getSync\('privacyProtectEnabled', true\)/) &&
+        assert.match(s, /AppStorage\.setOrCreate<boolean>\('privacyProtectEnabled', privacyProtect\);/) &&
+        assert.match(s, /static privacyProtectEnabled\(\): boolean \{[\s\S]*?AppStorage\.get<boolean>\('privacyProtectEnabled'\) \?\? true;/) &&
+        assert.match(s, /static async setPrivacyProtect\(on: boolean\): Promise<void> \{[\s\S]*?AppStorage\.setOrCreate<boolean>\('privacyProtectEnabled', on\);[\s\S]*?Store\.persistValue\('privacyProtectEnabled', on\);/) &&
+        assert.match(settings, /@StorageProp\('privacyProtectEnabled'\) privacyProtectEnabled: boolean = true;/) &&
+        assert.match(settings, /this\.switchRow\('后台隐私保护',[\s\S]*?Store\.setPrivacyProtect\(!this\.privacyProtectEnabled\);/) &&
+        assert.match(ability, /PAUSED\)[\s\S]*?!Store\.privacyProtectEnabled\(\)[\s\S]*?skip paused mask/) &&
+        assert.match(ability, /HIDDEN\)[\s\S]*?!Store\.privacyProtectEnabled\(\)[\s\S]*?skip hidden mask/);
+    }],
+  ['v1.8.11 体验修正：关于页无 stateStyles 泛白、列表顺序统一、解析规则不假同步、首页无硬编码分类、设置页四组', 'MrdsApp/entry/src/main/ets/pages/AboutPage.ets',
+    (s) => {
+      const list = fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/pages/ListPage.ets', import.meta.url), 'utf8');
+      const settings = fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/pages/SettingsPage.ets', import.meta.url), 'utf8');
+      const home = fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/view/HomeTab.ets', import.meta.url), 'utf8');
+      return !s.includes('stateStyles') &&
+        assert.match(s, /@State pressedRow: string = '';/) &&
+        assert.match(s, /private trackRowPress\(key: string, event: TouchEvent\): void/) &&
+        assert.match(s, /private releaseRowPress\(\): void/) &&
+        assert.ok(list.indexOf("label: '收藏'") > 0 && list.indexOf("label: '收藏'") < list.indexOf("label: '稍后再看'") && list.indexOf("label: '稍后再看'") < list.indexOf("label: '历史'")) &&
+        !settings.includes('更新解析规则') && !settings.includes('refreshParser') &&
+        assert.match(settings, /this\.infoRow\('解析规则',[\s\S]*?随应用版本更新/) &&
+        (settings.match(/this\.groupLabel\(/g) || []).length === 4 &&
+        assert.match(settings, /groupLabel\('网络与线路'/) && assert.match(settings, /groupLabel\('播放与隐私'/) &&
+        assert.match(settings, /groupLabel\('离线与存储'/) && assert.match(settings, /groupLabel\('数据与维护'/) &&
+        !home.includes('HomeChip') && !home.includes('CATEGORIES.slice') && !home.includes('chipScroller') &&
+        assert.match(home, /FeedList\(\{ mode: 'home', slug: '', bottomInset: Light\.tabFloatClearance \}\)/);
+    }],
+  ['诊断底座：200 条事件环形缓冲、评论/播放失败持久化、首内容耗时、诊断页路由与埋点接入', 'MrdsApp/entry/src/main/ets/service/Diag.ets',
+    (s) => {
+      const player = fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/player/PlayerEngine.ets', import.meta.url), 'utf8');
+      const http = fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/net/HttpClient.ets', import.meta.url), 'utf8');
+      const feed = fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/view/FeedList.ets', import.meta.url), 'utf8');
+      const ability = fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/entryability/EntryAbility.ets', import.meta.url), 'utf8');
+      const settings = fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/pages/SettingsPage.ets', import.meta.url), 'utf8');
+      const routes = fs.readFileSync(new URL('../MrdsApp/entry/src/main/resources/base/profile/router_map.json', import.meta.url), 'utf8');
+      assert.ok(fs.existsSync(new URL('../MrdsApp/entry/src/main/ets/pages/DiagPage.ets', import.meta.url)));
+      return assert.match(s, /MAX_EVENTS: number = 200;/) &&
+        assert.match(s, /static record\(kind: string, stage: string, ok: boolean/) &&
+        assert.match(s, /static eventList\(\): DiagEvent\[\]/) &&
+        assert.match(s, /getSync\('commentFail', 0\)/) && assert.match(s, /put\('commentFail', Diag\.commentFailCount\)/) &&
+        assert.match(s, /getSync\('firstContent', 0\)/) && assert.match(s, /put\('firstContent', Diag\.firstContentMs\)/) &&
+        assert.match(s, /put\('events', JSON\.stringify\(Diag\.events\)\)/) &&
+        assert.match(player, /Diag\.playerError\('playback error code=/) &&
+        assert.match(http, /Diag\.netStage\('request', true,/) && assert.match(http, /Diag\.netStage\('challenge', true,/) &&
+        assert.match(feed, /Diag\.firstContentReady\(\);/) &&
+        assert.match(ability, /Diag\.markLaunchStart\(\);/) &&
+        assert.match(settings, /Nav\.push\('diag', new Object\(\)\);/) &&
+        assert.match(routes, /"name": "diag"/) && assert.match(routes, /DiagBuilder/);
+    }],
+  ['M0 性能样本：Feed 取数/解析、图片命中与分段耗时、播放准备/首播/缓冲、首内容按进程记录', 'MrdsApp/entry/src/main/ets/service/Diag.ets',
+    (s) => {
+      const feed = fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/service/FeedService.ets', import.meta.url), 'utf8');
+      const image = fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/service/ImageLoader.ets', import.meta.url), 'utf8');
+      const player = fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/player/PlayerEngine.ets', import.meta.url), 'utf8');
+      return assert.match(s, /class DiagPerfStat/) &&
+        assert.match(s, /perfStats: DiagPerfStat\[\] = \[\]/) &&
+        assert.match(s, /getSync\('perfStats', '\[\]'\)/) && assert.match(s, /put\('perfStats', JSON\.stringify\(Diag\.perfStats\)\)/) &&
+        assert.match(s, /static feedLoad\(kind: string, page: number, ok: boolean, fetchMs: number, parseMs: number/) &&
+        assert.match(s, /static imageLoadDone\(ok: boolean, durationMs: number\)/) &&
+        assert.match(s, /static playerPrepared\(sourceKind: string, durationMs: number\)/) &&
+        assert.match(s, /static playerFirstPlay\(sourceKind: string, durationMs: number\)/) &&
+        assert.match(s, /static playerBufferEnd\(sourceKind: string, durationMs: number\)/) &&
+        assert.match(s, /if \(Diag\.contentMeasured\)/) && assert.match(s, /Diag\.contentMeasured = true;/) &&
+        assert.match(s, /性能样本（累计，清空诊断可重置）/) &&
+        assert.match(feed, /return FeedService\.loadPage\(path, page, 'home'\);/) &&
+        assert.match(feed, /Diag\.feedLoad\(kind, page, true, fetchMs, parseMs, result\.items\.length, false\);/) &&
+        assert.match(feed, /Diag\.feedLoad\(kind, page, false, fetchMs, parseMs, 0, false\);/) &&
+        assert.match(image, /private static activeDownloads: Map<string, number>/) &&
+        assert.match(image, /Diag\.imageMemHit\(\);/) && assert.match(image, /Diag\.imageInflightJoin\(\);/) &&
+        assert.match(image, /Diag\.imageDiskHit\(\);/) && assert.match(image, /Diag\.imageNetworkLoad\(\);/) &&
+        assert.match(image, /Diag\.imageLoadDone\(ok, Date\.now\(\) - startedAt\);/) &&
+        assert.match(image, /Diag\.imageDownloadDone\(ok, Date\.now\(\) - startedAt, duplicate\);/) &&
+        assert.match(image, /Diag\.imageNormalizeDone\(ok, Date\.now\(\) - startedAt\);/) &&
+        assert.match(image, /Diag\.imageDecodeDone\(ok, Date\.now\(\) - startedAt\);/) &&
+        assert.match(player, /private beginPerfSource\(\): void/) &&
+        assert.match(player, /Diag\.playerSourceStart\(this\.perfSourceKind\);/) &&
+        assert.match(player, /Diag\.playerInitialized\(this\.perfSourceKind, this\.perfElapsed\(\)\);/) &&
+        assert.match(player, /Diag\.playerPrepared\(this\.perfSourceKind, this\.perfElapsed\(\)\);/) &&
+        assert.match(player, /Diag\.playerFirstPlay\(this\.perfSourceKind, this\.perfElapsed\(\)\);/) &&
+        assert.match(player, /Diag\.playerBufferStart\(this\.perfSourceKind\);/) &&
+        assert.match(player, /Diag\.playerBufferEnd\(this\.perfSourceKind, elapsed\);/) &&
+        assert.match(player, /if \(this\.perfSourceAt > 0 && this\.perfFirstPlaying && !this\.perfBuffering\)/);
+    }],
+  ['离线视频管理增强：状态排序、已完成项可直接播放、密钥缺失提示、删除二次确认', 'MrdsApp/entry/src/main/ets/pages/OfflineVideoPage.ets',
+    (s) => assert.match(s, /items\.sort\(\(a: VideoDownload, b: VideoDownload\): number =>/) &&
+      assert.match(s, /private statusRank\(task: VideoDownload\): number/) &&
+      assert.match(s, /private openTask\(task: VideoDownload\): void/) &&
+      assert.match(s, /VideoDownloadService\.keyReadyOf\(task\.itemId, task\.videoIndex\)/) &&
+      assert.match(s, /VideoDownloadService\.playlistOf\(task\.itemId, task\.videoIndex\)/) &&
+      assert.match(s, /const params: PlayerParams = new PlayerParams\(\);/) &&
+      assert.match(s, /Nav\.push\('player', params\);/) &&
+      assert.match(s, /private async confirmRemove\(task: VideoDownload\): Promise<void>/) &&
+      assert.match(s, /title: '删除离线视频'/) &&
+      assert.match(s, /this\.taskAction\('播放', '播放离线视频：' \+ this\.taskTitle\(task\), true, false,/) &&
+      assert.match(s, /this\.taskAction\('删除', '删除离线视频：' \+ this\.taskTitle\(task\), false, true,/)],
+  ['离线视频管理后续：批量暂停/继续/清理失败、孤儿目录清理、筛选与存储占用、批量缓存收藏进度可取消', 'MrdsApp/entry/src/main/ets/service/VideoDownloadService.ets',
+    (s) => {
+      const page = fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/pages/OfflineVideoPage.ets', import.meta.url), 'utf8');
+      const settings = fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/pages/SettingsPage.ets', import.meta.url), 'utf8');
+      return assert.match(s, /private static batchPaused: boolean = false;/) &&
+        assert.match(s, /static pauseAll\(\): number \{/) && assert.match(s, /static resumeAll\(\): number \{/) &&
+        assert.match(s, /static clearFailed\(\): number \{/) && assert.match(s, /static cleanupOrphans\(\): number \{/) &&
+        assert.match(s, /if \(VideoDownloadService\.batchPaused \|\|/) &&
+        assert.match(page, /@State filter: string = 'all';/) &&
+        assert.match(page, /private filterCount\(key: string\): number/) &&
+        assert.match(page, /this\.filterChip\('下载中', 'active'\)/) &&
+        assert.match(page, /this\.overviewCard\(\)/) &&
+        assert.match(page, /this\.bulkAction\('暂停全部'/) && assert.match(page, /this\.bulkAction\('继续全部'/) &&
+        assert.match(page, /this\.bulkAction\('清理失败'/) && assert.match(page, /this\.bulkAction\('清理残留'/) &&
+        assert.match(settings, /@State batchCacheRunning: boolean = false;/) &&
+        assert.match(settings, /@State batchCacheDone: number = 0;/) &&
+        assert.match(settings, /private batchCacheCancel: boolean = false;/) &&
+        assert.match(settings, /if \(this\.batchCacheRunning\) \{[\s\S]*?this\.batchCacheCancel = true;/) &&
+        assert.match(settings, /if \(this\.batchCacheCancel\) \{\s*break;\s*\}/);
+    }],
+  ['UI 可访问性底线：无低倍 maxFontScale 封顶、交互边界令牌、动效尊重系统减弱动效', 'MrdsApp/entry/src/main/ets/common/Theme.ets',
+    (s) => {
+      const dir = new URL('../MrdsApp/entry/src/main/ets/', import.meta.url);
+      const files = fs.readdirSync(dir, { recursive: true })
+        .map((f) => String(f).replace(/\\/g, '/'))
+        .filter((f) => f.endsWith('.ets'));
+      const capped = files.filter((f) => fs.readFileSync(new URL(f, dir), 'utf8').includes('.maxFontScale('));
+      const motion = fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/common/Motion.ets', import.meta.url), 'utf8');
+      const search = fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/view/SearchTab.ets', import.meta.url), 'utf8');
+      return assert.deepEqual(capped, []) &&
+        assert.match(s, /static readonly faint: string = '#958E84';/) &&
+        assert.match(s, /static readonly lineStrong: string = '#6B6B76';/) &&
+        assert.match(motion, /accessibility\.isAnimationReduceEnabledSync\(\)/) &&
+        assert.match(motion, /static duration\(ms: number\): number/) &&
+        assert.match(search, /this\.searchFocused \? C\.flameSoft : C\.lineStrong/);
+    }],
+  ['搜索诚实降级：推荐搜索/全部推荐词/编辑精选，不含伪热度条与假“完整榜单”', 'MrdsApp/entry/src/main/ets/view/SearchTab.ets',
+    (s) => s.includes('推荐搜索') && s.includes('全部推荐词') && s.includes('编辑精选关键词') &&
+      !s.includes('TRENDING') && !s.includes('完整榜单') && !s.includes('heatWidth') && !s.includes('近 24 小时')],
+  ['频道固定目录：无“按今日更新排序”、无序号/slug 噪音，支持宽屏 3 列', 'MrdsApp/entry/src/main/ets/view/CategoryTab.ets',
+    (s) => s.includes('全部频道 · 固定目录') && !s.includes('按今日更新排序') && !s.includes('rankOf') &&
+      !s.includes('slug.toUpperCase') && s.includes('gridCols === 3') && s.includes('accessibilityRole(AccessibilityRoleType.BUTTON)')],
+  ['破坏性批量操作二次确认：离线批量清除与诊断清空', 'MrdsApp/entry/src/main/ets/pages/OfflineVideoPage.ets',
+    (s) => {
+      const diag = fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/pages/DiagPage.ets', import.meta.url), 'utf8');
+      return assert.match(s, /private async confirmClearCompleted\(\): Promise<void>/) &&
+        assert.match(s, /this\.confirmClearCompleted\(\);/) &&
+        assert.match(diag, /private async confirmClear\(\): Promise<void>/) &&
+        assert.match(diag, /await Diag\.clearAll\(\);/) &&
+        assert.match(diag, /this\.confirmClear\(\);/);
+    }],
+  ['播放器首次手势引导与 48vp 快退/快进：可重看、可朗读、Store 持久化', 'MrdsApp/entry/src/main/ets/pages/PlayerPage.ets',
+    (s) => {
+      const store = fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/service/Store.ets', import.meta.url), 'utf8');
+      return s.includes('playerGuide()') && s.includes('guideRow(') && s.includes('dismissGuide()') &&
+        s.includes("快退 10 秒") && s.includes("快进 10 秒") && s.includes('onShowGuide') &&
+        assert.match(s, /0xB3000000[\s\S]{0,160}BLOCK_HIERARCHY/) &&
+        assert.match(store, /playerGuideSeen/) && assert.match(s, /AccessibilityRoleType\.PROGRESS/);
+    }],
+  ['FeedList 计数口径与错误恢复：已加载/刷新于，初始错误与页脚共用三动作', 'MrdsApp/entry/src/main/ets/view/FeedList.ets',
+    (s) => s.includes("已加载 ") && s.includes("刷新于 ") &&
+      (s.match(/this\.errorActions\(\)/g) || []).length >= 2 &&
+      !s.includes("LATEST · ") && !s.includes("RESULTS · ")],
+  ['诊断耗时治理：首内容异常值不落库、长耗时转秒并标注、性能样本可折叠', 'MrdsApp/entry/src/main/ets/service/Diag.ets',
+    (s) => {
+      const page = fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/pages/DiagPage.ets', import.meta.url), 'utf8');
+      return s.includes('ms > 120000') && s.includes('异常偏大') && s.includes('durationText') &&
+        page.includes('perfExpanded') && page.includes('性能样本（累计）');
     }]
 ];
 

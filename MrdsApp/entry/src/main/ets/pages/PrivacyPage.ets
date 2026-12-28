@@ -1,5 +1,6 @@
 import { HdsNavDestination } from '@kit.UIDesignKit';
 import { C, Fmt, Light, T } from '../common/Theme';
+import { Layout } from '../common/Layout';
 import { SymIcon } from '../view/SymIcon';
 import { AmbientGlow, RoundBackButton } from '../view/LightChrome';
 import { Nav } from '../service/Nav';
@@ -49,7 +50,7 @@ export struct PrivacyPage {
         },
         {
           title: '权限用途',
-        body: 'ohos.permission.INTERNET：访问站点页面、图床与视频流；ohos.permission.VIBRATE：收藏、复制等操作提供 12ms 轻触感反馈。应用不申请通讯录、相册、位置、麦克风、摄像头等权限。'
+        body: 'ohos.permission.INTERNET：访问站点页面、图床与视频流；ohos.permission.GET_NETWORK_INFO：下载时判断当前网络类型；ohos.permission.VIBRATE：收藏、复制等操作提供 12ms 轻触感反馈；ohos.permission.PRIVACY_WINDOW：仅在直接上滑进入多任务或切到后台时临时开启系统隐私保护，让最近任务卡片不显示页面内容，回到前台立即关闭，不影响前台截屏、录屏。可在「设置 → 隐私 → 后台隐私保护」关闭该保护。应用不申请通讯录、相册、位置、麦克风、摄像头等权限。'
         },
         {
           title: '网络代理',
@@ -123,6 +124,7 @@ export struct PrivacyPage {
   ];
 
   @State activeChapter: number = 0;
+  @State sidePad: number = 0;
   /** 各章吸顶头的最近窗口纵坐标（vp），用于按位置选“最后一个已到顶栏下沿”的章节 */
   private chapterTops: number[] = [];
 
@@ -196,7 +198,7 @@ export struct PrivacyPage {
                 .margin({ top: 12, bottom: 20 })
 
               Text('共 ' + this.chapters.length.toString() + ' 章，点击任意一枚直达。')
-                .fontSize(12.5)
+                .fontSize(C.fsCaption)
                 .fontColor(C.muted)
                 .maxLines(1)
                 .width('100%')
@@ -206,7 +208,7 @@ export struct PrivacyPage {
                 ForEach(this.chapters, (c: Chapter, i: number) => {
                   Row({ space: 6 }) {
                     Text(c.no)
-                      .fontSize(11.5)
+                      .fontSize(C.fsMicro)
                       .fontWeight(700)
                       .fontFeature('"tnum" 1')
                       .fontColor(i === this.activeChapter ? C.onFlame : C.flameSoft)
@@ -216,14 +218,16 @@ export struct PrivacyPage {
                       .fontColor(i === this.activeChapter ? C.onFlame : C.paperSoft)
                       .maxLines(1)
                   }
-                  .height(38)
+                  .height(48)
                   .padding({ left: 13, right: 15 })
                   .backgroundColor(i === this.activeChapter ? C.flame : Light.glass)
                   .backgroundBlurStyle(BlurStyle.COMPONENT_THICK)
-                  .border({ width: 1, color: i === this.activeChapter ? C.flame : Light.glassLine })
+                  .border({ width: 1, color: i === this.activeChapter ? C.flame : Light.glassLineStrong })
                   .borderRadius(C.pill)
                   .margin({ right: 8, top: 10 })
+                  .accessibilityRole(AccessibilityRoleType.BUTTON)
                   .accessibilityText('第 ' + c.no + ' 章：' + c.title)
+                  .accessibilitySelected(i === this.activeChapter)
                   .onClick(() => {
                     this.goChapter(i);
                   })
@@ -234,13 +238,13 @@ export struct PrivacyPage {
 
               Text('本页不收集账号信息，也不含任何统计上报。')
                 .width('100%')
-                .fontSize(12)
+                .fontSize(C.fsMicro)
                 .lineHeight(18)
                 .fontColor(C.muted)
                 .margin({ top: 10, bottom: 8 })
             }
             .width('100%')
-            .padding({ left: C.pageH, right: C.pageH })
+            .padding({ left: C.pageH + this.sidePad, right: C.pageH + this.sidePad })
             .alignItems(HorizontalAlign.Start)
           }
         }
@@ -260,7 +264,6 @@ export struct PrivacyPage {
                       .letterSpacing(-0.34)
                       .fontColor(C.paper)
                       .maxLines(2)
-                      .maxFontScale(1.15)
 
                     Text(item.body)
                       .width('100%')
@@ -274,7 +277,7 @@ export struct PrivacyPage {
                 }, (item: Clause) => item.title)
               }
               .width('100%')
-              .padding({ left: C.pageH, right: C.pageH, top: 12 })
+              .padding({ left: C.pageH + this.sidePad, right: C.pageH + this.sidePad, top: 12 })
               .alignItems(HorizontalAlign.Start)
             }
 
@@ -291,10 +294,9 @@ export struct PrivacyPage {
             Column() {
               Text('最后更新：2026-11-03 · 适用于当前发布版本')
                 .width('100%')
-                .fontSize(12)
+                .fontSize(C.fsMicro)
                 .fontColor(C.muted)
                 .maxLines(1)
-                .maxFontScale(1.15)
                 .textOverflow({ overflow: TextOverflow.Ellipsis })
             }
             .width('100%')
@@ -303,7 +305,7 @@ export struct PrivacyPage {
             .border({ width: { top: 1 }, color: { top: Light.hairline } })
           }
           .width('100%')
-          .padding({ left: C.pageH, right: C.pageH, top: 18, bottom: 40 })
+          .padding({ left: C.pageH + this.sidePad, right: C.pageH + this.sidePad, top: 18, bottom: 40 })
         }
       }
           .scrollBar(BarState.Off)
@@ -314,9 +316,15 @@ export struct PrivacyPage {
           .width('100%')
           .height('100%')
         }
-        .width('100%')
-        .height('100%')
-        .backgroundColor(C.ground)
+      .width('100%')
+      .height('100%')
+      .backgroundColor(C.ground)
+      .onAreaChange((_oldArea: Area, newArea: Area) => {
+        const width: number = Number(newArea.width);
+        if (width > 0) {
+          this.sidePad = Layout.sidePad(width);
+        }
+      })
       }
       .hideTitleBar(true)
       .ignoreLayoutSafeArea([LayoutSafeAreaType.SYSTEM], [LayoutSafeAreaEdge.TOP])
@@ -336,7 +344,7 @@ export struct PrivacyPage {
       })
 
       Text('隐私与合规')
-        .fontSize(20)
+        .fontSize(C.fsLg)
         .fontWeight(800)
         .letterSpacing(-0.4)
         .fontColor(C.paper)
@@ -344,7 +352,7 @@ export struct PrivacyPage {
         .layoutWeight(1)
 
       Text(Fmt.pad2(this.activeChapter + 1) + ' / ' + Fmt.pad2(this.chapters.length))
-        .fontSize(13)
+        .fontSize(C.fsCaption)
         .fontFeature('"tnum" 1')
         .fontColor(C.muted)
         .maxLines(1)
@@ -361,12 +369,12 @@ export struct PrivacyPage {
   @Builder
   introHeader() {
     Text('阅读指引 · 离线说明 · 不联网 · ' + this.chapters.length.toString() + ' 章')
-      .fontSize(12.5)
+      .fontSize(C.fsCaption)
       .fontColor(C.muted)
       .maxLines(1)
       .width('100%')
-      .height(40)
-      .padding({ left: C.pageH, right: C.pageH })
+      .height(48)
+      .padding({ left: C.pageH + this.sidePad, right: C.pageH + this.sidePad })
       .backgroundColor(Light.glassStrong)
       .backgroundBlurStyle(BlurStyle.COMPONENT_THICK)
   }
@@ -376,25 +384,25 @@ export struct PrivacyPage {
   chapterHeader(c: Chapter, i: number) {
     Row({ space: 8 }) {
       Text(c.no)
-        .fontSize(13)
+        .fontSize(C.fsCaption)
         .fontWeight(800)
         .fontFeature('"tnum" 1')
         .fontColor(C.flameSoft)
         .maxLines(1)
       Text(c.title)
-        .fontSize(15)
+        .fontSize(C.fsBodySm)
         .fontWeight(700)
         .fontColor(C.paper)
         .maxLines(1)
         .layoutWeight(1)
       Text(c.en)
-        .fontSize(11.5)
+        .fontSize(C.fsMicro)
         .fontColor(C.muted)
         .maxLines(1)
     }
     .width('100%')
     .height(48)
-    .padding({ left: C.pageH, right: C.pageH })
+    .padding({ left: C.pageH + this.sidePad, right: C.pageH + this.sidePad })
     .backgroundColor(Light.glassStrong)
     .backgroundBlurStyle(BlurStyle.COMPONENT_THICK)
     .border({ width: { top: 1 }, color: { top: Light.specLine } })
@@ -411,7 +419,7 @@ export struct PrivacyPage {
     Row({ space: 8 }) {
       if (i < this.chapters.length - 1) {
         Text('下一章')
-          .fontSize(12.5)
+          .fontSize(C.fsCaption)
           .fontColor(C.muted)
           .maxLines(1)
         Text(this.chapters[i + 1].no + ' · ' + this.chapters[i + 1].title)
@@ -424,7 +432,7 @@ export struct PrivacyPage {
         SymIcon({ glyph: $r('sys.symbol.chevron_right'), glyphSize: C.iconS, glyphColor: C.faint, glyphWeight: 500 })
       } else {
         Text(Fmt.pad2(i + 1) + ' / ' + Fmt.pad2(this.chapters.length) + ' · 阅读完毕')
-          .fontSize(12.5)
+          .fontSize(C.fsCaption)
           .fontFeature('"tnum" 1')
           .fontColor(C.muted)
           .maxLines(1)
@@ -438,8 +446,10 @@ export struct PrivacyPage {
     }
     .width('100%')
     .height(52)
-    .padding({ left: C.pageH, right: C.pageH })
+    .padding({ left: C.pageH + this.sidePad, right: C.pageH + this.sidePad })
     .border({ width: { top: 1 }, color: { top: Light.hairline } })
+    .accessibilityRole(AccessibilityRoleType.BUTTON)
+    .accessibilityText(i < this.chapters.length - 1 ? '下一章：' + this.chapters[i + 1].title : '回到章节索引')
     .onClick(() => {
       if (i < this.chapters.length - 1) {
         this.goChapter(i + 1);

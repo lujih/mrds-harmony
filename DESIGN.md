@@ -18,19 +18,20 @@
 | `ground` | `#0A0A0C` | 页面底、窗口底色 |
 | `surface` / `surfaceHigh` | `#141418` / 提亮变体 | 卡片、面板、占位 |
 | `raised` | `#1C1C21` | 输入框、辅助按钮底 |
-| `line` / `ruleSoft` | `#2A2A30` / 弱化线 | 描边、分隔 |
+| `line` / `ruleSoft` | `#2A2A30` / 弱化线 | 装饰描边、分隔（不单独承担交互识别） |
+| `lineStrong` | `#6B6B76` | 输入框/可选控件的交互边界，在 ground/surface/raised 上均 ≥3:1 |
 | `paper` / `paperSoft` | `#F4F0E8` / `#E7E3DA` | 主文字 / 次级暖白 |
-| `muted` / `faint` | `#A8A196` / `#827C72`（含相应 token 名） | 辅助 / 三级文字 |
+| `muted` / `faint` | `#A8A196` / `#958E84`（含相应 token 名） | 辅助 / 三级文字；`faint` 在所有承载面上 ≥4.5:1 |
 | `flame` / `flameSoft` / `onFlame` | `#F4502F` / `#FF8A6E` / `#160B08` | 唯一强调色 / 浅强调 / 其上的墨色字 |
 | `ok` / `warn` | `#57B98A` / `#E0A23F` | 真实健康状态 / 警示 |
 
-`Light` 类提供沉浸光感专用 rgba 令牌：glass/glassStrong/glassInput/glassLine/specLine、pressed、hairline、okTint*、flameTint*、warnInk、cardShadow、chipBg、tabFloatClearance。环境光晕 `AmbientGlow` 用暖色大圆 blur 推至屏外，底部渐隐回 ground；不拦截触摸。
+`Light` 类提供沉浸光感专用 rgba 令牌：glass/glassStrong/glassInput/glassLine/glassLineStrong/specLine、pressed、hairline、okTint*、flameTint*、warnInk、cardShadow/flameShadow、chipBg、tabFloatClearance。环境光晕 `AmbientGlow` 用低不透明度暖色大圆 blur 推至屏外，底部渐隐回 ground；不拦截触摸。
 
 ### 2.2 字体与动效
 
-- 字阶名沿用 `C.fs*`（Kicker/Sub/Body/BodySm/Title/Hero/Masthead/Stat/Micro 等），行高由 `T.*Line` 提供。
-- 正文/说明/操作文字必须允许系统字号放大到至少 1.5–2×或完整跟随系统；只允许装饰性 masthead 等做有限放大。固定高度行必须改为 `constraintSize({minHeight})` 或保证可换行/两行 ellipsis。
-- 动效：按压 120ms、退场 140ms、进场 200ms、页面切换 300ms（`C.durPress/fast` 等）；尊重系统减弱动效设置，不使用无限循环装饰动画。
+- 字阶名沿用 `C.fs*`：Masthead 30 / Display 24 / Stat 23 / Hero 21 / Lg 20 / Lead 18 / Title 17 / Body 16 / BodySm·RowTitle 15 / Sub·Caption·Meta 13–14 / Kicker·Micro 12；`fsGhost` 58 仅用于纯装饰序号。行高由 `T.*Line` 提供。
+- 正文/说明/操作文字必须允许系统字号放大到至少 1.5–2×或完整跟随系统；**禁止对功能文字使用 `maxFontScale` 低倍封顶**（UI lint R7 阻断 <1.5）。固定高度行必须改为 `constraintSize({ minHeight })` 或保证可换行/两行 ellipsis。
+- 动效：按压 120ms、退场 140ms、进场 200ms、页面切换 300ms（`C.durPress/fast` 等）；自绘动画统一使用 `common/Motion.ets` 的 `Motion.duration()`，系统减弱动效开启时返回 0；不使用无限循环装饰动画。
 - 形状：卡片/浮层/缩略图/胶囊使用 `C.radius*`、`C.pill`；仅 0 与显式圆形几何可裸数字，历史债务由基线管理。
 
 ### 2.3 图标与材质

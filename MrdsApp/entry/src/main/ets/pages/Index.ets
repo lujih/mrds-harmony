@@ -78,11 +78,7 @@ struct Index {
     .tabBar(this.tabBarStyle('频道', $r('sys.symbol.circle_grid_2x2')))
 
     TabContent() {
-      SearchTab({
-        onOpenChannels: () => {
-          this.switchTo(1);
-        }
-      })
+      SearchTab()
     }
     .tabBar(this.tabBarStyle('搜索', $r('sys.symbol.magnifyingglass')))
 
@@ -171,7 +167,7 @@ struct Index {
   private tabSymbol(icon: Resource): TabBarSymbol {
     const normal: SymbolGlyphModifier = new SymbolGlyphModifier(icon)
       .renderingStrategy(SymbolRenderingStrategy.MULTIPLE_COLOR)
-      .fontColor(['#E7E3DA', '#E7E3DA']);
+      .fontColor([C.paperSoft, C.paperSoft]);
     const selected: SymbolGlyphModifier = new SymbolGlyphModifier(icon)
       .renderingStrategy(SymbolRenderingStrategy.MULTIPLE_COLOR)
       .fontColor([C.flame, C.flame]);
@@ -186,7 +182,26 @@ struct Index {
    */
   private tabBarStyle(label: string, icon: Resource): BottomTabBarStyle {
     return new BottomTabBarStyle(this.tabSymbol(icon), label)
-      .labelStyle({ selectedColor: C.flame, unselectedColor: '#A8A196' });
+      .labelStyle({ selectedColor: C.flame, unselectedColor: C.muted });
+  }
+
+  /** 年龄确认前的隐私摘要：不要求先进入应用才能了解数据处理方式。 */
+  private showAgePrivacySummary(): void {
+    try {
+      this.getUIContext().getPromptAction().showDialog({
+        title: '隐私与合规摘要',
+        message: '本应用不要求账号，不接入第三方统计或广告 SDK。\n\n' +
+          '本机保存：收藏、历史、搜索记录、播放进度、离线视频与线路/代理设置。\n\n' +
+          '仅使用浏览与离线下载所需的能力：网络访问、网络状态判断（仅 Wi-Fi 下载）、轻触振动、隐私窗口保护；' +
+          '不申请通讯录、位置、麦克风等权限。\n\n' +
+          '图文与视频来自「每日大赛」站点，客户端仅提供浏览；内容面向 18 周岁以上成年人。\n\n' +
+          '进入后可在「我的 → 关于 → 隐私与合规」查看完整离线说明。',
+        buttons: [
+          { text: '知道了', color: C.paper }
+        ]
+      });
+    } catch (e) {
+    }
   }
 
   @Builder
@@ -242,24 +257,39 @@ struct Index {
           // 320vp 以下不再让固定 280 宽的主按钮贴边或溢出，宽屏仍收到 280
           .width('calc(100% - 48vp)')
           .constraintSize({ maxWidth: 280 })
-          .height(52)
-          .maxFontScale(1.15)
+          .constraintSize({ minHeight: 52 })
+          .padding({ top: 12, bottom: 12 })
           .textAlign(TextAlign.Center)
           .backgroundColor(C.flame)
           .borderRadius(C.pill)
           .margin({ top: 34 })
+          .accessibilityRole(AccessibilityRoleType.BUTTON)
+          .accessibilityText('我已满 18 周岁，继续进入')
           .onClick(() => {
             Store.setAgeAccepted();
+          })
+
+        Text('查看隐私与合规摘要')
+          .fontSize(C.fsSub)
+          .fontColor(C.paperSoft)
+          .constraintSize({ minHeight: 48 })
+          .padding({ left: 18, right: 18, top: 12, bottom: 12 })
+          .margin({ top: 4 })
+          .accessibilityRole(AccessibilityRoleType.BUTTON)
+          .accessibilityText('查看隐私与合规摘要')
+          .onClick(() => {
+            this.showAgePrivacySummary();
           })
 
         Text('未满 18 周岁，退出应用')
           .fontSize(C.fsSub)
           .letterSpacing(0.2)
-          .fontColor(C.faint)
-          .height(44)
-          .maxFontScale(1.15)
-          .padding({ left: 18, right: 18 })
-          .margin({ top: 6 })
+          .fontColor(C.muted)
+          .constraintSize({ minHeight: 48 })
+          .padding({ left: 18, right: 18, top: 12, bottom: 12 })
+          .margin({ top: 2 })
+          .accessibilityRole(AccessibilityRoleType.BUTTON)
+          .accessibilityText('未满 18 周岁，退出应用')
           .onClick(() => {
             const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
             ctx.terminateSelf();

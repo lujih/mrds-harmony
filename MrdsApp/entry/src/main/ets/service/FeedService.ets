@@ -17,15 +17,13 @@ export class FeedService {
 
   static async loadHome(page: number): Promise<PageResult> {
     const path: string = page <= 1 ? '/' : '/page/' + page.toString() + '/';
-    const html: string = await SiteService.fetchHtml(path);
-    return FeedService.parseList(html, page, path);
+    return FeedService.loadPage(path, page, 'home');
   }
 
   static async loadCategory(slug: string, page: number): Promise<PageResult> {
     const path: string =
       page <= 1 ? '/category/' + slug + '/' : '/category/' + slug + '/' + page.toString() + '/';
-    const html: string = await SiteService.fetchHtml(path);
-    return FeedService.parseList(html, page, path);
+    return FeedService.loadPage(path, page, 'category');
   }
 
   static async loadSearch(keyword: string, page: number): Promise<PageResult> {
@@ -34,8 +32,33 @@ export class FeedService {
     const kw: string = encodeURIComponent(normalized);
     const path: string =
       page <= 1 ? '/search/' + kw + '/' : '/search/' + kw + '/' + page.toString() + '/';
-    const html: string = await SiteService.fetchHtml(path);
-    return FeedService.parseList(html, page, path);
+    return FeedService.loadPage(path, page, 'search');
+  }
+
+  /** 统一记录取数/解析耗时；缓存命中参数为 M1 的 FeedRepository 预留，当前恒为 false。 */
+  private static async loadPage(path: string, page: number, kind: string): Promise<PageResult> {
+    const fetchAt: number = Date.now();
+    let fetchMs: number = -1;
+    let parseAt: number = 0;
+    let parseMs: number = -1;
+    try {
+      const html: string = await SiteService.fetchHtml(path);
+      fetchMs = Date.now() - fetchAt;
+      parseAt = Date.now();
+      const result: PageResult = FeedService.parseList(html, page, path);
+      parseMs = Date.now() - parseAt;
+      Diag.feedLoad(kind, page, true, fetchMs, parseMs, result.items.length, false);
+      return result;
+    } catch (e) {
+      if (fetchMs < 0) {
+        fetchMs = Date.now() - fetchAt;
+      }
+      if (parseAt > 0) {
+        parseMs = Date.now() - parseAt;
+      }
+      Diag.feedLoad(kind, page, false, fetchMs, parseMs, 0, false);
+      throw (e as Error);
+    }
   }
 
   /** 读取标签原始属性值（不解码实体），供 next href 之后统一 decode */

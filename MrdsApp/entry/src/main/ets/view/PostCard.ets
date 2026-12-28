@@ -16,15 +16,10 @@ function openDetail(item: PostItem): void {
   Nav.push('detail', params);
 }
 
-/** 只有时间（20:14）——头条 kicker 右侧用 */
-function clockOf(iso: string): string {
-  return iso.length >= 16 ? iso.substring(11, 16) : '';
-}
-
 /**
  * 头条卡（ARENA v5）：C.surface 卡底 + 1vp C.line，16 圆角；
- * 封面固定 16:9（372×208），左上朱砂「头条」角标、右上深色角标、
- * 右下 58 号幽灵序号；卡内是 kicker 行 + 21/700 标题 + 元信息。
+ * 封面固定 16:9（372×208），左上朱砂「头条」角标、右上真实角标；
+ * 卡内是 21/700 标题 + 元信息。去掉重复的“头条 TOP STORY”行与幽灵序号。
  */
 @Component
 export struct PostHero {
@@ -34,14 +29,14 @@ export struct PostHero {
     return Fmt.shortDate(this.item.dateIso, this.item.dateText);
   }
 
-  private kickerTime(): string {
-    const t: string = clockOf(this.item.dateIso);
-    return t.length > 0 ? t : this.dateOf();
-  }
-
   private metaTail(): string {
     const badge: string = this.item.badge;
     return badge.length > 0 ? ' · ' + badge : '';
+  }
+
+  private a11yText(): string {
+    const author: string = this.item.author.length > 0 ? this.item.author : '每日大赛';
+    return this.item.title + '，' + author + '，' + this.dateOf() + this.metaTail();
   }
 
   build() {
@@ -57,8 +52,8 @@ export struct PostHero {
             .fontSize(C.fsKicker)
             .fontWeight(FontWeight.Bold)
             .fontColor(C.onFlame)
-            .height(24)
-            .padding({ left: 9, right: 9 })
+            .constraintSize({ minHeight: 24 })
+            .padding({ left: 9, right: 9, top: 4, bottom: 4 })
             .backgroundColor(C.flame)
             .borderRadius(C.pill)
 
@@ -69,8 +64,8 @@ export struct PostHero {
               .fontSize(C.fsKicker)
               .fontWeight(FontWeight.Bold)
               .fontColor(C.paper)
-              .height(24)
-              .padding({ left: 9, right: 9 })
+              .constraintSize({ minHeight: 24 })
+              .padding({ left: 9, right: 9, top: 4, bottom: 4 })
               .backgroundColor(0x9E08080A)
               .border({ width: 1, color: 0x24FFFFFF })
               .borderRadius(C.pill)
@@ -80,46 +75,12 @@ export struct PostHero {
         .padding({ left: 12, right: 12, top: 12 })
         .alignItems(VerticalAlign.Top)
 
-        // 右下：大号幽灵序号，给头条一个「本期 01」的占位感
-        Column() {
-          Blank()
-          Text('01')
-            .fontSize(58)
-            .fontWeight(FontWeight.Bold)
-            .letterSpacing(-3)
-            .fontColor(0x1FF4F0E8)
-        }
-        .width('100%')
-        .height(208)
-        .alignItems(HorizontalAlign.End)
-        .padding({ right: 12 })
-        .hitTestBehavior(HitTestMode.None)
       }
       .width('100%')
       .height(208)
       .clip(true)
 
       Column({ space: 8 }) {
-        Row({ space: 8 }) {
-          Text('头条')
-            .fontSize(C.fsKicker)
-            .fontWeight(FontWeight.Bold)
-            .letterSpacing(T.trackKicker)
-            .fontColor(C.flame)
-          Text('TOP STORY')
-            .fontSize(C.fsKicker)
-            .fontWeight(FontWeight.Bold)
-            .letterSpacing(T.trackKicker)
-            .fontColor(C.faint)
-          Blank()
-          Text(this.kickerTime())
-            .fontSize(C.fsKicker)
-            .fontWeight(FontWeight.Bold)
-            .letterSpacing(0.4)
-            .fontColor(C.faint)
-        }
-        .width('100%')
-
         Text(this.item.title)
           .width('100%')
           .fontSize(C.fsHero)
@@ -128,7 +89,6 @@ export struct PostHero {
           .fontColor(C.paper)
           .lineHeight(T.heroLine)
           .maxLines(2)
-          .maxFontScale(1.15)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
 
         Row({ space: 6 }) {
@@ -143,7 +103,7 @@ export struct PostHero {
             .maxLines(1)
           Text('·')
             .fontSize(C.fsKicker)
-            .fontColor(C.line)
+            .fontColor(C.faint)
           Text(this.dateOf() + this.metaTail())
             .fontSize(C.fsKicker)
             .fontColor(C.muted)
@@ -163,6 +123,9 @@ export struct PostHero {
     .borderRadius(C.radiusL)
     .clip(true)
     .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.985 })
+    .accessibilityGroup(true)
+    .accessibilityRole(AccessibilityRoleType.BUTTON)
+    .accessibilityText(this.a11yText())
     .onClick(() => openDetail(this.item))
   }
 }
@@ -206,16 +169,14 @@ export struct PostRow {
           .fontSize(C.fsRowTitle)
           .fontWeight(FontWeight.Medium)
           .fontColor(C.paper)
-          .lineHeight(20)
+          .lineHeight(22)
           .maxLines(2)
-          .maxFontScale(1.15)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
 
         Text(this.metaText())
           .fontSize(C.fsKicker)
           .fontColor(C.faint)
           .maxLines(1)
-          .maxFontScale(1.15)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
           .width('100%')
       }
@@ -238,6 +199,10 @@ export struct PostRow {
     .alignItems(VerticalAlign.Center)
     .border({ width: { bottom: 1 }, color: { bottom: 0x14FFFFFF } })
     .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.99 })
+    .accessibilityGroup(true)
+    .accessibilityRole(AccessibilityRoleType.BUTTON)
+    .accessibilityText(this.item.title + '，' + this.metaText() +
+      (this.item.badge.length > 0 ? '，' + this.item.badge : ''))
     .onClick(() => openDetail(this.item))
   }
 }
@@ -288,7 +253,6 @@ export struct SectionHead {
           .fontWeight(FontWeight.Medium)
           .fontColor(C.muted)
           .maxLines(1)
-          .maxFontScale(1.15)
       }
     }
     .width('100%')

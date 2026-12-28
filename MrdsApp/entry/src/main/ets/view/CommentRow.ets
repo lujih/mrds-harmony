@@ -50,7 +50,7 @@ export struct CommentRow {
                 .fontSize(C.fsMicro)
                 .fontColor(C.muted)
               Text(child.text)
-                .fontSize(C.fsMicro)
+                .fontSize(C.fsSub)
                 .fontColor(C.paper)
             }
             .alignItems(HorizontalAlign.Start)
@@ -58,9 +58,13 @@ export struct CommentRow {
           }, (child: CommentItem) => child.id)
           if (this.comment.children.length > this.shownChildren) {
             Text('展开其余 ' + (this.comment.children.length - this.shownChildren).toString() + ' 条回复')
-              .fontSize(C.fsMicro)
-              .fontColor(C.muted)
-              .padding({ top: 2, bottom: 2 })
+              .fontSize(C.fsSub)
+              .fontColor(C.paperSoft)
+              .width('100%')
+              .constraintSize({ minHeight: 48 })
+              .padding({ top: 12, bottom: 12 })
+              .accessibilityRole(AccessibilityRoleType.BUTTON)
+              .accessibilityText('展开其余 ' + (this.comment.children.length - this.shownChildren).toString() + ' 条回复')
               .onClick(() => {
                 this.shownChildren = Math.min(this.comment.children.length, this.shownChildren + CHILD_STEP);
               })
@@ -69,7 +73,7 @@ export struct CommentRow {
               this.comment.children.length.toString() + ' 条')
               .fontSize(C.fsMicro)
               .fontColor(C.muted)
-              .padding({ top: 2, bottom: 2 })
+              .padding({ top: 6, bottom: 6 })
           }
         }
         .width('100%')

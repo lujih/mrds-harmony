@@ -1,4 +1,5 @@
 import { media } from '@kit.MediaKit';
+import { Diag } from '../service/Diag';
 import { audio } from '@kit.AudioKit';
 import { BusinessError, deviceInfo } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
@@ -45,6 +46,13 @@ export class PlayerEngine {
   private startMs: number = 0;
   private startSeekIssued: boolean = false;
   private prepareStarted: boolean = false;
+  private perfSourceKind: string = '';
+  private perfSourceAt: number = 0;
+  private perfInitialized: boolean = false;
+  private perfPrepared: boolean = false;
+  private perfFirstPlaying: boolean = false;
+  private perfBuffering: boolean = false;
+  private perfBufferAt: number = 0;
   private reloadOnIdle: boolean = false;
   private intentPlaying: boolean = false;
   private phase: PlayerPhase = PlayerPhase.LOADING;
@@ -165,6 +173,48 @@ export class PlayerEngine {
   }
 
   // ---------------------------------------------------------------------------
+  // M0 播放性能样本：只观察，不改变播放状态机与用户可见行为
+  // ---------------------------------------------------------------------------
+
+  private beginPerfSource(): void {
+    this.finishPerfBuffering();
+    this.perfSourceKind = this.videoDir.length > 0 ? 'offline' : 'online';
+    this.perfSourceAt = Date.now();
+    this.perfInitialized = false;
+    this.perfPrepared = false;
+    this.perfFirstPlaying = false;
+    this.perfBuffering = false;
+    this.perfBufferAt = 0;
+    Diag.playerSourceStart(this.perfSourceKind);
+  }
+
+  private endPerfSource(): void {
+    this.finishPerfBuffering();
+    this.perfSourceAt = 0;
+    this.perfInitialized = false;
+    this.perfPrepared = false;
+    this.perfFirstPlaying = false;
+    this.perfBuffering = false;
+    this.perfBufferAt = 0;
+  }
+
+  private finishPerfBuffering(): void {
+    if (!this.perfBuffering) {
+      return;
+    }
+    this.perfBuffering = false;
+    const elapsed: number = this.perfBufferAt > 0 ? Date.now() - this.perfBufferAt : 0;
+    this.perfBufferAt = 0;
+    if (this.perfSourceKind.length > 0) {
+      Diag.playerBufferEnd(this.perfSourceKind, elapsed);
+    }
+  }
+
+  private perfElapsed(): number {
+    return this.perfSourceAt > 0 ? Date.now() - this.perfSourceAt : 0;
+  }
+
+  // ---------------------------------------------------------------------------
   // 启动 / 生命周期
   // ---------------------------------------------------------------------------
 
@@ -233,6 +283,7 @@ export class PlayerEngine {
     if (this.disposed || this.player !== p) {
       return;
     }
+    this.beginPerfSource();
     if (this.videoDir.length > 0) {
       if (this.videoDir.endsWith('.m3u8')) {
         this.setPlaylistSource(p);
@@ -402,6 +453,7 @@ export class PlayerEngine {
       return;
     }
     this.disposed = true;
+    this.endPerfSource();
     this.phase = PlayerPhase.RELEASED;
     this.intentPlaying = false;
     this.seeking = false;
@@ -494,6 +546,10 @@ export class PlayerEngine {
         }
         break;
       case 'initialized':
+        if (this.perfSourceAt > 0 && !this.perfInitialized) {
+          this.perfInitialized = true;
+          Diag.playerInitialized(this.perfSourceKind, this.perfElapsed());
+        }
         this.phase = this.ended ? PlayerPhase.LOADING : this.phase;
         if (this.surfaceId.length > 0) {
           this.preparePlayer(p);
@@ -509,6 +565,11 @@ export class PlayerEngine {
         this.onPrepared(p);
         break;
       case 'playing':
+        if (this.perfSourceAt > 0 && !this.perfFirstPlaying) {
+          this.perfFirstPlaying = true;
+          Diag.playerFirstPlay(this.perfSourceKind, this.perfElapsed());
+        }
+        this.finishPerfBuffering();
         this.phase = PlayerPhase.PLAYING;
         this.ended = false;
         this.buffering = false;
@@ -518,6 +579,7 @@ export class PlayerEngine {
         this.notify();
         break;
       case 'paused':
+        this.finishPerfBuffering();
         this.buffering = false;
         if (!this.ended) {
           this.phase = PlayerPhase.PAUSED;
@@ -529,6 +591,7 @@ export class PlayerEngine {
         this.onCompleted(p);
         break;
       case 'stopped':
+        this.finishPerfBuffering();
         if (!this.ended) {
           this.phase = PlayerPhase.PAUSED;
         }
@@ -538,6 +601,7 @@ export class PlayerEngine {
         this.fail(this.errorMessage.length > 0 ? this.errorMessage : '视频加载或播放出错，请稍后重试');
         break;
       case 'released':
+        this.endPerfSource();
         break;
       default:
         break;
@@ -567,6 +631,10 @@ export class PlayerEngine {
 
   private onPrepared(p: media.AVPlayer): void {
     this.prepareStarted = true;
+    if (this.perfSourceAt > 0 && !this.perfPrepared) {
+      this.perfPrepared = true;
+      Diag.playerPrepared(this.perfSourceKind, this.perfElapsed());
+    }
     if (p.duration > 0 && Number.isFinite(p.duration)) {
       this.durationMs = p.duration;
     }
@@ -608,6 +676,7 @@ export class PlayerEngine {
   }
 
   private onCompleted(p: media.AVPlayer): void {
+    this.finishPerfBuffering();
     this.phase = PlayerPhase.ENDED;
     this.ended = true;
     this.intentPlaying = false;
@@ -664,11 +733,17 @@ export class PlayerEngine {
         this.buffering = true;
         this.notify();
       }
+      if (this.perfSourceAt > 0 && this.perfFirstPlaying && !this.perfBuffering) {
+        this.perfBuffering = true;
+        this.perfBufferAt = Date.now();
+        Diag.playerBufferStart(this.perfSourceKind);
+      }
     } else if (infoType === media.BufferingInfoType.BUFFERING_END) {
       if (this.buffering) {
         this.buffering = false;
         this.notify();
       }
+      this.finishPerfBuffering();
     } else if (infoType === media.BufferingInfoType.CACHED_DURATION) {
       if (Number.isFinite(value) && value >= 0) {
         this.cachedDurationMs = value;
@@ -700,6 +775,8 @@ export class PlayerEngine {
   private handlePlaybackError(error: BusinessError): void {
     this.errorCode = error.code ?? 0;
     this.log('playback error code=' + this.errorCode.toString());
+    Diag.playerError('playback error code=' + this.errorCode.toString(), this.errorCode,
+      this.videoDir.length > 0 ? 'offline' : 'online');
     this.fail('视频加载或播放出错，请检查网络后重试');
   }
 
@@ -707,6 +784,7 @@ export class PlayerEngine {
     if (this.disposed) {
       return;
     }
+    this.endPerfSource();
     this.errorMessage = message;
     this.phase = PlayerPhase.ERROR;
     this.intentPlaying = false;

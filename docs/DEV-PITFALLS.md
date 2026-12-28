@@ -252,7 +252,8 @@
 - **参考**：官方《出现/消失转场》推荐用 `TransitionEffect` 而非 `animateTo`（Code Linter 也建议 `transition` 替代 `animateTo`）；`TransitionEffect.asymmetric` 可独立配置进场/退场；`OPACITY + translate` 适合底部胶囊从下方淡入、下滑淡出。
 - **解法**：在 `DetailPage` 给 `miniPlayerBar` 根 Column 加 `.transition(this.miniBarTransition)`：进场 `OPACITY` + `translate({y:24})`、`C.durEnter=200ms / Curve.EaseOut`；退场 `OPACITY` + `translate({y:18})`、`C.durExit=140ms / Curve.EaseIn`。只加转场，不改 `bindSheet` 无关结构，不把迷你条改成模态；`detailScrolling` 与 `miniDismissed` 原条件仍负责触发，因此不会挡住正文滚动或改变净空。
 
-### 41. 最近任务快照泄露页面内容：用 HIDDEN/SHOWN 驱动的遮罩，不要开隐私窗口
-- **需求**：切后台/锁屏的最近任务卡片不能出现成人内容；应用前台截屏、录屏必须保持正常。
-- **方案**：`EntryAbility` 注册 `windowStage.on('windowStageLifecycleEvent')`（API20+，兼容基线 API20）：仅 `HIDDEN`（窗口隐藏前）把 `AppStorage('showPrivacyMask')` 置 true，`SHOWN` 置 false；不用 `PAUSED/RESUMED`（分屏/自由窗口仍可见时不应遮罩），不用 `setWindowPrivacyMode`（会让前台也禁止截屏/录屏）。`PrivacyMask` 作为 `Index` 根 `Stack` 最后子节点，`@StorageProp('showPrivacyMask')` 控制整屏不透明深色遮罩（图标 + 内容已受保护 + 切回应用继续浏览），只读不写回。`onWindowStageDestroy` 调用 `windowStage.off('windowStageLifecycleEvent')` 并复位为 false。
-- **验证**：真机安装调试包：启动/回前台日志 `privacy mask off (window shown)`，按 Home 键后 `privacy mask on (window hidden)`，重新拉起应用 `privacy mask off (window shown)`，前台页面截图正常无遮罩；`devecocli check arkts` 0 error，`npm run check` 全 PASS。
+### 41. 最近任务快照泄露页面内容：PAUSED/HIDDEN 时临时开启系统隐私模式，回前台关闭
+- **需求**：切后台/锁屏的最近任务卡片不能出现页面内容；应用前台截屏、录屏必须保持正常。
+- **错误尝试**：v1.8.9 只在 `HIDDEN` 回调里把 `AppStorage('showPrivacyMask')` 置 true 并切换页面 `Stack` 遮罩。日志能看到 `privacy mask on`，但真机从最近任务进入时卡片仍显示真实页面——ArkUI 状态更新/下一帧晚于系统生成最近任务快照，纯应用层 overlay 来不及进入快照；而且直接上滑进多任务时窗口只进入 `PAUSED`，还没到 `HIDDEN`。
+- **正确方案**：保留 `PrivacyMask` 作为兜底，并在直接上滑进多任务（`PAUSED`）及切后台（`HIDDEN`）时调用 `mainWindow.setWindowPrivacyMode(true)`，让系统在最近任务中显示「隐私保护中」遮罩；`SHOWN`、`RESUMED` 与 `onForeground` 立即调用 `setWindowPrivacyMode(false)`，所以前台截屏、录屏正常。`PAUSED` 分支读取 `mainWindow.getWindowStatus()`，若为 `FLOATING` 或 `SPLIT_SCREEN`（仍可见只是失焦）则跳过，避免分屏/自由窗口误遮罩。窗口对象用 `getMainWindowSync()` 获取；系统调用串行排队并用序号丢弃过期目标，避免快速前后台切换时 true/false 乱序。需声明 `ohos.permission.PRIVACY_WINDOW`（normal / system_grant）。API20 兼容基线可用。
+- **真机验证**：Mate 60 Pro：在应用内**不按 Home**，直接慢速上滑进入最近任务，日志 `privacy mask on (window paused)` → `privacy window mode=true` → `OnSetWindowPrivacyMode succeed`，右侧应用卡片从进入即显示黑色屏蔽（不露页面）；按 Home 后再进最近任务同样显示黑色盾牌「隐私保护中」。重新拉起应用后 `privacy mask off (window shown/resumed)` → `privacy window mode=false`，`devecocli ui screenshot` 正常截到前台页面。`devecocli check arkts` 0 error，`npm run check` 全 PASS。

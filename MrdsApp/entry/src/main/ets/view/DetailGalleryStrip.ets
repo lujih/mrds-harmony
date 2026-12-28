@@ -44,18 +44,16 @@ export struct DetailGalleryStrip {
       if (this.images.length > 0) {
         Row() {
           Text(this.countLabel())
-            .fontSize(10)
+            .fontSize(C.fsKicker)
             .fontWeight(700)
             .letterSpacing(0.7)
             .fontColor(C.faint)
-            .maxFontScale(1.2)
           Blank()
           Text('左右滑动')
-            .fontSize(10)
+            .fontSize(C.fsKicker)
             .fontWeight(700)
             .letterSpacing(0.7)
             .fontColor(C.faint)
-            .maxFontScale(1.2)
         }
         .width('100%')
         .margin({ top: 16 })
@@ -80,7 +78,9 @@ export struct DetailGalleryStrip {
               .clip(true)
               .backgroundColor(C.surface)
               .border({ width: idx === this.current ? 1.5 : 0, color: C.flame })
+              .accessibilityRole(AccessibilityRoleType.BUTTON)
               .accessibilityText('图集第 ' + (idx + 1).toString() + ' 张')
+              .accessibilitySelected(idx === this.current)
               .onClick(() => {
                 this.onSelect(idx);
               })
@@ -100,7 +100,7 @@ export struct DetailGalleryStrip {
           Row({ space: 8 }) {
             ForEach(this.tags.split(' / '), (tag: string) => {
               Text(tag)
-                .fontSize(11.5)
+                .fontSize(C.fsMicro)
                 .fontColor(C.muted)
                 .height(30)
                 .padding({ left: 12, right: 12 })

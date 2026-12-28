@@ -1,6 +1,7 @@
 import { bundleManager } from '@kit.AbilityKit';
 import { Nav } from '../service/Nav';
 import { C, Light, T } from '../common/Theme';
+import { Layout } from '../common/Layout';
 import { SymIcon } from './SymIcon';
 import { AmbientGlow, GlassPanel } from './LightChrome';
 import { ListParams } from '../model/Nav';
@@ -37,15 +38,16 @@ struct MineFactCell {
         .fontColor(C.paper)
         .maxLines(1)
       Text(this.label)
-        .fontSize(12)
+        .fontSize(C.fsMicro)
         .fontColor(C.muted)
         .maxLines(1)
     }
     .alignItems(HorizontalAlign.Start)
     .justifyContent(FlexAlign.Center)
     .layoutWeight(1)
-    .height(48)
-    .padding({ left: 4 })
+    .constraintSize({ minHeight: 48 })
+    .padding({ left: 4, top: 6, bottom: 6 })
+    .accessibilityRole(AccessibilityRoleType.BUTTON)
     .accessibilityText(this.label + ' ' + this.count.toString() + ' 条')
     .onClick(() => {
       this.onOpen();
@@ -71,6 +73,7 @@ struct MineFactCell {
  */
 @Component
 export struct MineTab {
+  @State sidePad: number = 0;
   @StorageProp('baseUrl') baseUrl: string = Store.DEFAULT_BASE;
   /** 状态栏避让：沉浸式出血后刊头自补（EntryAbility 下发 px） */
   @StorageProp('topAvoid') topAvoid: number = 0;
@@ -233,7 +236,7 @@ export struct MineTab {
             this.profileCard()
           }
           .width('100%')
-          .padding({ left: C.pageH, right: C.pageH })
+          .padding({ left: C.pageH + this.sidePad, right: C.pageH + this.sidePad })
           .margin({ top: 18 })
 
           this.sectionTitle('内容', '本机内容')
@@ -242,7 +245,7 @@ export struct MineTab {
             this.groupCard()
           }
           .width('100%')
-          .padding({ left: C.pageH, right: C.pageH })
+          .padding({ left: C.pageH + this.sidePad, right: C.pageH + this.sidePad })
 
           this.foot()
         }
@@ -264,6 +267,12 @@ export struct MineTab {
     .height('100%')
     // 根容器不留底 padding：净空走滚动末尾（页脚底边距），内容能延伸到玻璃栏下
     .backgroundColor(C.ground)
+    .onAreaChange((_oldArea: Area, newArea: Area) => {
+      const width: number = Number(newArea.width);
+      if (width > 0) {
+        this.sidePad = Layout.sidePad(width);
+      }
+    })
   }
 
   /** 刊头：一句大标题 + 一句说明，本页不回答的问题不放在首屏 */
@@ -275,7 +284,7 @@ export struct MineTab {
         .fontWeight(800)
         .letterSpacing(T.mastheadTrack)
         .fontColor(C.paper)
-        .maxLines(1)
+        .maxLines(2)
 
       Text('收藏、历史与稍后再看，只存放在这台设备上。')
         .fontSize(C.fsSub)
@@ -283,11 +292,10 @@ export struct MineTab {
         .fontColor(C.muted)
         .maxLines(2)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
-        .constraintSize({ maxWidth: 320 })
     }
     .width('100%')
     .alignItems(HorizontalAlign.Start)
-    .padding({ top: 10 + this.topInset(), left: C.pageH, right: C.pageH })
+    .padding({ top: 10 + this.topInset(), left: C.pageH + this.sidePad, right: C.pageH + this.sidePad })
   }
 
   /** 分节头：标题 + 右端一句口径说明（不做英文装饰行） */
@@ -302,13 +310,13 @@ export struct MineTab {
         .maxLines(1)
         .layoutWeight(1)
       Text(note)
-        .fontSize(12)
+        .fontSize(C.fsMicro)
         .fontColor(C.faint)
         .maxLines(1)
     }
     .width('100%')
     .alignItems(VerticalAlign.Center)
-    .padding({ top: 24, left: C.pageH, right: C.pageH, bottom: 12 })
+    .padding({ top: 24, left: C.pageH + this.sidePad, right: C.pageH + this.sidePad, bottom: 12 })
   }
 
   /** 档案玻璃卡：身份 + 线路配置状态，上半截；下半截是本页答案——三等分事实数字 */
@@ -320,7 +328,7 @@ export struct MineTab {
           // monogram squircle：朱砂实心 + 墨色字，带同色柔影，是这张卡的光源
           Stack({ alignContent: Alignment.Center }) {
             Text('赛')
-              .fontSize(25)
+              .fontSize(C.fsDisplay)
               .fontWeight(800)
               .letterSpacing(-0.9)
               .fontColor(C.onFlame)
@@ -331,11 +339,11 @@ export struct MineTab {
           .backgroundColor(C.flame)
           .border({ width: 1, color: Light.specLine })
           .borderRadius(18)
-          .shadow({ radius: 18, color: '#4DF4502F', offsetX: 0, offsetY: 6 })
+          .shadow({ radius: 18, color: Light.flameShadow, offsetX: 0, offsetY: 6 })
 
           Column({ space: 4 }) {
             Text('每日大赛')
-              .fontSize(20)
+              .fontSize(C.fsLg)
               .fontWeight(800)
               .letterSpacing(-0.4)
               .fontColor(C.paper)
@@ -357,7 +365,7 @@ export struct MineTab {
               .borderRadius(3)
               .backgroundColor(this.hasConfiguredRoute() ? C.muted : C.faint)
             Text(this.routeStatusText())
-              .fontSize(12)
+              .fontSize(C.fsMicro)
               .fontWeight(600)
               .fontColor(C.muted)
               .maxLines(1)
@@ -489,30 +497,31 @@ export struct MineTab {
 
         Column({ space: 4 }) {
           Text(row.title)
-            .fontSize(15)
+            .fontSize(C.fsBodySm)
             .fontWeight(600)
             .letterSpacing(-0.14)
             .fontColor(C.paper)
-            .maxLines(1)
+            .maxLines(2)
           Text(row.sub)
             .fontSize(C.fsSub)
             .fontColor(C.faint)
-            .maxLines(1)
+            .maxLines(2)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
         }
         .alignItems(HorizontalAlign.Start)
         .layoutWeight(1)
 
-        SymIcon({ glyph: $r('sys.symbol.chevron_right'), glyphSize: 16, glyphColor: '#5B5B63', glyphWeight: 500 })
+        SymIcon({ glyph: $r('sys.symbol.chevron_right'), glyphSize: 16, glyphColor: C.faint, glyphWeight: 500 })
       }
       .width('100%')
-      .height(66)
+      .constraintSize({ minHeight: 68 })
       .padding({ left: 18, right: 16 })
       .backgroundColor(this.pressedRow === row.title ? Light.pressed : 0x00000000)
       .onTouch((event: TouchEvent) => {
         this.trackRowPress(row.title, event);
       })
       .accessibilityText(row.title + '：' + row.sub)
+      .accessibilityRole(AccessibilityRoleType.BUTTON)
       .onClick(() => {
         // 跳转/弹层前主动清除按压态，避免导航吞掉 Up 事件后背景一直泛白。
         this.releaseRowPress();
@@ -542,13 +551,13 @@ export struct MineTab {
 
       Row() {
         Text(this.versionText())
-          .fontSize(12)
+          .fontSize(C.fsMicro)
           .fontFeature('"tnum" 1')
           .fontColor(C.faint)
           .maxLines(1)
         Blank()
         Text('18+ · 仅限成人')
-          .fontSize(12)
+          .fontSize(C.fsMicro)
           .fontWeight(600)
           .fontColor(C.muted)
           .padding({ left: 10, right: 10, top: 4, bottom: 4 })
@@ -562,7 +571,7 @@ export struct MineTab {
     }
     .width('100%')
     .alignItems(HorizontalAlign.Start)
-    .padding({ left: C.pageH, right: C.pageH, bottom: 34 + Light.tabFloatClearance })
+    .padding({ left: C.pageH + this.sidePad, right: C.pageH + this.sidePad, bottom: 34 + Light.tabFloatClearance })
     .margin({ top: 22 })
   }
 }

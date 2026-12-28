@@ -15,6 +15,8 @@
  *  R4 位图图标仅允许白名单（HDS 菜单限制）
  *  R5 媒体目录里不允许存在未被引用的 ic_*.svg
  *  R6 强调色预算：单文件 C.ember 出现次数超过阈值告警（status/action 可豁免）
+ *  R7 功能文字禁止用 maxFontScale < 1.5 封顶系统字号缩放（装饰元素也请用 1.5+ 或移除）
+ *  R8 除 Theme 与少量系统/媒体常量文件外，禁止散落十六进制色值
  */
 import { readFileSync, readdirSync, statSync, existsSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -32,6 +34,13 @@ const EMBER_WARN = 8;
 // 详情页是多状态聚合页（激活视频 chip / 收藏 / 稍后再看 / 错误态），状态色超过 8 属正常
 // 设置页是所有危险动作的唯一入口：删除缓存、清除记录、清空代理、诊断弹窗等共 14 处
 const EMBER_LIMIT = { 'pages/DetailPage.ets': 12, 'pages/SettingsPage.ets': 18 };
+// 允许保留原生十六进制色值的文件：Theme 是令牌真源；其余是窗口/媒体/数据常量。
+const HEX_ALLOW = new Set([
+  'common/Theme.ets',
+  'service/SiteService.ets',
+  'entryability/EntryAbility.ets',
+  'pages/PlayerPage.ets'
+]);
 
 const errors = [];
 const warns = [];
@@ -108,6 +117,22 @@ for (const abs of files) {
   const limit = EMBER_LIMIT[rel] ?? EMBER_WARN;
   if (emberCount > limit) {
     warns.push(`[R6] ${rel} 强调色（C.ember）出现 ${emberCount} 次（>${limit}），确认是否都是状态/动作`);
+  }
+
+  // R7 功能文字不允许用低倍 maxFontScale 封顶，违背 1.5–2× 系统字号要求
+  for (const m of src.matchAll(/\.maxFontScale\((\d+(?:\.\d+)?)\)/g)) {
+    if (parseFloat(m[1]) < 1.5) {
+      errors.push(`[R7] ${rel} maxFontScale(${m[1]}) 封顶功能文字字号缩放（应移除或 ≥1.5）`);
+    }
+  }
+
+  // R8 令牌真源外禁止新增十六进制色值（忽略注释）
+  if (!HEX_ALLOW.has(rel)) {
+    const codeOnly = src.replace(/\/\*[\s\S]*?\*\//g, '')
+      .split('\n').filter((line) => !/^\s*\/\//.test(line)).join('\n');
+    for (const h of new Set(codeOnly.match(/#[0-9A-Fa-f]{6,8}\b/g) || [])) {
+      errors.push(`[R8] ${rel} 裸色值 ${h}（改用 Theme/Light 令牌或登记允许文件）`);
+    }
   }
 }
 

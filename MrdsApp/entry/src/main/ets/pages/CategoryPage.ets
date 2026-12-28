@@ -1,5 +1,6 @@
 import { HdsNavDestination, HdsNavDestinationTitleMode } from '@kit.UIDesignKit';
 import { C, Light } from '../common/Theme';
+import { Motion } from '../common/Motion';
 import { CategoryParams } from '../model/Nav';
 import { FeedList } from '../view/FeedList';
 import { RoundBackButton } from '../view/LightChrome';
@@ -74,7 +75,7 @@ export struct CategoryPage {
     .bindToScrollable([this.feedScroller])
   }
 
-  /** 浮层顶栏：返回浮钮 + 频道名/ slug，静止透明、滚动后毛玻璃浮现 */
+  /** 浮层顶栏：返回浮钮 + 频道名，静止透明、滚动后毛玻璃浮现 */
   @Builder
   topBar() {
     Row({ space: 12 }) {
@@ -84,17 +85,13 @@ export struct CategoryPage {
         }
       })
 
-      Column({ space: 1 }) {
+      Column() {
         Text(this.name.length > 0 ? this.name : '频道')
-          .fontSize(17)
+          .fontSize(C.fsTitle)
           .fontWeight(700)
           .fontColor(C.paper)
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
-        Text('#' + this.slug.toUpperCase())
-          .fontSize(12)
-          .fontColor(C.dim)
-          .maxLines(1)
       }
       .alignItems(HorizontalAlign.Start)
       .layoutWeight(1)
@@ -106,7 +103,7 @@ export struct CategoryPage {
     .backgroundColor(this.topScrolled ? Light.glassStrong : Color.Transparent)
     .backgroundBlurStyle(BlurStyle.COMPONENT_THICK)
     .border({ width: { bottom: 1 }, color: { bottom: this.topScrolled ? Light.glassLine : Color.Transparent } })
-    .animation({ duration: C.durFast, curve: Curve.EaseOut })
+    .animation({ duration: Motion.duration(C.durFast), curve: Curve.EaseOut })
   }
 }
 

@@ -1,6 +1,7 @@
 import { bundleManager, common, Want } from '@kit.AbilityKit';
 import { HdsNavDestination } from '@kit.UIDesignKit';
 import { C, Light } from '../common/Theme';
+import { Layout } from '../common/Layout';
 import { SiteConfig } from '../common/SiteConfig';
 import { SymIcon } from '../view/SymIcon';
 import { AmbientGlow, GlassPanel, RoundBackButton } from '../view/LightChrome';
@@ -25,11 +26,14 @@ import { Store } from '../service/Store';
 @Component
 export struct AboutPage {
   @StorageProp('topAvoid') topAvoid: number = 0;
+  @State sidePad: number = 0;
   @State verName: string = 'v' + SiteConfig.APP_VERSION;
   @State verCode: number = 0;
   @State techExpanded: boolean = false;
   @State checkingUpdate: boolean = false;
   @State updateHint: string = '从 GitHub Releases 检查新版本';
+  /** 当前按下的行 key；显式触摸状态机清零，避免按压覆膜滞留泛白。 */
+  @State pressedRow: string = '';
   private disposed: boolean = false;
 
   aboutToAppear(): void {
@@ -68,6 +72,22 @@ export struct AboutPage {
     try {
       this.getUIContext().getPromptAction().showToast({ message: message, duration: duration });
     } catch (e) {
+    }
+  }
+
+  private trackRowPress(key: string, event: TouchEvent): void {
+    if (event.type === TouchType.Down) {
+      this.pressedRow = key;
+    } else if (event.type === TouchType.Move || event.type === TouchType.Up || event.type === TouchType.Cancel) {
+      if (this.pressedRow.length > 0) {
+        this.pressedRow = '';
+      }
+    }
+  }
+
+  private releaseRowPress(): void {
+    if (this.pressedRow.length > 0) {
+      this.pressedRow = '';
     }
   }
 
@@ -145,7 +165,7 @@ export struct AboutPage {
                 this.identityPanel()
               }
               .width('100%')
-              .padding({ left: C.pageH, right: C.pageH })
+              .padding({ left: C.pageH + this.sidePad, right: C.pageH + this.sidePad })
               .margin({ top: 18 })
 
               this.sectionHead('更新与说明', '版本更新、隐私合规与技术构成', true)
@@ -165,7 +185,7 @@ export struct AboutPage {
                 }
               }
               .width('100%')
-              .padding({ left: C.pageH, right: C.pageH })
+              .padding({ left: C.pageH + this.sidePad, right: C.pageH + this.sidePad })
 
               this.sectionHead('声明', '内容来源与年龄要求', false)
 
@@ -173,12 +193,12 @@ export struct AboutPage {
                 GlassPanel({ radius: 24 }) {
                   Column({ space: 10 }) {
                     Text('内容与版权声明')
-                      .fontSize(15)
+                      .fontSize(C.fsBodySm)
                       .fontWeight(700)
                       .fontColor(C.paper)
-                      .maxLines(1)
+                      .maxLines(2)
                     Text('本应用为内容浏览客户端，图文与视频内容由「每日大赛」站点及原作者提供，版权归其所有；本客户端仅提供浏览能力，不转存、不二次分发。内容仅面向 18 周岁以上用户，请遵守所在地法律法规。')
-                      .fontSize(13.5)
+                      .fontSize(C.fsSub)
                       .lineHeight(21)
                       .fontColor(C.muted)
                       .width('100%')
@@ -189,13 +209,13 @@ export struct AboutPage {
                 }
               }
               .width('100%')
-              .padding({ left: C.pageH, right: C.pageH })
+              .padding({ left: C.pageH + this.sidePad, right: C.pageH + this.sidePad })
 
               Text('每日大赛 for HarmonyOS · ' + this.verName)
-                .fontSize(12)
+                .fontSize(C.fsMicro)
                 .fontFeature('"tnum" 1')
                 .fontColor(C.faint)
-                .maxLines(1)
+                .maxLines(2)
                 .margin({ top: 22, bottom: 36 })
                 .alignSelf(ItemAlign.Center)
             }
@@ -214,6 +234,12 @@ export struct AboutPage {
       .width('100%')
       .height('100%')
       .backgroundColor(C.ground)
+      .onAreaChange((_oldArea: Area, newArea: Area) => {
+        const width: number = Number(newArea.width);
+        if (width > 0) {
+          this.sidePad = Layout.sidePad(width);
+        }
+      })
     }
     .hideTitleBar(true)
     .ignoreLayoutSafeArea([LayoutSafeAreaType.SYSTEM], [LayoutSafeAreaEdge.TOP])
@@ -230,16 +256,16 @@ export struct AboutPage {
       })
 
       Text('关于')
-        .fontSize(22)
+        .fontSize(C.fsHero)
         .fontWeight(800)
         .letterSpacing(-0.5)
         .fontColor(C.paper)
-        .maxLines(1)
+        .maxLines(2)
         .layoutWeight(1)
     }
     .width('100%')
     .height(60 + this.topInset())
-    .padding({ left: 16, right: C.pageH, top: this.topInset() })
+    .padding({ left: 16 + this.sidePad, right: C.pageH + this.sidePad, top: this.topInset() })
     .backgroundColor(Light.glassStrong)
     .backgroundBlurStyle(BlurStyle.COMPONENT_THICK)
     .border({ width: { bottom: 1 }, color: { bottom: Light.glassLine } })
@@ -250,19 +276,19 @@ export struct AboutPage {
   sectionHead(title: string, desc: string, first: boolean) {
     Column({ space: 3 }) {
       Text(title)
-        .fontSize(16)
+        .fontSize(C.fsBody)
         .fontWeight(700)
         .fontColor(C.paper)
-        .maxLines(1)
+        .maxLines(2)
       Text(desc)
-        .fontSize(12.5)
+        .fontSize(C.fsCaption)
         .fontColor(C.muted)
-        .maxLines(1)
+        .maxLines(2)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
     }
     .width('100%')
     .alignItems(HorizontalAlign.Start)
-    .padding({ left: C.pageH, right: C.pageH, top: first ? 26 : 28, bottom: 10 })
+    .padding({ left: C.pageH + this.sidePad, right: C.pageH + this.sidePad, top: first ? 26 : 28, bottom: 10 })
   }
 
   /** 身份卡：应用名是本页最大的字，下方是版本事实条 */
@@ -273,30 +299,30 @@ export struct AboutPage {
         Row({ space: 16 }) {
           Stack({ alignContent: Alignment.Center }) {
             Text('赛')
-              .fontSize(31)
+              .fontSize(C.fsMasthead)
               .fontWeight(800)
               .letterSpacing(-1.1)
               .fontColor(C.onFlame)
-              .maxLines(1)
+              .maxLines(2)
           }
           .width(72)
           .height(72)
           .backgroundColor(C.flame)
           .border({ width: 1, color: Light.specLine })
           .borderRadius(22)
-          .shadow({ radius: 20, color: '#4DF4502F', offsetX: 0, offsetY: 7 })
+          .shadow({ radius: 20, color: 'Light.flameShadow', offsetX: 0, offsetY: 7 })
 
           Column({ space: 4 }) {
             Text('每日大赛')
-              .fontSize(24)
+              .fontSize(C.fsDisplay)
               .fontWeight(800)
               .letterSpacing(-0.6)
               .fontColor(C.paper)
-              .maxLines(1)
+              .maxLines(2)
             Text('内容浏览客户端')
-              .fontSize(12.5)
+              .fontSize(C.fsCaption)
               .fontColor(C.muted)
-              .maxLines(1)
+              .maxLines(2)
               .textOverflow({ overflow: TextOverflow.Ellipsis })
           }
           .alignItems(HorizontalAlign.Start)
@@ -333,16 +359,16 @@ export struct AboutPage {
   factCell(value: string, label: string) {
     Column({ space: 4 }) {
       Text(value)
-        .fontSize(16)
+        .fontSize(C.fsBody)
         .fontWeight(700)
         .fontFeature('"tnum" 1')
         .fontColor(C.paper)
-        .maxLines(1)
+        .maxLines(2)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
       Text(label)
-        .fontSize(12)
+        .fontSize(C.fsMicro)
         .fontColor(C.muted)
-        .maxLines(1)
+        .maxLines(2)
     }
     .alignItems(HorizontalAlign.Start)
     .layoutWeight(1)
@@ -361,41 +387,44 @@ export struct AboutPage {
       Row({ space: 12 }) {
         Column({ space: 4 }) {
           Text(title)
-            .fontSize(15)
+            .fontSize(C.fsBodySm)
             .fontWeight(600)
             .letterSpacing(-0.1)
             .fontColor(C.paper)
-            .maxLines(1)
+            .maxLines(2)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
           Text(subOf())
-            .fontSize(12.5)
+            .fontSize(C.fsCaption)
             .fontColor(C.muted)
-            .maxLines(1)
+            .maxLines(2)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
         }
         .alignItems(HorizontalAlign.Start)
         .layoutWeight(1)
 
         if (showChevron) {
-          SymIcon({ glyph: $r('sys.symbol.chevron_right'), glyphSize: 16, glyphColor: '#5B5B63', glyphWeight: 500 })
+          SymIcon({ glyph: $r('sys.symbol.chevron_right'), glyphSize: 16, glyphColor: 'C.faint', glyphWeight: 500 })
         } else {
           Text(actionOf())
-            .fontSize(13)
+            .fontSize(C.fsCaption)
             .fontWeight(600)
             .fontColor(C.paper)
-            .maxLines(1)
+            .maxLines(2)
         }
       }
       .width('100%')
-      .height(64)
+      .constraintSize({ minHeight: 64 })
       .padding({ left: 18, right: 16 })
-      .stateStyles({
-        pressed: {
-          .backgroundColor(Light.pressed)
-        }
+      .backgroundColor(this.pressedRow === 'link:' + title ? Light.pressed : 0x00000000)
+      .onTouch((event: TouchEvent) => {
+        this.trackRowPress('link:' + title, event);
       })
       .accessibilityText(title + '：' + subOf())
-      .onClick(onTap)
+      .accessibilityRole(AccessibilityRoleType.BUTTON)
+      .onClick(() => {
+        this.releaseRowPress();
+        onTap();
+      })
 
       if (topLine) {
         Row()
@@ -415,42 +444,44 @@ export struct AboutPage {
       Row({ space: 12 }) {
         Column({ space: 4 }) {
           Text('技术构成')
-            .fontSize(15)
+            .fontSize(C.fsBodySm)
             .fontWeight(600)
             .letterSpacing(-0.1)
             .fontColor(C.paper)
-            .maxLines(1)
+            .maxLines(2)
           Text('ArkTS + ArkUI 原生界面 · AVPlayer 解码')
-            .fontSize(12.5)
+            .fontSize(C.fsCaption)
             .fontColor(C.muted)
-            .maxLines(1)
+            .maxLines(2)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
         }
         .alignItems(HorizontalAlign.Start)
         .layoutWeight(1)
 
         Text(this.techExpanded ? '收起' : '展开')
-          .fontSize(13)
+          .fontSize(C.fsCaption)
           .fontWeight(600)
           .fontColor(C.paper)
-          .maxLines(1)
+          .maxLines(2)
       }
       .width('100%')
-      .height(64)
+      .constraintSize({ minHeight: 64 })
       .padding({ left: 18, right: 16 })
-      .stateStyles({
-        pressed: {
-          .backgroundColor(Light.pressed)
-        }
+      .backgroundColor(this.pressedRow === 'tech:技术构成' ? Light.pressed : 0x00000000)
+      .onTouch((event: TouchEvent) => {
+        this.trackRowPress('tech:技术构成', event);
       })
       .accessibilityText('技术构成，' + (this.techExpanded ? '已展开' : '已收起'))
+      .accessibilityRole(AccessibilityRoleType.BUTTON)
+      .accessibilityChecked(this.techExpanded)
       .onClick(() => {
+        this.releaseRowPress();
         this.techExpanded = !this.techExpanded;
       })
 
       if (this.techExpanded) {
         Text('界面用 ArkTS + ArkUI 原生构建，视频由系统 AVPlayer 解码站点 HLS 流，列表与详情由站点页面实时解析，不含 WebView 容器。收藏、历史、搜索记录与线路选择仅保存在本机沙箱，不集成广告、统计与第三方登录 SDK。')
-          .fontSize(13.5)
+          .fontSize(C.fsSub)
           .lineHeight(21)
           .fontColor(C.muted)
           .width('100%')

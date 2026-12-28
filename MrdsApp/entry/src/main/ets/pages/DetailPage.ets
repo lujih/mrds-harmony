@@ -7,6 +7,8 @@ import { pasteboard } from '@kit.BasicServicesKit';
 import { vibrator } from '@kit.SensorServiceKit';
 import { HdsNavDestination, HdsNavDestinationTitleMode } from '@kit.UIDesignKit';
 import { C, Fmt, Light, T } from '../common/Theme';
+import { Layout } from '../common/Layout';
+import { Motion } from '../common/Motion';
 import { CommentItem, PageResult, PostDetail, PostItem, emptyDetail } from '../model/Models';
 import { DetailParams, PlayerParams } from '../model/Nav';
 import { Feedback } from '../service/Feedback';
@@ -69,6 +71,7 @@ export struct DetailPage {
   @State commentText: string = '';
   @State commentLimit: number = 20;
   @State offline: boolean = false;
+  @State sidePad: number = 0;
   @StorageProp('downloadRev') dlRev: number = 0;
   private disposed: boolean = false;
   /** 评论列表请求代际：只有最新一轮且页面仍存活时才允许写入列表/提示错误 */
@@ -84,9 +87,9 @@ export struct DetailPage {
   private scroller: Scroller = new Scroller();
   /** 续播胶囊转场：出现自下而上淡入，滚动收起/手动关闭时短促下滑淡出 */
   private miniBarTransition: TransitionEffect = TransitionEffect.asymmetric(
-    TransitionEffect.OPACITY.animation({ duration: C.durEnter, curve: Curve.EaseOut })
+    TransitionEffect.OPACITY.animation({ duration: Motion.duration(C.durEnter), curve: Curve.EaseOut })
       .combine(TransitionEffect.translate({ y: 24 })),
-    TransitionEffect.OPACITY.animation({ duration: C.durExit, curve: Curve.EaseIn })
+    TransitionEffect.OPACITY.animation({ duration: Motion.duration(C.durExit), curve: Curve.EaseIn })
       .combine(TransitionEffect.translate({ y: 18 }))
   );
   /** 图集数据源：全屏 Swiper 用 LazyForEach，只创建当前页与相邻页 */
@@ -615,13 +618,13 @@ export struct DetailPage {
 
           Column({ space: 2 }) {
             Text(this.detail.title.length > 0 ? this.detail.title : this.fallbackTitle)
-              .fontSize(12.5)
+              .fontSize(C.fsCaption)
               .fontWeight(600)
               .fontColor(C.paper)
               .maxLines(1)
               .textOverflow({ overflow: TextOverflow.Ellipsis })
             Text(this.resumeText())
-              .fontSize(10.5)
+              .fontSize(C.fsKicker)
               .fontColor(C.faint)
               .maxLines(1)
           }
@@ -629,24 +632,26 @@ export struct DetailPage {
           .layoutWeight(1)
 
           Stack({ alignContent: Alignment.Center }) {
-            SymIcon({ glyph: $r('sys.symbol.xmark'), glyphSize: 13, glyphColor: C.muted, glyphWeight: 600 })
+            SymIcon({ glyph: $r('sys.symbol.xmark'), glyphSize: 16, glyphColor: C.muted, glyphWeight: 600 })
               .hitTestBehavior(HitTestMode.None)
           }
-          .width(30)
-          .height(30)
+          .width(48)
+          .height(48)
+          .accessibilityRole(AccessibilityRoleType.BUTTON)
           .accessibilityText('关闭续播条')
           .onClick(() => {
             this.miniDismissed = true;
           })
 
           Stack({ alignContent: Alignment.Center }) {
-            SymIcon({ glyph: $r('sys.symbol.play_fill'), glyphSize: 15, glyphColor: C.onFlame, glyphWeight: 700 })
+            SymIcon({ glyph: $r('sys.symbol.play_fill'), glyphSize: 17, glyphColor: C.onFlame, glyphWeight: 700 })
               .hitTestBehavior(HitTestMode.None)
           }
-          .width(38)
-          .height(38)
+          .width(48)
+          .height(48)
           .backgroundColor(C.flame)
           .borderRadius(C.pill)
+          .accessibilityRole(AccessibilityRoleType.BUTTON)
           .accessibilityText('继续播放')
           .onClick(() => {
             this.haptic();
@@ -654,7 +659,7 @@ export struct DetailPage {
           })
         }
         .width('100%')
-        .height(58)
+        .constraintSize({ minHeight: 64 })
         .padding({ left: 10, right: 12 })
         .backgroundColor(0xE6141418)
         .border({ width: 1, color: C.line })
@@ -667,7 +672,7 @@ export struct DetailPage {
       .width('100%')
       .height('100%')
       .justifyContent(FlexAlign.End)
-      .padding({ left: C.pageH, right: C.pageH, bottom: this.getUIContext().px2vp(this.bottomAvoid) + 72 })
+      .padding({ left: C.pageH + this.sidePad, right: C.pageH + this.sidePad, bottom: this.getUIContext().px2vp(this.bottomAvoid) + 72 })
       .hitTestBehavior(HitTestMode.Transparent)
       .transition(this.miniBarTransition)
     }
@@ -687,18 +692,19 @@ export struct DetailPage {
       .width(40)
       .height(40)
       .offset({ x: -8 })
+      .accessibilityRole(AccessibilityRoleType.BACK_BUTTON)
       .accessibilityText('返回')
+      .responseRegion({ x: -4, y: -4, width: 48, height: 48 })
       .onClick(() => {
         Nav.pop();
       })
 
       Text(this.channelTitle())
-        .fontSize(15)
+        .fontSize(C.fsBodySm)
         .fontWeight(700)
         .letterSpacing(-0.15)
         .fontColor(C.paper)
         .maxLines(1)
-        .maxFontScale(1.2)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
         .layoutWeight(1)
 
@@ -725,20 +731,22 @@ export struct DetailPage {
       .width(40)
       .height(40)
       .offset({ x: 8 })
+      .accessibilityRole(AccessibilityRoleType.BUTTON)
       .accessibilityText('更多')
+      .responseRegion({ x: -4, y: -4, width: 48, height: 48 })
       .bindMenu(this.moreMenu())
     }
     .width('100%')
     .height(this.getUIContext().px2vp(this.topAvoid) + 56)
     // 标题栏常驻隐藏后内容从窗口顶开始，这里把状态栏高度补回来，
     // 否则「返回 / 标题 / 更多」会压到状态栏图标上。
-    .padding({ top: this.getUIContext().px2vp(this.topAvoid), left: C.pageH, right: C.pageH })
+    .padding({ top: this.getUIContext().px2vp(this.topAvoid), left: C.pageH + this.sidePad, right: C.pageH + this.sidePad })
     .alignItems(VerticalAlign.Center)
     // 滚动模糊：静止透明（露出下方地面色），滚过 20vp 后玻璃强面浮现，200ms 过渡
     .backgroundColor(this.topScrolled ? Light.glassStrong : Color.Transparent)
     .backgroundBlurStyle(BlurStyle.COMPONENT_THICK)
     .border({ width: { bottom: 1 }, color: { bottom: this.topScrolled ? Light.glassLine : Color.Transparent } })
-    .animation({ duration: C.durFast, curve: Curve.EaseOut })
+    .animation({ duration: Motion.duration(C.durFast), curve: Curve.EaseOut })
   }
 
   build() {
@@ -773,10 +781,9 @@ export struct DetailPage {
                 if (this.offline) {
                   Row() {
                     Text('离线内容 · 图片来自本地缓存，视频不可播放')
-                      .fontSize(11.5)
+                      .fontSize(C.fsMicro)
                       .fontWeight(600)
                       .fontColor(C.warn)
-                      .maxFontScale(1.2)
                   }
                   .width('100%')
                   .height(30)
@@ -804,7 +811,7 @@ export struct DetailPage {
                     })
                   Column({ space: 0 }) {
                     Text(this.detail.title.length > 0 ? this.detail.title : this.fallbackTitle)
-                      .fontSize(22)
+                      .fontSize(C.fsHero)
                       .fontWeight(800)
                       .lineHeight(28)
                       .fontColor(C.paper)
@@ -812,7 +819,7 @@ export struct DetailPage {
                       .textOverflow({ overflow: TextOverflow.Ellipsis })
                   }
                   .alignItems(HorizontalAlign.Start)
-                  .padding({ left: C.pageH, right: C.pageH, bottom: 16 })
+                  .padding({ left: C.pageH + this.sidePad, right: C.pageH + this.sidePad, bottom: 16 })
                   .width('100%')
                 }
                 .width('100%')
@@ -828,7 +835,7 @@ export struct DetailPage {
                         SymIcon({ glyph: $r('sys.symbol.play_fill'), glyphSize: 17, glyphColor: C.onFlame, glyphWeight: 700 })
                           .hitTestBehavior(HitTestMode.None)
                         Text(this.resumeMs > 3000 ? '继续播放' : '播放')
-                          .fontSize(15)
+                          .fontSize(C.fsBodySm)
                           .fontWeight(700)
                           .fontColor(C.onFlame)
                       }
@@ -837,6 +844,7 @@ export struct DetailPage {
                       .justifyContent(FlexAlign.Center)
                       .backgroundColor(C.flame)
                       .borderRadius(C.pill)
+                      .accessibilityRole(AccessibilityRoleType.BUTTON)
                       .accessibilityText('播放视频')
                       .onClick(() => {
                         this.haptic();
@@ -855,9 +863,11 @@ export struct DetailPage {
                       .width(52)
                       .height(52)
                       .backgroundColor(C.surfaceHigh)
-                      .border({ width: 1, color: C.line })
+                      .border({ width: 1, color: C.lineStrong })
                       .borderRadius(C.pill)
+                      .accessibilityRole(AccessibilityRoleType.BUTTON)
                       .accessibilityText(this.isFav ? '取消收藏' : '收藏')
+                      .accessibilitySelected(this.isFav)
                       .onClick(() => {
                         this.toggleFavFromHero();
                       })
@@ -869,8 +879,9 @@ export struct DetailPage {
                       .width(52)
                       .height(52)
                       .backgroundColor(C.surfaceHigh)
-                      .border({ width: 1, color: C.line })
+                      .border({ width: 1, color: C.lineStrong })
                       .borderRadius(C.pill)
+                      .accessibilityRole(AccessibilityRoleType.BUTTON)
                       .accessibilityText('复制链接')
                       .onClick(() => {
                         this.copyLink();
@@ -884,17 +895,19 @@ export struct DetailPage {
                     Flex({ wrap: FlexWrap.Wrap }) {
                       ForEach(this.detail.videoUrls, (url: string, index: number) => {
                         Text('视频 ' + (index + 1).toString())
-                          .fontSize(11.5)
+                          .fontSize(C.fsSub)
                           .fontWeight(700)
                           .fontColor(index === this.activeVideo ? C.onFlame : C.muted)
-                          .height(34)
-                          .maxFontScale(1.2)
+                          .height(48)
                           .textAlign(TextAlign.Center)
-                          .padding({ left: 15, right: 15 })
+                          .padding({ left: 16, right: 16, top: 12, bottom: 12 })
                           .backgroundColor(index === this.activeVideo ? C.flame : C.surface)
-                          .border({ width: 1, color: index === this.activeVideo ? C.flame : C.line })
+                          .border({ width: 1, color: index === this.activeVideo ? C.flame : C.lineStrong })
                           .borderRadius(C.pill)
                           .margin({ right: 8, bottom: 8 })
+                          .accessibilityRole(AccessibilityRoleType.BUTTON)
+                          .accessibilityText('切换到视频 ' + (index + 1).toString())
+                          .accessibilitySelected(index === this.activeVideo)
                           .onClick(() => {
                             this.activeVideo = index;
                             this.resumeMs = Store.resumeOf(this.resumeKeyOf(index));
@@ -912,31 +925,34 @@ export struct DetailPage {
                     .fontSize(C.fsKicker)
                     .letterSpacing(T.trackMeta)
                     .fontColor(C.faint)
-                    .maxLines(1)
+                    .maxLines(2)
                     .textOverflow({ overflow: TextOverflow.Ellipsis })
                     .width('100%')
                     .margin({ top: 16 })
                 }
                 .width('100%')
-                .padding({ left: C.pageH, right: C.pageH })
+                .padding({ left: C.pageH + this.sidePad, right: C.pageH + this.sidePad })
 
                 Column() {
                   if (SiteConfig.DOWNLOAD_ENABLED && this.detail.videoUrl.length > 0 && !this.offline) {
                     Column({ space: 8 }) {
                       Row() {
                         Text(this.dlLabel())
-                          .fontSize(13)
+                          .fontSize(C.fsSub)
                           .fontWeight(600)
                           .fontColor(C.paper)
-                          .maxLines(1)
-                          .maxFontScale(1.2)
+                          .maxLines(2)
+                          .textAlign(TextAlign.Center)
                       }
                       .width('100%')
-                      .height(44)
+                      .constraintSize({ minHeight: 48 })
+                      .padding({ left: 16, right: 16, top: 12, bottom: 12 })
                       .justifyContent(FlexAlign.Center)
                       .borderRadius(C.radiusM)
                       .backgroundColor(C.surface)
-                      .border({ width: 1, color: C.line })
+                      .border({ width: 1, color: C.lineStrong })
+                      .accessibilityRole(AccessibilityRoleType.BUTTON)
+                      .accessibilityText(this.dlLabel())
                       .onClick(() => {
                         this.downloadVideo();
                       })
@@ -1007,7 +1023,7 @@ export struct DetailPage {
                   .margin({ top: 24, bottom: 8 })
                 }
                 .width('100%')
-                .padding({ left: C.pageH, right: C.pageH })
+                .padding({ left: C.pageH + this.sidePad, right: C.pageH + this.sidePad })
               }
               .width('100%')
               // 顶部留白 = 浮层顶栏高（56 + 状态栏）：静止时首行内容在栏下沿之下，滚动时钻入毛玻璃
@@ -1053,6 +1069,12 @@ export struct DetailPage {
       }
       .width('100%')
       .height('100%')
+      .onAreaChange((_oldArea: Area, newArea: Area) => {
+        const width: number = Number(newArea.width);
+        if (width > 0) {
+          this.sidePad = Layout.sidePad(width);
+        }
+      })
       .bindContentCover($$this.showGallery, this.galleryView(), {
         modalTransition: ModalTransition.DEFAULT,
         onDisappear: () => {
@@ -1126,7 +1148,7 @@ export struct DetailPage {
         Row().width('78%').height(12).backgroundColor(C.surface)
       }
       .width('100%')
-      .padding({ left: C.pageH, right: C.pageH, top: 4 })
+      .padding({ left: C.pageH + this.sidePad, right: C.pageH + this.sidePad, top: 4 })
       .alignItems(HorizontalAlign.Start)
     }
     .width('100%')
@@ -1137,11 +1159,6 @@ export struct DetailPage {
   @Builder
   errorView() {
     Column({ space: 12 }) {
-      Text('ERROR')
-        .fontSize(C.fsKicker)
-        .fontWeight(700)
-        .letterSpacing(T.trackKicker)
-        .fontColor(C.flame)
       Text('内容加载失败')
         .fontSize(C.fsTitle)
         .fontWeight(800)
@@ -1152,34 +1169,39 @@ export struct DetailPage {
         .fontColor(C.muted)
         .textAlign(TextAlign.Center)
       Text('重试')
-        .fontSize(13)
+        .fontSize(C.fsSub)
         .fontWeight(800)
         .fontColor(C.onFlame)
-        .height(44)
-        .padding({ left: 26, right: 26 })
+        .constraintSize({ minHeight: 48 })
+        .padding({ left: 26, right: 26, top: 12, bottom: 12 })
         .borderRadius(C.pill)
         .backgroundColor(C.flame)
         .margin({ top: 6 })
         .textAlign(TextAlign.Center)
-        .maxFontScale(1.2)
+        .accessibilityRole(AccessibilityRoleType.BUTTON)
+        .accessibilityText('重试加载')
         .onClick(() => {
           this.load();
         })
       Text('在浏览器中打开')
-        .fontSize(12)
+        .fontSize(C.fsSub)
         .fontWeight(600)
-        .fontColor(C.muted)
-        .height(44)
-        .padding({ left: 12, right: 12 })
+        .fontColor(C.paper)
+        .constraintSize({ minHeight: 48 })
+        .padding({ left: 16, right: 16, top: 12, bottom: 12 })
+        .backgroundColor(C.surface)
+        .border({ width: 1, color: C.lineStrong })
+        .borderRadius(C.pill)
         .textAlign(TextAlign.Center)
-        .maxFontScale(1.2)
+        .accessibilityRole(AccessibilityRoleType.BUTTON)
+        .accessibilityText('在浏览器中打开')
         .onClick(() => {
           this.openBrowser();
         })
     }
     .width('100%')
     // 多语言/长文案下的宽度：贴住页面安全边，不再用固定 36 内缩把正文压成窄条
-    .padding({ left: C.pageH + 12, right: C.pageH + 12 })
+    .padding({ left: C.pageH + 12 + this.sidePad, right: C.pageH + 12 + this.sidePad })
     .layoutWeight(1)
     .alignItems(HorizontalAlign.Center)
     .justifyContent(FlexAlign.Center)
@@ -1194,12 +1216,12 @@ export struct DetailPage {
         .backgroundColor(C.ground)
 
       Swiper() {
-        LazyForEach(this.gallerySource, (src: string) => {
+        LazyForEach(this.gallerySource, (src: string, index: number) => {
           Stack() {
             // 背景：同一张图模糊铺满，替代纯黑边
-            NetImage({ src: src, cover: true, targetWidth: 720, blurAmount: 28, dim: 0.8 })
+            NetImage({ src: src, cover: true, targetWidth: 720, blurAmount: 28, dim: 0.8, alt: '' })
             // 前景：原比例完整显示
-            NetImage({ src: src, cover: false, targetWidth: 1440 })
+            NetImage({ src: src, cover: false, targetWidth: 1440, alt: '图集第 ' + (index + 1).toString() + ' 张' })
           }
           .width('100%')
           .height('100%')
@@ -1232,8 +1254,9 @@ export struct DetailPage {
         Stack({ alignContent: Alignment.Center }) {
           SymIcon({ glyph: $r('sys.symbol.xmark'), glyphSize: C.iconM, glyphColor: C.paper, glyphWeight: 500 })
         }
-        .width(44)
-        .height(44)
+        .width(48)
+        .height(48)
+        .accessibilityRole(AccessibilityRoleType.BUTTON)
         .accessibilityText('关闭图集')
         .onClick(() => {
           this.showGallery = false;

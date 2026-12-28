@@ -6,7 +6,8 @@
  * - 暖白文字 paper #F4F0E8，两档次级 muted / faint
  * - 唯一强调色朱砂橙 flame #F4502F，一屏不超过两处
  * - 卡片 16 / 浮层 22–24 / 胶囊 999；8vp 栅格，页边距 20，分组间距 24，列表行高 54–64
- * - 字阶 30/800 · 22/700 · 17/800 · 16/600 · 15/400 · 13/400 · 10/700（0.13em 全大写）
+ * - 字阶：大标题 30 / 区块 17–21 / 正文 16 / 次要 13–15 / 最小功能文字 12
+ *   功能文字不设 maxFontScale 上限，跟随系统字号完整放大；仅纯装饰字可例外。
  *
  * 旧字段名（bg / ink2 / ink3 / dim / rule / ember …）全部保留并映射到 v5 值，
  * 未改造页面也会落到新视觉上，不再出现 v4 的系统蓝。
@@ -19,16 +20,18 @@ export class C {
   static readonly surface: string = '#141418';
   /** 抬起面：输入框、圆形辅助按钮、图标底 */
   static readonly raised: string = '#1C1C21';
-  /** 1px 描边 */
+  /** 1px 装饰/分隔描边（不用于需要被识别的交互边界） */
   static readonly line: string = '#2A2A30';
+  /** 交互边界：在 ground / surface / raised 上均 ≥3:1，用于输入框、可选控件 */
+  static readonly lineStrong: string = '#6B6B76';
   /** 主文字（暖白） */
   static readonly paper: string = '#F4F0E8';
   /** 正文次级暖白 */
   static readonly paperSoft: string = '#E7E3DA';
   /** 次级文字 */
   static readonly muted: string = '#A8A196';
-  /** 三级 / 占位 / kicker */
-  static readonly faint: string = '#827C72';
+  /** 三级 / 占位 / kicker：在所有承载面上 ≥4.5:1（#958E84） */
+  static readonly faint: string = '#958E84';
   /** 强调色：朱砂橙 */
   static readonly flame: string = '#F4502F';
   /** 强调色浅档（浅字、描边） */
@@ -48,7 +51,7 @@ export class C {
   static readonly ink3: string = '#1C1C21';
   static readonly text: string = '#F4F0E8';
   static readonly textSub: string = '#A8A196';
-  static readonly textDim: string = '#827C72';
+  static readonly textDim: string = '#958E84';
   static readonly ember: string = '#F4502F';
   static readonly emberDim: string = '#C13218';
   static readonly accent: string = '#F4502F';
@@ -57,7 +60,7 @@ export class C {
   static readonly surfaceHigh: string = '#1C1C21';
   static readonly rule: string = '#2A2A30';
   static readonly ruleSoft: string = '#232328';
-  static readonly dim: string = '#827C72';
+  static readonly dim: string = '#958E84';
   static readonly success: string = '#57B98A';
 
   // ---- 尺寸（vp）----
@@ -103,28 +106,34 @@ export class C {
   // ---- 字号 / 行高 ----
   /** 刊头（页面主标题）29–30 / 800 */
   static readonly fsMasthead: number = 30;
-  /** 头条 / 详情标题 21–22 / 700 */
+  /** 头条 / 详情标题 21 / 700 */
   static readonly fsHero: number = 21;
+  /** 应用身份卡等展示型大标题 24 */
+  static readonly fsDisplay: number = 24;
   /** 大号强调（浮层标题、线路地址） */
   static readonly fsLg: number = 20;
   /** 分节标题 17 / 800 */
   static readonly fsTitle: number = 17;
-  /** 正文 / 行卡标题 15–16 */
-  static readonly fsBody: number = 15;
+  /** 正文 16 */
+  static readonly fsBody: number = 16;
   /** 正文次级 */
-  static readonly fsBodySm: number = 14;
-  /** 辅助文字 13 */
-  static readonly fsSub: number = 13;
-  /** 行卡标题（14.5） */
-  static readonly fsRowTitle: number = 14;
-  /** kicker / 元信息 10–11 / 700 */
-  static readonly fsKicker: number = 10;
-  /** 版本号 / 页码 / 角标 9 */
-  static readonly fsMicro: number = 9;
+  static readonly fsBodySm: number = 15;
+  /** 辅助文字 / 按钮 14 */
+  static readonly fsSub: number = 14;
+  /** 行卡标题 15 */
+  static readonly fsRowTitle: number = 15;
+  /** kicker / 元信息 12（最小功能文字） */
+  static readonly fsKicker: number = 12;
+  /** 最小功能文字 12；不再用于长正文 */
+  static readonly fsMicro: number = 12;
+  /** 说明/副标 13 */
+  static readonly fsCaption: number = 13;
   /** 导语 */
-  static readonly fsLead: number = 16;
+  static readonly fsLead: number = 18;
   /** 统计大数字 */
   static readonly fsStat: number = 23;
+  /** 封面幽灵序号（纯装饰） */
+  static readonly fsGhost: number = 58;
 
   // ---- 图标尺寸 / 字重 ----
   static readonly iconS: number = 13;
@@ -159,10 +168,10 @@ export class T {
  * 颜色均为 #AARRGGBB；面色与 C.surface/raised 同色相，仅alpha不同。
  */
 export class Light {
-  /** 环境光晕：朱砂 34%（顶部右） */
-  static readonly glowFlame: string = '#57F4502F';
-  /** 环境光晕：琥珀 16%（顶部左辅光，与朱砂同色系） */
-  static readonly glowAmber: string = '#29E0A23F';
+  /** 环境光晕：朱砂 14%（顶部右，低不透明度避免可见圆盘边界） */
+  static readonly glowFlame: string = '#24F4502F';
+  /** 环境光晕：琥珀 6%（顶部左辅光，与朱砂同色系） */
+  static readonly glowAmber: string = '#10E0A23F';
   /** 玻璃卡面：surface 72% */
   static readonly glass: string = '#B8141418';
   /** 玻璃强面：raised 82%，顶栏/吸顶头用 */
@@ -171,6 +180,8 @@ export class Light {
   static readonly glassInput: string = '#E01C1C21';
   /** 玻璃描边：白 17% */
   static readonly glassLine: string = '#2BFFFFFF';
+  /** 交互边界的玻璃描边：白 35%，在玻璃面上 ≥3:1（仅用于按钮/输入边界） */
+  static readonly glassLineStrong: string = '#59FFFFFF';
   /** 高光边：白 26%，只压卡片上沿，模拟光源在上 */
   static readonly specLine: string = '#42FFFFFF';
   /** 行分割细线：白 8% */
@@ -185,8 +196,10 @@ export class Light {
   static readonly flameTintInk: string = '#FF9A7F';
   /** 危险文字在玻璃面上的可读档 */
   static readonly warnInk: string = '#F0B95E';
-  /** 浮卡阴影色（28 半径大柔影由 LightChrome 侧写死，颜色统一从这里取） */
-  static readonly cardShadow: string = '#59000000';
+  /** 浮卡阴影色：静态卡片只用极轻重量，不再压一层重投影 */
+  static readonly cardShadow: string = '#2E000000';
+  /** 品牌主色柔影：仅用于身份图标等焦点元素，保持低存在感。 */
+  static readonly flameShadow: string = '#4DF4502F';
   /** 玻璃浮钮底（返回钮等悬浮控件） */
   static readonly chipBg: string = '#26FFFFFF';
   /**

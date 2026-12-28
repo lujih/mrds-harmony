@@ -23,6 +23,9 @@ export struct PlayerSettingsSheet {
   };
   onScaleSelect: (index: number) => void = (index: number): void => {
   };
+  /** 打开完整手势说明（由 PlayerPage 展示首次引导层）。 */
+  onShowGuide: () => void = () => {
+  };
 
   build() {
     Column({ space: 0 }) {
@@ -55,7 +58,9 @@ export struct PlayerSettingsSheet {
             .backgroundColor(index === this.speedIndex ? C.flame : 0x14FFFFFF)
             .borderRadius(C.radiusM)
             .border({ width: 1, color: index === this.speedIndex ? C.flame : 0x1FFFFFFF })
+            .accessibilityRole(AccessibilityRoleType.BUTTON)
             .accessibilityText('倍速 ' + option.label + (index === this.speedIndex ? '，已选中' : ''))
+            .accessibilitySelected(index === this.speedIndex)
             .onClick(() => {
               this.onSpeedSelect(index);
             })
@@ -97,16 +102,19 @@ export struct PlayerSettingsSheet {
             Text(option.hint)
               .fontSize(C.fsMicro)
               .fontColor(index === this.scaleIndex ? C.paperSoft : C.faint)
-              .maxLines(1)
+              .maxLines(2)
               .textOverflow({ overflow: TextOverflow.Ellipsis })
           }
           .layoutWeight(1)
-          .height(58)
+          .constraintSize({ minHeight: 58 })
+          .padding({ top: 8, bottom: 8 })
           .justifyContent(FlexAlign.Center)
           .backgroundColor(index === this.scaleIndex ? Light.flameTintBg : 0x14FFFFFF)
           .borderRadius(C.radiusM)
           .border({ width: 1, color: index === this.scaleIndex ? C.flame : 0x1FFFFFFF })
+          .accessibilityRole(AccessibilityRoleType.BUTTON)
           .accessibilityText(option.label + '，' + option.hint + (index === this.scaleIndex ? '，已选中' : ''))
+          .accessibilitySelected(index === this.scaleIndex)
           .onClick(() => {
             this.onScaleSelect(index);
           })
@@ -140,15 +148,31 @@ export struct PlayerSettingsSheet {
 
       if (!this.compact) {
         Row() {
-          Text('手势：左侧上下滑调亮度 · 右侧上下滑调音量 · 横滑快进/快退 · 双击两侧 ±10 秒')
-            .fontSize(C.fsMicro)
-            .fontColor(C.faint)
-            .maxLines(2)
+          Text('手势：左右竖滑调亮度/音量 · 横滑快进/快退 · 双击两侧 ±10 秒 · 长按 2× 临时倍速')
+            .fontSize(C.fsCaption)
+            .fontColor(C.muted)
+            .maxLines(3)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
         }
         .width('100%')
-        .padding({ left: 20, right: 20, top: 8, bottom: 16 })
+        .padding({ left: 20, right: 20, top: 8, bottom: 4 })
       }
+
+      Row() {
+        Text('查看全部手势说明')
+          .fontSize(C.fsSub)
+          .fontWeight(600)
+          .fontColor(C.paperSoft)
+          .constraintSize({ minHeight: 48 })
+          .padding({ left: 8, right: 8, top: 12, bottom: 12 })
+          .accessibilityRole(AccessibilityRoleType.BUTTON)
+          .accessibilityText('查看全部手势说明')
+          .onClick(() => {
+            this.onShowGuide();
+          })
+      }
+      .width('100%')
+      .padding({ left: 12, right: 12, top: this.compact ? 4 : 0, bottom: 4 })
     }
     .width('100%')
     .alignItems(HorizontalAlign.Start)

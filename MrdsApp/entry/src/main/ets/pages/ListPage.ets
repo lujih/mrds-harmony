@@ -1,5 +1,7 @@
 import { HdsNavDestination, HdsNavDestinationTitleMode } from '@kit.UIDesignKit';
 import { C, Fmt, Light, T } from '../common/Theme';
+import { Layout } from '../common/Layout';
+import { Motion } from '../common/Motion';
 import { DetailParams, ListParams } from '../model/Nav';
 import { FavoriteRecord, HistoryRecord, PostItem } from '../model/Models';
 import { Nav } from '../service/Nav';
@@ -30,7 +32,6 @@ struct ListModeTab {
         .fontWeight(800)
         .fontColor(this.selected ? C.paper : C.muted)
         .maxLines(1)
-        .maxFontScale(1.2)
 
       Text(this.label)
         .fontSize(C.fsKicker)
@@ -38,7 +39,6 @@ struct ListModeTab {
         .letterSpacing(T.trackMeta)
         .fontColor(this.selected ? C.muted : C.faint)
         .maxLines(1)
-        .maxFontScale(1.2)
 
       // 选中短线用透明占位而不是条件渲染：三段底板高度恒为 56，切换时不抖
       Row()
@@ -50,7 +50,9 @@ struct ListModeTab {
     .layoutWeight(1)
     .height(56)
     .justifyContent(FlexAlign.Center)
+    .accessibilityRole(AccessibilityRoleType.BUTTON)
     .accessibilityText(this.label + ' ' + this.count.toString() + ' 条')
+    .accessibilitySelected(this.selected)
     .onClick(() => {
       this.onPick();
     })
@@ -58,7 +60,7 @@ struct ListModeTab {
 }
 
 /**
- * 收藏 / 历史 / 稍后再看（ARENA v5）：
+ * 收藏 / 稍后再看 / 历史（ARENA v5）：顺序与「我的」页事实行、分组行一致。
  *   标题栏（条数 + 清空菜单）→ 三段切换 → 64×64 缩略图行卡列表
  *   → 空态（EMPTY kicker + 一句说明 + 「去首页看看」胶囊）。
  *
@@ -74,6 +76,7 @@ export struct ListPage {
   private listScroller: Scroller = new Scroller();
   /** 顶栏滚动模糊开关：列表滚动偏移超过 20vp 后浮现 */
   @State topScrolled: boolean = false;
+  @State sidePad: number = 0;
   /** 状态栏避让（px）：顶栏高度 = 56 + 状态栏，内容顶部留白同值 */
   @StorageProp('topAvoid') topAvoid: number = 0;
 
@@ -231,13 +234,6 @@ export struct ListPage {
           this.modeTabs(false)
           // 空态三件套：EMPTY kicker（唯一强调色）+ 一句说明 + 胶囊动作
           Column({ space: 10 }) {
-            Text('EMPTY')
-              .fontSize(C.fsMicro)
-              .fontWeight(700)
-              .letterSpacing(T.trackKicker)
-              .fontColor(C.flame)
-              .maxLines(1)
-
             Text(this.emptyLine())
               .fontSize(C.fsBody)
               .fontWeight(FontWeight.Medium)
@@ -253,14 +249,14 @@ export struct ListPage {
               .fontSize(C.fsSub)
               .fontWeight(FontWeight.Medium)
               .fontColor(C.paper)
-              .height(40)
-              .maxFontScale(1.15)
+              .constraintSize({ minHeight: 48 })
               .textAlign(TextAlign.Center)
-              .padding({ left: 20, right: 20 })
+              .padding({ left: 20, right: 20, top: 12, bottom: 12 })
               .backgroundColor(C.surface)
-              .border({ width: 1, color: C.line })
+              .border({ width: 1, color: C.lineStrong })
               .borderRadius(C.pill)
               .margin({ top: 8 })
+              .accessibilityRole(AccessibilityRoleType.BUTTON)
               .onClick(() => {
                 Nav.pop();
               })
@@ -291,7 +287,7 @@ export struct ListPage {
           .layoutWeight(1)
           .scrollBar(BarState.Off)
           .edgeEffect(EdgeEffect.Spring)
-          .padding({ left: C.pageH, right: C.pageH })
+          .padding({ left: C.pageH + this.sidePad, right: C.pageH + this.sidePad })
           // 不裁剪：内容可穿透到浮层顶栏下方（滚动模糊的前提）
           .clip(false)
             .onDidScroll((_scrollOffsetX: number, scrollOffsetY: number) => {
@@ -312,6 +308,12 @@ export struct ListPage {
       }
       .width('100%')
       .height('100%')
+      .onAreaChange((_oldArea: Area, newArea: Area) => {
+        const width: number = Number(newArea.width);
+        if (width > 0) {
+          this.sidePad = Layout.sidePad(width);
+        }
+      })
     }
     // 系统标题栏隐藏（自绘覆盖层替代，理由见 CategoryPage 页头注）：MINI 模式与滚动绑定保留
     .hideTitleBar(true)
@@ -334,13 +336,13 @@ export struct ListPage {
 
       Column({ space: 1 }) {
         Text(this.titleText())
-          .fontSize(17)
+          .fontSize(C.fsTitle)
           .fontWeight(700)
           .fontColor(C.paper)
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
         Text(this.items.length.toString() + ' 条 · 左滑移除')
-          .fontSize(12)
+          .fontSize(C.fsMicro)
           .fontColor(C.faint)
           .maxLines(1)
       }
@@ -348,16 +350,19 @@ export struct ListPage {
       .layoutWeight(1)
 
       Text('清空')
-        .fontSize(13)
+        .fontSize(C.fsSub)
         .fontWeight(600)
         .fontColor(this.items.length > 0 ? C.paper : C.faint)
         .maxLines(1)
-        .padding({ left: 14, right: 14, top: 9, bottom: 9 })
+        .constraintSize({ minHeight: 48 })
+        .padding({ left: 14, right: 14, top: 12, bottom: 12 })
         .backgroundColor(C.surface)
-        .border({ width: 1, color: C.line })
+        .border({ width: 1, color: C.lineStrong })
         .borderRadius(C.pill)
         .opacity(this.items.length > 0 ? 1 : 0.45)
+        .accessibilityRole(AccessibilityRoleType.BUTTON)
         .accessibilityText('清空')
+        .enabled(this.items.length > 0)
         .onClick(() => {
           if (this.items.length > 0) {
             this.clearAll();
@@ -366,12 +371,12 @@ export struct ListPage {
     }
     .width('100%')
     .height(56 + this.topInset())
-    .padding({ top: this.topInset(), left: 16, right: C.pageH })
+    .padding({ top: this.topInset(), left: 16 + this.sidePad, right: C.pageH + this.sidePad })
     .alignItems(VerticalAlign.Center)
     .backgroundColor(this.topScrolled ? Light.glassStrong : Color.Transparent)
     .backgroundBlurStyle(BlurStyle.COMPONENT_THICK)
     .border({ width: { bottom: 1 }, color: { bottom: this.topScrolled ? Light.glassLine : Color.Transparent } })
-    .animation({ duration: C.durFast, curve: Curve.EaseOut })
+    .animation({ duration: Motion.duration(C.durFast), curve: Curve.EaseOut })
   }
 
   /**
@@ -392,6 +397,14 @@ export struct ListPage {
         }
       })
       ListModeTab({
+        label: '稍后再看',
+        count: this.countOf('later'),
+        selected: this.mode === 'later',
+        onPick: () => {
+          this.switchMode('later');
+        }
+      })
+      ListModeTab({
         label: '历史',
         count: this.countOf('history'),
         selected: this.mode === 'history',
@@ -399,18 +412,10 @@ export struct ListPage {
           this.switchMode('history');
         }
       })
-      ListModeTab({
-        label: '稍后',
-        count: this.countOf('later'),
-        selected: this.mode === 'later',
-        onPick: () => {
-          this.switchMode('later');
-        }
-      })
     }
     .width('100%')
     .height(56)
-    .padding({ left: inList ? 0 : C.pageH, right: inList ? 0 : C.pageH })
+    .padding({ left: inList ? 0 : C.pageH + this.sidePad, right: inList ? 0 : C.pageH + this.sidePad })
     .border({ width: { bottom: 1 }, color: { bottom: 0x14FFFFFF } })
   }
 
@@ -437,9 +442,8 @@ export struct ListPage {
           .fontSize(C.fsRowTitle)
           .fontWeight(600)
           .fontColor(C.paper)
-          .lineHeight(20)
+          .lineHeight(22)
           .maxLines(2)
-          .maxFontScale(1.15)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
 
         Text(this.metaText(item))
@@ -448,7 +452,6 @@ export struct ListPage {
           .letterSpacing(0.2)
           .fontColor(C.faint)
           .maxLines(1)
-          .maxFontScale(1.15)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
       }
       .layoutWeight(1)
@@ -460,6 +463,9 @@ export struct ListPage {
     .alignItems(VerticalAlign.Center)
     .border({ width: { bottom: 1 }, color: { bottom: 0x14FFFFFF } })
     .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.99 })
+    .accessibilityGroup(true)
+    .accessibilityRole(AccessibilityRoleType.BUTTON)
+    .accessibilityText(item.title + '，' + this.metaText(item))
     .onClick(() => {
       this.open(item);
     })
@@ -482,6 +488,7 @@ export struct ListPage {
     .backgroundColor(C.flame)
     .borderRadius(C.radiusM)
     .margin({ left: 8 })
+    .accessibilityRole(AccessibilityRoleType.BUTTON)
     .accessibilityText('移除这条内容')
     .onClick(() => {
       if (this.mode === 'history') {

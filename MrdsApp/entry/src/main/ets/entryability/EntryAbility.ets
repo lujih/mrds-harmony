@@ -26,9 +26,14 @@ export default class EntryAbility extends UIAbility {
   private cutRightPx: number = 0;
   /** 隐私遮罩监听的 WindowStage；销毁时解绑 windowStageLifecycleEvent。 */
   private privacyStage: window.WindowStage | null = null;
+  /** 主窗口：切后台时临时开启系统隐私模式，保证最近任务卡片不显示业务内容。 */
+  private mainWindow: window.Window | null = null;
+  private privacyModeSeq: number = 0;
+  private privacyModeQueue: Promise<void> = Promise.resolve();
 
   onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
     EntryAbility.startAt = Date.now();
+    Diag.markLaunchStart();
     try {
       this.context.getApplicationContext().setColorMode(ConfigurationConstant.ColorMode.COLOR_MODE_DARK);
     } catch (err) {
@@ -72,25 +77,93 @@ export default class EntryAbility extends UIAbility {
 
   onWindowStageCreate(windowStage: window.WindowStage): void {
     AppStorage.setOrCreate<boolean>('showPrivacyMask', false);
+    try {
+      this.mainWindow = windowStage.getMainWindowSync();
+    } catch (e) {
+      this.mainWindow = null;
+      hilog.warn(DOMAIN, TAG, 'get main window for privacy mode failed: %{public}s', JSON.stringify(e));
+    }
     this.registerPrivacyMaskLifecycle(windowStage);
     this.bootstrap(windowStage);
   }
 
   /**
-   * 仅后台显示隐私遮罩：HIDDEN（窗口隐藏前）打开，SHOWN（窗口重新显示）关闭。
-   * 不用 PAUSED/RESUMED，避免分屏/自由窗口仍可见时误遮罩；也不启用隐私窗口，
-   * 保证用户在前台截屏、录屏完全不受影响。
+   * 串行切换系统隐私模式；只保留最后一次目标状态，避免快速前后台切换时异步调用乱序。
+   * 系统隐私模式会让处于后台的窗口在最近任务中显示隐私遮罩；回到前台前关闭，前台截屏不受影响。
+   */
+  private setPrivacyModeSafely(enabled: boolean): void {
+    const seq: number = ++this.privacyModeSeq;
+    this.privacyModeQueue = this.privacyModeQueue.then(async (): Promise<void> => {
+      if (seq !== this.privacyModeSeq) {
+        return;
+      }
+      const win: window.Window | null = this.mainWindow;
+      if (win === null) {
+        return;
+      }
+      try {
+        await win.setWindowPrivacyMode(enabled);
+        hilog.info(DOMAIN, TAG, 'privacy window mode=%{public}s', String(enabled));
+      } catch (e) {
+        hilog.warn(DOMAIN, TAG, 'privacy window mode=%{public}s failed: %{public}s',
+          String(enabled), JSON.stringify(e));
+      }
+    });
+  }
+
+  /**
+   * 最近任务隐私保护：直接上滑进多任务时窗口先进入 PAUSED（尚未 HIDDEN），
+   * 全屏/最大化状态下立刻临时开启系统隐私窗口模式；分屏/自由窗口失焦不开启。
+   * 切后台 HIDDEN 再兜底开启一次；回到前台 SHOWN/RESUMED/onForeground 立即关闭，
+   * 保证前台截屏、录屏正常。系统隐私模式负责让多任务卡片显示隐私遮罩。
    */
   private registerPrivacyMaskLifecycle(windowStage: window.WindowStage): void {
     this.privacyStage = windowStage;
     try {
       windowStage.on('windowStageLifecycleEvent', (event: window.WindowStageLifecycleEventType): void => {
-        if (event === window.WindowStageLifecycleEventType.HIDDEN) {
+        if (event === window.WindowStageLifecycleEventType.PAUSED) {
+          if (!Store.privacyProtectEnabled()) {
+            AppStorage.setOrCreate<boolean>('showPrivacyMask', false);
+            this.setPrivacyModeSafely(false);
+            hilog.info(DOMAIN, TAG, 'privacy protection disabled, skip paused mask');
+            return;
+          }
+          // 直接上滑进入最近任务时窗口只进入 PAUSED，不会立即 HIDDEN；此时就要开启遮罩。
+          // 分屏/自由窗口失焦时窗口仍可见，不能启用隐私模式，因此按窗口状态排除。
+          let shouldMask: boolean = true;
+          const win: window.Window | null = this.mainWindow;
+          if (win !== null) {
+            try {
+              const status: window.WindowStatusType = win.getWindowStatus();
+              shouldMask = status !== window.WindowStatusType.FLOATING &&
+                status !== window.WindowStatusType.SPLIT_SCREEN;
+              hilog.info(DOMAIN, TAG, 'window paused status=%{public}d mask=%{public}s',
+                status, String(shouldMask));
+            } catch (e) {
+              hilog.warn(DOMAIN, TAG, 'getWindowStatus on pause failed: %{public}s', JSON.stringify(e));
+            }
+          }
+          if (!shouldMask) {
+            return;
+          }
           AppStorage.setOrCreate<boolean>('showPrivacyMask', true);
+          this.setPrivacyModeSafely(true);
+          hilog.info(DOMAIN, TAG, 'privacy mask on (window paused)');
+        } else if (event === window.WindowStageLifecycleEventType.HIDDEN) {
+          if (!Store.privacyProtectEnabled()) {
+            AppStorage.setOrCreate<boolean>('showPrivacyMask', false);
+            this.setPrivacyModeSafely(false);
+            hilog.info(DOMAIN, TAG, 'privacy protection disabled, skip hidden mask');
+            return;
+          }
+          AppStorage.setOrCreate<boolean>('showPrivacyMask', true);
+          this.setPrivacyModeSafely(true);
           hilog.info(DOMAIN, TAG, 'privacy mask on (window hidden)');
-        } else if (event === window.WindowStageLifecycleEventType.SHOWN) {
+        } else if (event === window.WindowStageLifecycleEventType.SHOWN ||
+          event === window.WindowStageLifecycleEventType.RESUMED) {
           AppStorage.setOrCreate<boolean>('showPrivacyMask', false);
-          hilog.info(DOMAIN, TAG, 'privacy mask off (window shown)');
+          this.setPrivacyModeSafely(false);
+          hilog.info(DOMAIN, TAG, 'privacy mask off (window shown/resumed)');
         }
       });
     } catch (e) {
@@ -216,6 +289,7 @@ export default class EntryAbility extends UIAbility {
   }
 
   onForeground(): void {
+    this.setPrivacyModeSafely(false);
     hilog.info(DOMAIN, TAG, 'onForeground');
   }
 
@@ -229,6 +303,8 @@ export default class EntryAbility extends UIAbility {
       this.privacyStage = null;
     }
     AppStorage.setOrCreate<boolean>('showPrivacyMask', false);
+    this.privacyModeSeq++;
+    this.mainWindow = null;
     hilog.info(DOMAIN, TAG, 'onWindowStageDestroy');
   }
 }

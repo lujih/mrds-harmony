@@ -22,6 +22,8 @@ export struct NetImage {
   @Prop dim: number = 1;
   /** Cover 时靠顶部对齐裁切（竖图人像头脸在上端时用，默认居中） */
   @Prop alignTop: boolean = false;
+  /** 内容图片的无障碍描述；空字符串表示纯装饰/由父级卡片朗读 */
+  @Prop alt: string = '';
   @StorageProp('blurCover') blurOn: boolean = false;
   @State pm: image.PixelMap | undefined = undefined;
   @State ratio: number = 1.5;
@@ -193,6 +195,9 @@ export struct NetImage {
       Image(this.pm)
         .width('100%')
         .objectFit(ImageFit.Contain)
+        .accessibilityRole(AccessibilityRoleType.IMAGE)
+        .accessibilityText(this.alt)
+        .accessibilityLevel(this.alt.length > 0 ? 'yes' : 'no')
         .blur(this.blurAmount > 0 ? this.blurAmount : (this.privateBlur && this.blurOn ? 24 : 0))
         .opacity(this.dim)
     } else if (this.failed) {
@@ -202,7 +207,6 @@ export struct NetImage {
         if (this.targetWidth >= 720) {
           Text('点击重试')
             .fontSize(C.fsSub)
-            .maxFontScale(1.2)
             .fontColor(C.muted)
         }
       }
@@ -230,6 +234,9 @@ export struct NetImage {
           .width(this.boxW)
           .height(Math.max(this.boxH, this.boxW * this.imgRatio))
           .objectFit(ImageFit.Fill)
+          .accessibilityRole(AccessibilityRoleType.IMAGE)
+          .accessibilityText(this.alt)
+          .accessibilityLevel(this.alt.length > 0 ? 'yes' : 'no')
           .blur(this.blurAmount > 0 ? this.blurAmount : (this.privateBlur && this.blurOn ? 24 : 0))
           .opacity(this.dim)
       }
@@ -240,6 +247,9 @@ export struct NetImage {
         .width('100%')
         .height('100%')
         .objectFit(this.cover ? ImageFit.Cover : ImageFit.Contain)
+        .accessibilityRole(AccessibilityRoleType.IMAGE)
+        .accessibilityText(this.alt)
+        .accessibilityLevel(this.alt.length > 0 ? 'yes' : 'no')
         .blur(this.blurAmount > 0 ? this.blurAmount : (this.privateBlur && this.blurOn ? 24 : 0))
         .opacity(this.dim)
     } else {
@@ -255,7 +265,6 @@ export struct NetImage {
             if (this.targetWidth >= 720) {
               Text('点击重试')
                 .fontSize(C.fsSub)
-                .maxFontScale(1.2)
                 .fontColor(C.muted)
             }
           }

@@ -68,6 +68,7 @@ export class HttpClient {
     const budget: RequestBudget | null = budgetMs > 0 ? new RequestBudget(budgetMs) : null;
     try {
       for (let hop = 0; hop < 8; hop++) {
+        const hopStartedAt: number = Date.now();
         if (budget !== null && budget.isExpired()) {
           throw new Error('budget timeout');
         }
@@ -80,6 +81,7 @@ export class HttpClient {
           const code: number = resp.responseCode;
           const body: string = typeof resp.result === 'string' ? resp.result as string : '';
           if (code === 304) {
+            Diag.netStage('request', true, Date.now() - hopStartedAt, 304, current, challengeRetries + 1, 'not modified');
             return new Fetched(current, '', 304, HttpClient.headerOf(resp, 'etag'),
               HttpClient.headerOf(resp, 'last-modified'), true);
           }
@@ -104,6 +106,7 @@ export class HttpClient {
             if (!HttpClient.solveChallenge(body, current)) {
               throw new Error('HTTP ' + code.toString());
             }
+            Diag.netStage('challenge', true, Date.now() - hopStartedAt, code, current, challengeRetries, 'pow retry');
             continue;
           }
           if (code < 200 || code >= 300) {
@@ -118,6 +121,7 @@ export class HttpClient {
           if (body.length === 0) {
             throw new Error('空响应');
           }
+          Diag.netStage('request', true, Date.now() - hopStartedAt, code, current, challengeRetries + 1, '');
           return new Fetched(current, body, 200, HttpClient.headerOf(resp, 'etag'),
             HttpClient.headerOf(resp, 'last-modified'), false);
         } catch (e) {
@@ -128,7 +132,7 @@ export class HttpClient {
           lastError = err.message !== undefined ? err.message : '网络请求失败';
           console.warn('http hop ' + hop.toString() + ' fail ' + current + ' code=' +
             (err.code ?? -1).toString() + ' msg=' + lastError);
-          Diag.netFail(err.code ?? -1, current);
+          Diag.netFail(err.code ?? -1, current, lastError, Date.now() - hopStartedAt);
           if (lastError.indexOf('HTTP 4') === 0 || lastError.indexOf('HTTP 5') === 0) {
             throw new Error(lastError);
           }

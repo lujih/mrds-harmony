@@ -6,6 +6,7 @@ import { common } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { SiteConfig } from '../common/SiteConfig';
 import { Store } from './Store';
+import { Diag } from './Diag';
 
 const MRDS_IMAGE_MAX_DOWNLOAD_BYTES: number = 16 * 1024 * 1024;
 const MRDS_IMAGE_MAX_DISK_BYTES: number = 128 * 1024 * 1024;
@@ -34,6 +35,8 @@ export class ImageLoader {
   private static tmpSeq: number = 0;
   private static inflight: Map<string, Promise<image.PixelMap | undefined>> =
     new Map<string, Promise<image.PixelMap | undefined>>();
+  /** M0 观测用：按 URL 统计正在进行的原始下载，不参与请求合并。 */
+  private static activeDownloads: Map<string, number> = new Map<string, number>();
 
   private static readonly KEY: Uint8Array = SiteConfig.IMAGE_KEY;
   private static readonly IV: Uint8Array = SiteConfig.IMAGE_IV;
@@ -91,6 +94,7 @@ export class ImageLoader {
     const hit: image.PixelMap | undefined = ImageLoader.mem.get(key);
     if (hit !== undefined) {
       ImageLoader.touch(key);
+      Diag.imageMemHit();
     }
     return hit;
   }
@@ -103,6 +107,7 @@ export class ImageLoader {
     }
     const running: Promise<image.PixelMap | undefined> | undefined = ImageLoader.inflight.get(key);
     if (running !== undefined) {
+      Diag.imageInflightJoin();
       return running;
     }
     const task: Promise<image.PixelMap | undefined> = ImageLoader.loadInternal(url, targetWidth);
@@ -119,9 +124,12 @@ export class ImageLoader {
     if (url.length === 0) {
       return false;
     }
+    const startedAt: number = Date.now();
+    let ok: boolean = false;
     try {
       const cached: ArrayBuffer | undefined = ImageLoader.readDisk(url);
       if (cached !== undefined && ImageLoader.isImage(cached)) {
+        ok = true;
         return true;
       }
       const raw: ArrayBuffer | undefined = await ImageLoader.download(url);
@@ -133,9 +141,12 @@ export class ImageLoader {
         return false;
       }
       ImageLoader.writeDisk(url, plain);
+      ok = true;
       return true;
     } catch (e) {
       return false;
+    } finally {
+      Diag.imagePreloadDone(ok, Date.now() - startedAt);
     }
   }
 
@@ -201,12 +212,15 @@ export class ImageLoader {
 
   private static async loadInternal(url: string, targetWidth: number): Promise<image.PixelMap | undefined> {
     const key: string = ImageLoader.keyOf(url, targetWidth);
+    const startedAt: number = Date.now();
+    let ok: boolean = false;
     try {
       let buffer: ArrayBuffer | undefined = ImageLoader.readDisk(url);
       if (buffer !== undefined && !ImageLoader.isImage(buffer)) {
         buffer = undefined;
       }
       if (buffer === undefined) {
+        Diag.imageNetworkLoad();
         const raw: ArrayBuffer | undefined = await ImageLoader.download(url);
         if (raw === undefined) {
           return undefined;
@@ -217,10 +231,16 @@ export class ImageLoader {
         }
         buffer = plain;
         ImageLoader.writeDisk(url, plain);
+      } else {
+        Diag.imageDiskHit();
       }
-      return ImageLoader.decode(buffer, key, url, targetWidth);
+      const pm: image.PixelMap | undefined = await ImageLoader.decode(buffer, key, url, targetWidth);
+      ok = pm !== undefined;
+      return pm;
     } catch (e) {
       return undefined;
+    } finally {
+      Diag.imageLoadDone(ok, Date.now() - startedAt);
     }
   }
 
@@ -229,6 +249,8 @@ export class ImageLoader {
     if (ImageLoader.isImage(raw)) {
       return raw;
     }
+    const startedAt: number = Date.now();
+    let ok: boolean = false;
     try {
       const generator: cryptoFramework.SymKeyGenerator = cryptoFramework.createSymKeyGenerator('AES128');
       const keyBlob: cryptoFramework.DataBlob = { data: ImageLoader.KEY };
@@ -240,11 +262,14 @@ export class ImageLoader {
       const input: cryptoFramework.DataBlob = { data: new Uint8Array(raw) };
       const output: cryptoFramework.DataBlob = await cipher.doFinal(input);
       if (output.data !== undefined && output.data.length > 600) {
+        ok = true;
         return output.data.buffer as ArrayBuffer;
       }
     } catch (e) {
       const err = e as BusinessError;
       console.warn('aes fail: ' + err.message);
+    } finally {
+      Diag.imageNormalizeDone(ok, Date.now() - startedAt);
     }
     return undefined;
   }
@@ -270,6 +295,8 @@ export class ImageLoader {
   }
 
   private static async decode(buffer: ArrayBuffer, key: string, diskUrl: string, targetWidth: number): Promise<image.PixelMap | undefined> {
+    const startedAt: number = Date.now();
+    let ok: boolean = false;
     let src: image.ImageSource | null = null;
     try {
       src = image.createImageSource(buffer);
@@ -279,13 +306,16 @@ export class ImageLoader {
       const h: number = Math.max(1, Math.round(w * ratio));
       const opts: image.DecodingOptions = { desiredSize: { width: w, height: h } };
       const pm: image.PixelMap = await src.createPixelMap(opts);
-      return ImageLoader.putMem(key, pm);
+      const cached: image.PixelMap = ImageLoader.putMem(key, pm);
+      ok = true;
+      return cached;
     } catch (e) {
       const err = e as BusinessError;
       console.warn('decode fail ' + diskUrl + ': ' + err.message);
       ImageLoader.deleteDisk(diskUrl);
       return undefined;
     } finally {
+      Diag.imageDecodeDone(ok, Date.now() - startedAt);
       if (src !== null) {
         src.release().catch(() => {
         });
@@ -294,54 +324,70 @@ export class ImageLoader {
   }
 
   private static async download(url: string): Promise<ArrayBuffer | undefined> {
-    for (let attempt = 0; attempt < 3; attempt++) {
-      const req: http.HttpRequest = http.createHttp();
-      try {
-        const header: Record<string, string> = {
-          'User-Agent': 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/124.0 Mobile Safari/537.36',
-          'Referer': Store.baseUrl() + '/',
-          'Accept': 'image/avif,image/webp,image/jpeg,image/png,*/*'
-        };
-        const opts: http.HttpRequestOptions = {
-          method: http.RequestMethod.GET,
-          header: header,
-          expectDataType: http.HttpDataType.ARRAY_BUFFER,
-          connectTimeout: 10000,
-          readTimeout: 20000,
-          usingCache: false,
-          usingProxy: false,
-          maxLimit: MRDS_IMAGE_MAX_DOWNLOAD_BYTES,
-          addressFamily: http.AddressFamily.ONLY_V4
-        };
-        if (Store.proxyEnabled()) {
-          const proxy: connection.HttpProxy = {
-            host: Store.proxyHost(),
-            port: Store.proxyPort(),
-            exclusionList: []
+    const startedAt: number = Date.now();
+    const active: number = ImageLoader.activeDownloads.get(url) ?? 0;
+    const duplicate: boolean = active > 0;
+    ImageLoader.activeDownloads.set(url, active + 1);
+    let ok: boolean = false;
+    try {
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const req: http.HttpRequest = http.createHttp();
+        try {
+          const header: Record<string, string> = {
+            'User-Agent': 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/124.0 Mobile Safari/537.36',
+            'Referer': Store.baseUrl() + '/',
+            'Accept': 'image/avif,image/webp,image/jpeg,image/png,*/*'
           };
-          opts.usingProxy = proxy;
-        }
-        const res: http.HttpResponse = await req.request(url, opts);
-        if (res.responseCode >= 200 && res.responseCode < 300 && res.result instanceof ArrayBuffer) {
-          const buf: ArrayBuffer = res.result as ArrayBuffer;
-          if (buf.byteLength > MRDS_IMAGE_MAX_DOWNLOAD_BYTES) {
-            return undefined;
+          const opts: http.HttpRequestOptions = {
+            method: http.RequestMethod.GET,
+            header: header,
+            expectDataType: http.HttpDataType.ARRAY_BUFFER,
+            connectTimeout: 10000,
+            readTimeout: 20000,
+            usingCache: false,
+            usingProxy: false,
+            maxLimit: MRDS_IMAGE_MAX_DOWNLOAD_BYTES,
+            addressFamily: http.AddressFamily.ONLY_V4
+          };
+          if (Store.proxyEnabled()) {
+            const proxy: connection.HttpProxy = {
+              host: Store.proxyHost(),
+              port: Store.proxyPort(),
+              exclusionList: []
+            };
+            opts.usingProxy = proxy;
           }
-          if (buf.byteLength > 600) {
-            return buf;
+          const res: http.HttpResponse = await req.request(url, opts);
+          if (res.responseCode >= 200 && res.responseCode < 300 && res.result instanceof ArrayBuffer) {
+            const buf: ArrayBuffer = res.result as ArrayBuffer;
+            if (buf.byteLength > MRDS_IMAGE_MAX_DOWNLOAD_BYTES) {
+              return undefined;
+            }
+            if (buf.byteLength > 600) {
+              ok = true;
+              return buf;
+            }
           }
+        } catch (e) {
+          const err: BusinessError = e as BusinessError;
+          console.info('image retry ' + attempt + ' ' + url + ' code=' + (err.code ?? -1).toString());
+        } finally {
+          req.destroy();
         }
-      } catch (e) {
-        const err = e as BusinessError;
-        console.info('image retry ' + attempt + ' ' + url + ' code=' + (err.code ?? -1).toString());
-      } finally {
-        req.destroy();
+        if (attempt < 2) {
+          await ImageLoader.sleep(150 + attempt * 250);
+        }
       }
-      if (attempt < 2) {
-        await ImageLoader.sleep(150 + attempt * 250);
+      return undefined;
+    } finally {
+      const left: number = ImageLoader.activeDownloads.get(url) ?? 1;
+      if (left <= 1) {
+        ImageLoader.activeDownloads.delete(url);
+      } else {
+        ImageLoader.activeDownloads.set(url, left - 1);
       }
+      Diag.imageDownloadDone(ok, Date.now() - startedAt, duplicate);
     }
-    return undefined;
   }
 
   private static sleep(ms: number): Promise<void> {

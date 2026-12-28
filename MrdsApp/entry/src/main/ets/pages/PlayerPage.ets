@@ -91,6 +91,7 @@ export struct PlayerPage {
   @State locked: boolean = false;
   @State panelOpen: boolean = false;
   @State isLandscape: boolean = false;
+  @State guideVisible: boolean = false;
 
   @State isScrubbing: boolean = false;
   @State scrubMs: number = 0;
@@ -167,6 +168,7 @@ export struct PlayerPage {
     this.locked = false;
     this.temporaryBoostActive = false;
     this.panelOpen = false;
+    this.guideVisible = !Store.playerGuideSeen();
     this.controlsVisible = true;
     this.hudVisible = false;
     this.isLandscape = false;
@@ -1113,6 +1115,33 @@ export struct PlayerPage {
     this.onBackgroundTap();
   }
 
+  /** 显式快退/快进按钮：为双击手势提供可朗读、可点击的等价操作。 */
+  private skipBy(deltaMs: number): void {
+    if (this.locked || this.panelOpen || this.engine === null || this.phase === PlayerPhase.ERROR ||
+      this.phase === PlayerPhase.LOADING || this.durationMs <= 0) {
+      return;
+    }
+    this.completionSaved = false;
+    this.engine.seekRelative(deltaMs);
+    this.showHud(deltaMs < 0 ? 'backward' : 'forward', deltaMs < 0 ? '快退 10 秒' : '快进 10 秒', '',
+      0, SEEK_FLASH_MS);
+    this.bumpControls();
+  }
+
+  private dismissGuide(): void {
+    this.guideVisible = false;
+    Store.setPlayerGuideSeen();
+    this.controlsVisible = true;
+    this.bumpControls();
+    this.scheduleHide();
+  }
+
+  private showGuide(): void {
+    this.panelOpen = false;
+    this.guideVisible = true;
+    this.controlsVisible = false;
+  }
+
   private onDoubleTap(event?: GestureEvent): void {
     if (this.locked || this.panelOpen || this.engine === null || this.phase === PlayerPhase.ERROR ||
       this.phase === PlayerPhase.LOADING || this.durationMs <= 0) {
@@ -1288,11 +1317,11 @@ export struct PlayerPage {
   }
 
   private bottomBarY(): number {
-    return Math.max(0, this.viewHeight - (84 + this.safeBottom()));
+    return Math.max(0, this.viewHeight - (98 + this.safeBottom()));
   }
 
   private lockButtonY(): number {
-    return Math.max(0, this.viewHeight / 2 - 22);
+    return Math.max(0, this.viewHeight / 2 - 24);
   }
 
   private currentSpeedLabel(): string {
@@ -1336,10 +1365,11 @@ export struct PlayerPage {
       Stack() {
         SymIcon({ glyph: $r('sys.symbol.chevron_left'), glyphSize: C.iconL, glyphColor: C.paper, glyphWeight: 700 })
       }
-      .width(44)
-      .height(44)
+      .width(48)
+      .height(48)
       .borderRadius(C.pill)
       .backgroundColor(GLASS_MEDIUM)
+      .accessibilityRole(AccessibilityRoleType.BACK_BUTTON)
       .accessibilityText('返回')
       .onClick((): void => {
         this.leavePage();
@@ -1362,36 +1392,63 @@ export struct PlayerPage {
   }
 
   @Builder
+  skipButton(glyph: Resource, label: string, deltaMs: number) {
+    Stack({ alignContent: Alignment.Center }) {
+      SymIcon({ glyph: glyph, glyphSize: 24, glyphColor: C.paper, glyphWeight: 600 })
+    }
+    .width(48)
+    .height(48)
+    .borderRadius(C.pill)
+    .backgroundColor(GLASS_DARK)
+    .border({ width: 1, color: GLASS_BORDER })
+    .accessibilityRole(AccessibilityRoleType.BUTTON)
+    .accessibilityText(label)
+    .onClick((): void => {
+      this.skipBy(deltaMs);
+    })
+  }
+
+  @Builder
   centerPlayButton() {
-    Stack() {
-      if (this.isBuffering) {
-        LoadingProgress()
-          .width(44)
-          .height(44)
-          .color(C.paper)
-      } else {
-        Stack() {
-          SymIcon({
-            glyph: this.phase === PlayerPhase.PLAYING ? $r('sys.symbol.pause_fill') : $r('sys.symbol.play_fill'),
-            glyphSize: 26,
-            glyphColor: this.phase === PlayerPhase.PLAYING ? C.paper : C.onFlame,
-            glyphWeight: 700
-          })
+    Row({ space: 16 }) {
+      if (!this.isBuffering) {
+        this.skipButton($r('sys.symbol.gobackward_10'), '快退 10 秒', -DOUBLE_TAP_SEEK_MS)
+      }
+      Stack() {
+        if (this.isBuffering) {
+          LoadingProgress()
+            .width(44)
+            .height(44)
+            .color(C.paper)
+        } else {
+          Stack() {
+            SymIcon({
+              glyph: this.phase === PlayerPhase.PLAYING ? $r('sys.symbol.pause_fill') : $r('sys.symbol.play_fill'),
+              glyphSize: 26,
+              glyphColor: this.phase === PlayerPhase.PLAYING ? C.paper : C.onFlame,
+              glyphWeight: 700
+            })
+          }
+          .width(56)
+          .height(56)
+          .borderRadius(C.pill)
+          .backgroundColor(this.phase === PlayerPhase.PLAYING ? GLASS_DARK : C.flame)
+          .border({ width: 1, color: this.phase === PlayerPhase.PLAYING ? GLASS_BORDER : C.flame })
+          .shadow({ radius: 12, color: 0x59000000, offsetX: 0, offsetY: 4 })
         }
-        .width(56)
-        .height(56)
-        .borderRadius(C.pill)
-        .backgroundColor(this.phase === PlayerPhase.PLAYING ? GLASS_DARK : C.flame)
-        .border({ width: 1, color: this.phase === PlayerPhase.PLAYING ? GLASS_BORDER : C.flame })
-        .shadow({ radius: 12, color: 0x59000000, offsetX: 0, offsetY: 4 })
+      }
+      .width(72)
+      .height(72)
+      .accessibilityRole(AccessibilityRoleType.BUTTON)
+      .accessibilityText(this.phase === PlayerPhase.PLAYING ? '暂停' : '播放')
+      .onClick((): void => {
+        this.togglePlayback();
+      })
+      if (!this.isBuffering) {
+        this.skipButton($r('sys.symbol.goforward_10'), '快进 10 秒', DOUBLE_TAP_SEEK_MS)
       }
     }
-    .width(72)
-    .height(72)
-    .accessibilityText(this.phase === PlayerPhase.PLAYING ? '暂停' : '播放')
-    .onClick((): void => {
-      this.togglePlayback();
-    })
+    .hitTestBehavior(HitTestMode.Transparent)
   }
 
   @Builder
@@ -1467,10 +1524,11 @@ export struct PlayerPage {
             .fontWeight(700)
             .fontColor(C.onFlame)
           }
-          .height(44)
-        .padding({ left: 20, right: 20 })
+          .constraintSize({ minHeight: 48 })
+        .padding({ left: 20, right: 20, top: 12, bottom: 12 })
         .borderRadius(C.pill)
         .backgroundColor(C.flame)
+        .accessibilityRole(AccessibilityRoleType.BUTTON)
         .accessibilityText('重试播放')
         .onClick((): void => {
           this.retryVideo();
@@ -1482,11 +1540,12 @@ export struct PlayerPage {
             .fontWeight(600)
             .fontColor(C.paper)
         }
-        .height(44)
-        .padding({ left: 22, right: 22 })
+        .constraintSize({ minHeight: 48 })
+        .padding({ left: 22, right: 22, top: 12, bottom: 12 })
         .borderRadius(C.pill)
         .backgroundColor(GLASS_DARK)
         .border({ width: 1, color: GLASS_BORDER })
+        .accessibilityRole(AccessibilityRoleType.BUTTON)
         .accessibilityText('返回详情')
         .onClick((): void => {
           this.leavePage();
@@ -1563,7 +1622,9 @@ export struct PlayerPage {
     .height(48)
     .hitTestBehavior(HitTestMode.Block)
     .enabled(this.sliderEnabled())
-    .accessibilityText('播放进度')
+    .accessibilityRole(AccessibilityRoleType.PROGRESS)
+    .accessibilityText('播放进度 ' + formatPlaybackTime(this.positionMs) + '，总时长 ' + formatPlaybackTime(this.durationMs))
+    .accessibilityDescription('当前播放进度；可使用画面中央两侧的快退或快进 10 秒按钮调整')
     .onTouch((event: TouchEvent): void => {
       this.onSeekTouch(event);
     })
@@ -1585,13 +1646,13 @@ export struct PlayerPage {
           .fontWeight(600)
           .fontColor(C.paper)
           .fontFeature('"tnum" 1')
-          .width(this.isLandscape ? 62 : 54)
+          .constraintSize({ minWidth: this.isLandscape ? 62 : 54 })
           .textShadow({ radius: 5, color: 0xCC000000, offsetX: 0, offsetY: 1 })
 
         Stack() {
           this.seekBar()
         }
-        .height(40)
+        .height(48)
         .layoutWeight(1)
 
         Text(this.durationText())
@@ -1599,12 +1660,12 @@ export struct PlayerPage {
           .fontWeight(500)
           .fontColor(C.paperSoft)
           .fontFeature('"tnum" 1')
-          .width(this.isLandscape ? 62 : 54)
+          .constraintSize({ minWidth: this.isLandscape ? 62 : 54 })
           .textAlign(TextAlign.End)
           .textShadow({ radius: 5, color: 0xCC000000, offsetX: 0, offsetY: 1 })
       }
       .width('100%')
-      .height(40)
+      .constraintSize({ minHeight: 48 })
       .alignItems(VerticalAlign.Center)
 
       // 底部操作行：只保留轻量文字/图标，不使用深色胶囊背景，避免遮挡画面。
@@ -1618,10 +1679,11 @@ export struct PlayerPage {
             glyphWeight: 700
           })
         }
-        .width(40)
-        .height(40)
+        .width(48)
+        .height(48)
         .borderRadius(C.pill)
         .backgroundColor(Color.Transparent)
+        .accessibilityRole(AccessibilityRoleType.BUTTON)
         .accessibilityText(this.ended ? '重新播放' : (this.phase === PlayerPhase.PLAYING ? '暂停' : '播放'))
         .onClick((): void => {
           this.togglePlayback();
@@ -1634,10 +1696,11 @@ export struct PlayerPage {
           .fontWeight(600)
           .fontColor(this.speedIndex === PLAYER_DEFAULT_SPEED_INDEX ? C.paper : C.flameSoft)
           .fontFeature('"tnum" 1')
-          .height(42)
-          .padding({ left: 7, right: 7 })
+          .constraintSize({ minHeight: 48 })
+          .padding({ left: 7, right: 7, top: 12, bottom: 12 })
           .textAlign(TextAlign.Center)
           .textShadow({ radius: 5, color: 0xCC000000, offsetX: 0, offsetY: 1 })
+          .accessibilityRole(AccessibilityRoleType.BUTTON)
           .accessibilityText('播放速度 ' + this.currentSpeedLabel())
           .onClick((): void => {
             this.openSettings();
@@ -1647,10 +1710,11 @@ export struct PlayerPage {
           .fontSize(this.isLandscape ? 15 : C.fsBodySm)
           .fontWeight(500)
           .fontColor(C.paper)
-          .height(42)
-          .padding({ left: 7, right: 7 })
+          .constraintSize({ minHeight: 48 })
+          .padding({ left: 7, right: 7, top: 12, bottom: 12 })
           .textAlign(TextAlign.Center)
           .textShadow({ radius: 5, color: 0xCC000000, offsetX: 0, offsetY: 1 })
+          .accessibilityRole(AccessibilityRoleType.BUTTON)
           .accessibilityText('画面比例 ' + this.currentScaleLabel())
           .onClick((): void => {
             this.openSettings();
@@ -1664,10 +1728,11 @@ export struct PlayerPage {
             glyphWeight: 600
           })
         }
-        .width(40)
-        .height(42)
+        .width(48)
+        .height(48)
         .borderRadius(C.pill)
         .backgroundColor(Color.Transparent)
+        .accessibilityRole(AccessibilityRoleType.BUTTON)
         .accessibilityText(this.systemVolumeMuted ? '取消静音' : '静音')
         .onClick((): void => {
           this.toggleSystemMute();
@@ -1681,17 +1746,18 @@ export struct PlayerPage {
             glyphWeight: 600
           })
         }
-        .width(40)
-        .height(42)
+        .width(48)
+        .height(48)
         .borderRadius(C.pill)
         .backgroundColor(Color.Transparent)
+        .accessibilityRole(AccessibilityRoleType.BUTTON)
         .accessibilityText(this.isLandscape ? '退出全屏' : '全屏')
         .onClick((): void => {
           this.toggleOrientation();
         })
       }
       .width('100%')
-      .height(42)
+      .constraintSize({ minHeight: 48 })
       .alignItems(VerticalAlign.Center)
     }
     .width('100%')
@@ -1708,11 +1774,12 @@ export struct PlayerPage {
         glyphWeight: 600
       })
     }
-    .width(44)
-    .height(44)
+    .width(48)
+    .height(48)
     .borderRadius(C.pill)
     .backgroundColor(Color.Transparent)
     .shadow({ radius: 6, color: 0x99000000, offsetX: 0, offsetY: 1 })
+    .accessibilityRole(AccessibilityRoleType.BUTTON)
     .accessibilityText(this.locked ? '解锁屏幕' : '锁定屏幕')
     .onClick((): void => {
       this.toggleLock();
@@ -1730,6 +1797,73 @@ export struct PlayerPage {
   }
 
   @Builder
+  guideRow(title: string, desc: string) {
+    Row({ space: 12 }) {
+      Text(title)
+        .fontSize(C.fsSub)
+        .fontWeight(700)
+        .fontColor(C.paper)
+        .width(92)
+      Text(desc)
+        .fontSize(C.fsSub)
+        .fontColor(C.muted)
+        .lineHeight(22)
+        .layoutWeight(1)
+    }
+    .width('100%')
+    .alignItems(VerticalAlign.Top)
+  }
+
+  /** 首次进入播放器展示的手势引导；只展示一次，可在播放设置面板重看。 */
+  @Builder
+  playerGuide() {
+    Column({ space: 12 }) {
+      Text('播放操作')
+        .fontSize(C.fsHero)
+        .fontWeight(800)
+        .fontColor(C.paper)
+      Text('这些手势在播放画面上生效')
+        .fontSize(C.fsSub)
+        .fontColor(C.muted)
+      Column({ space: 10 }) {
+        this.guideRow('单击画面', '显示或隐藏播控')
+        this.guideRow('中央按钮', '播放 / 暂停；两侧按钮快退或快进 10 秒')
+        this.guideRow('双击两侧', '快退 / 快进 10 秒')
+        this.guideRow('左右竖滑', '左侧调亮度，右侧调音量')
+        this.guideRow('横向滑动', '预览并跳转播放进度')
+        this.guideRow('长按画面', '临时 2× 倍速，松开恢复')
+        this.guideRow('锁屏按钮', '锁定触控，防止误触')
+      }
+      .width('100%')
+      .margin({ top: 4 })
+
+      Text('知道了')
+        .fontSize(C.fsBodySm)
+        .fontWeight(700)
+        .fontColor(C.onFlame)
+        .width('100%')
+        .constraintSize({ minHeight: 48 })
+        .padding({ top: 12, bottom: 12 })
+        .textAlign(TextAlign.Center)
+        .backgroundColor(C.flame)
+        .borderRadius(C.pill)
+        .margin({ top: 6 })
+        .accessibilityRole(AccessibilityRoleType.BUTTON)
+        .accessibilityText('知道了，关闭播放手势说明')
+        .onClick((): void => {
+          this.dismissGuide();
+        })
+    }
+    .width('88%')
+    .constraintSize({ maxWidth: 440 })
+    .padding(20)
+    .backgroundColor(0xF218181C)
+    .border({ width: 1, color: GLASS_BORDER })
+    .borderRadius(C.radiusXL)
+    .shadow({ radius: 24, color: 0x80000000, offsetX: 0, offsetY: 8 })
+  }
+
+  @Builder
   playerSettingsSheet() {
     PlayerSettingsSheet({
       speedIndex: this.speedIndex,
@@ -1741,6 +1875,9 @@ export struct PlayerPage {
       },
       onScaleSelect: (index: number): void => {
         this.onScaleSelected(index);
+      },
+      onShowGuide: (): void => {
+        this.showGuide();
       }
     })
   }
@@ -1762,7 +1899,7 @@ export struct PlayerPage {
           .width('100%')
           .height('100%')
           .backgroundColor(Color.Transparent)
-          .enabled(!this.locked && !this.panelOpen && this.phase !== PlayerPhase.ERROR)
+          .enabled(!this.locked && !this.panelOpen && !this.guideVisible && this.phase !== PlayerPhase.ERROR)
           .gesture(
             GestureGroup(GestureMode.Exclusive,
               TapGesture({ count: 2 })
@@ -1798,7 +1935,7 @@ export struct PlayerPage {
             )
           )
 
-        if (this.controlsVisible && !this.locked && this.phase !== PlayerPhase.ERROR) {
+        if (this.controlsVisible && !this.locked && !this.guideVisible && this.phase !== PlayerPhase.ERROR) {
           // 顶栏只占顶部自身高度，不铺满全屏，避免拦截中央手势层。
           this.topBar()
         }
@@ -1808,14 +1945,18 @@ export struct PlayerPage {
         } else if (this.phase === PlayerPhase.LOADING) {
           this.loadingOverlay()
         } else if (this.isBuffering) {
-          this.centerPlayButton()
+          if (!this.guideVisible) {
+            this.centerPlayButton()
+          }
         } else if (this.phase === PlayerPhase.ENDED && this.controlsVisible && !this.locked) {
-          this.replayButton()
-        } else if (this.controlsVisible && !this.locked) {
+          if (!this.guideVisible) {
+            this.replayButton()
+          }
+        } else if (this.controlsVisible && !this.locked && !this.guideVisible) {
           this.centerPlayButton()
         }
 
-        if (this.controlsVisible && !this.locked && this.phase !== PlayerPhase.ERROR &&
+        if (this.controlsVisible && !this.locked && !this.guideVisible && this.phase !== PlayerPhase.ERROR &&
           this.phase !== PlayerPhase.LOADING) {
           Column() {
             this.bottomBar()
@@ -1824,12 +1965,12 @@ export struct PlayerPage {
           .position({ x: 0, y: this.bottomBarY() })
         }
 
-        if (this.locked || (this.controlsVisible && this.phase !== PlayerPhase.ERROR)) {
+        if (this.locked || (this.controlsVisible && !this.guideVisible && this.phase !== PlayerPhase.ERROR)) {
           Row() {
             this.lockButton()
           }
-          .width(44)
-          .height(44)
+          .width(48)
+          .height(48)
           .position({ x: this.safeLeft(), y: this.lockButtonY() })
         }
 
@@ -1843,6 +1984,18 @@ export struct PlayerPage {
 
         if (this.hudVisible) {
           this.hudOverlay()
+        }
+
+        if (this.guideVisible && this.phase !== PlayerPhase.ERROR) {
+          Column() {
+            this.playerGuide()
+          }
+          .width('100%')
+          .height('100%')
+          .justifyContent(FlexAlign.Center)
+          .backgroundColor(0xB3000000)
+          // 遮罩自身和子按钮都必须响应触摸：Block 会连“知道了”一起阻断（实测点不掉）
+          .hitTestBehavior(HitTestMode.BLOCK_HIERARCHY)
         }
 
       }
