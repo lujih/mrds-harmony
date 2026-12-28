@@ -106,8 +106,12 @@ export class C {
   // ---- 字号 / 行高 ----
   /** 刊头（页面主标题）29–30 / 800 */
   static readonly fsMasthead: number = 30;
+  /** 平板宽屏刊头 38 / 800（横屏平板 1040vp 内容宽时放大刊头，建立刊物感） */
+  static readonly fsMastheadWide: number = 38;
   /** 头条 / 详情标题 21 / 700 */
   static readonly fsHero: number = 21;
+  /** 平板宽屏横向头条标题 26 / 700 */
+  static readonly fsHeroWide: number = 26;
   /** 应用身份卡等展示型大标题 24 */
   static readonly fsDisplay: number = 24;
   /** 大号强调（浮层标题、线路地址） */
@@ -132,6 +136,8 @@ export class C {
   static readonly fsLead: number = 18;
   /** 统计大数字 */
   static readonly fsStat: number = 23;
+  /** 平板宽屏事实数字 28 / 700 */
+  static readonly fsStatWide: number = 28;
   /** 封面幽灵序号（纯装饰） */
   static readonly fsGhost: number = 58;
 
@@ -146,6 +152,8 @@ export class C {
 export class T {
   /** 刊头字距：30 × -0.045 */
   static readonly mastheadTrack: number = -1.2;
+  /** 宽屏刊头字距：38 × -0.045 */
+  static readonly mastheadTrackWide: number = -1.7;
   /** kicker 字距：10 × 0.13 */
   static readonly trackKicker: number = 1.3;
   /** mast-meta 字距：10 × 0.12 */
@@ -156,6 +164,8 @@ export class T {
   static readonly titleLine: number = 24;
   /** 头条标题行高：21 × 1.36 */
   static readonly heroLine: number = 29;
+  /** 宽屏头条标题行高：26 × 1.36 */
+  static readonly heroLineWide: number = 36;
   /** 正文行高：15 × 1.72 */
   static readonly bodyLine: number = 26;
 }

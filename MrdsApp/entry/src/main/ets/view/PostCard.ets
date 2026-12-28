@@ -20,10 +20,17 @@ function openDetail(item: PostItem): void {
  * 头条卡（ARENA v5）：C.surface 卡底 + 1vp C.line，16 圆角；
  * 封面固定 16:9（372×208），左上朱砂「头条」角标、右上真实角标；
  * 卡内是 21/700 标题 + 元信息。去掉重复的“头条 TOP STORY”行与幽灵序号。
+ *
+ * 平板宽屏（wide）改为横向头条：左侧 6/11 封面（高度由 FeedList 按内容宽给出），
+ * 右侧 5/11 竖排标题与元信息，避免 1000vp 宽的卡片里封面被压成扁条。
  */
 @Component
 export struct PostHero {
   @Prop item: PostItem;
+  /** 宽屏（横屏平板）横向头条：左封面 + 右文字 */
+  @Prop wide: boolean = false;
+  /** 封面高度（手机 208；宽屏由 FeedList 按内容宽传入） */
+  @Prop heroHeight: number = 208;
 
   private dateOf(): string {
     return Fmt.shortDate(this.item.dateIso, this.item.dateText);
@@ -39,83 +46,113 @@ export struct PostHero {
     return this.item.title + '，' + author + '，' + this.dateOf() + this.metaTail();
   }
 
-  build() {
-    Column() {
-      Stack({ alignContent: Alignment.TopStart }) {
-        NetImage({ src: this.item.cover, cover: true, privateBlur: true, targetWidth: 1080 })
-          .width('100%')
-          .height(208)
+  @Builder
+  coverBlock() {
+    Stack({ alignContent: Alignment.TopStart }) {
+      NetImage({ src: this.item.cover, cover: true, privateBlur: true, targetWidth: 1080 })
+        .width('100%')
+        .height('100%')
 
-        // 角标行：左「头条」朱砂实心，右真实角标（图集张数等），中间用 Blank 撑开
-        Row() {
-          Text('头条')
+      // 角标行：左「头条」朱砂实心，右真实角标（图集张数等），中间用 Blank 撑开
+      Row() {
+        Text('头条')
+          .fontSize(C.fsKicker)
+          .fontWeight(FontWeight.Bold)
+          .fontColor(C.onFlame)
+          .constraintSize({ minHeight: 24 })
+          .padding({ left: 9, right: 9, top: 4, bottom: 4 })
+          .backgroundColor(C.flame)
+          .borderRadius(C.pill)
+
+        Blank()
+
+        if (this.item.badge.length > 0) {
+          Text(this.item.badge)
             .fontSize(C.fsKicker)
             .fontWeight(FontWeight.Bold)
-            .fontColor(C.onFlame)
+            .fontColor(C.paper)
             .constraintSize({ minHeight: 24 })
             .padding({ left: 9, right: 9, top: 4, bottom: 4 })
-            .backgroundColor(C.flame)
+            .backgroundColor(0x9E08080A)
+            .border({ width: 1, color: 0x24FFFFFF })
             .borderRadius(C.pill)
-
-          Blank()
-
-          if (this.item.badge.length > 0) {
-            Text(this.item.badge)
-              .fontSize(C.fsKicker)
-              .fontWeight(FontWeight.Bold)
-              .fontColor(C.paper)
-              .constraintSize({ minHeight: 24 })
-              .padding({ left: 9, right: 9, top: 4, bottom: 4 })
-              .backgroundColor(0x9E08080A)
-              .border({ width: 1, color: 0x24FFFFFF })
-              .borderRadius(C.pill)
-          }
         }
-        .width('100%')
-        .padding({ left: 12, right: 12, top: 12 })
-        .alignItems(VerticalAlign.Top)
-
       }
       .width('100%')
-      .height(208)
-      .clip(true)
+      .padding({ left: 12, right: 12, top: 12 })
+      .alignItems(VerticalAlign.Top)
+    }
+    .width('100%')
+    .height(this.heroHeight)
+    .clip(true)
+  }
 
-      Column({ space: 8 }) {
-        Text(this.item.title)
-          .width('100%')
-          .fontSize(C.fsHero)
-          .fontWeight(FontWeight.Bold)
-          .letterSpacing(T.trackTitle)
-          .fontColor(C.paper)
-          .lineHeight(T.heroLine)
-          .maxLines(2)
+  @Builder
+  textBlock() {
+    Column({ space: 8 }) {
+      Text(this.item.title)
+        .width('100%')
+        .fontSize(this.wide ? C.fsHeroWide : C.fsHero)
+        .fontWeight(FontWeight.Bold)
+        .letterSpacing(T.trackTitle)
+        .fontColor(C.paper)
+        .lineHeight(this.wide ? T.heroLineWide : T.heroLine)
+        .maxLines(2)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+
+      Row({ space: 6 }) {
+        Row()
+          .width(5)
+          .height(5)
+          .borderRadius(C.pill)
+          .backgroundColor(C.flame)
+        Text(this.item.author.length > 0 ? this.item.author : '每日大赛')
+          .fontSize(C.fsKicker)
+          .fontColor(C.muted)
+          .maxLines(1)
+        Text('·')
+          .fontSize(C.fsKicker)
+          .fontColor(C.faint)
+        Text(this.dateOf() + this.metaTail())
+          .fontSize(C.fsKicker)
+          .fontColor(C.muted)
+          .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
-
-        Row({ space: 6 }) {
-          Row()
-            .width(5)
-            .height(5)
-            .borderRadius(C.pill)
-            .backgroundColor(C.flame)
-          Text(this.item.author.length > 0 ? this.item.author : '每日大赛')
-            .fontSize(C.fsKicker)
-            .fontColor(C.muted)
-            .maxLines(1)
-          Text('·')
-            .fontSize(C.fsKicker)
-            .fontColor(C.faint)
-          Text(this.dateOf() + this.metaTail())
-            .fontSize(C.fsKicker)
-            .fontColor(C.muted)
-            .maxLines(1)
-            .textOverflow({ overflow: TextOverflow.Ellipsis })
-            .layoutWeight(1)
-        }
-        .width('100%')
+          .layoutWeight(1)
       }
       .width('100%')
-      .alignItems(HorizontalAlign.Start)
-      .padding({ left: 15, right: 15, top: 12, bottom: 15 })
+    }
+    .width('100%')
+    .alignItems(HorizontalAlign.Start)
+    .padding({
+      left: this.wide ? 24 : 15,
+      right: this.wide ? 24 : 15,
+      top: this.wide ? 20 : 12,
+      bottom: this.wide ? 20 : 15
+    })
+  }
+
+  build() {
+    Column() {
+      if (this.wide) {
+        Row() {
+          Column() {
+            this.coverBlock()
+          }
+          .layoutWeight(6)
+
+          Column() {
+            this.textBlock()
+          }
+          .layoutWeight(5)
+          .justifyContent(FlexAlign.Center)
+        }
+        .width('100%')
+        .alignItems(VerticalAlign.Center)
+      } else {
+        this.coverBlock()
+        this.textBlock()
+      }
     }
     .width('100%')
     .backgroundColor(C.surface)
@@ -138,6 +175,8 @@ export struct PostHero {
 @Component
 export struct PostRow {
   @Prop item: PostItem;
+  /** 宽屏下放大缩略图，避免 1000vp 宽的列表里 64 缩略图显得过小 */
+  @Prop wide: boolean = false;
 
   aboutToReuse(params: Record<string, Object>): void {
     const next: PostItem | undefined = params.item as PostItem;
@@ -153,12 +192,12 @@ export struct PostRow {
   }
 
   build() {
-    Row({ space: 12 }) {
+    Row({ space: this.wide ? 16 : 12 }) {
       Stack() {
         NetImage({ src: this.item.cover, cover: true, privateBlur: true, targetWidth: 360 })
       }
-      .width(64)
-      .height(64)
+      .width(this.wide ? 84 : 64)
+      .height(this.wide ? 84 : 64)
       .backgroundColor(C.raised)
       .borderRadius(C.radiusM)
       .clip(true)
@@ -166,10 +205,10 @@ export struct PostRow {
       Column({ space: 5 }) {
         Text(this.item.title)
           .width('100%')
-          .fontSize(C.fsRowTitle)
+          .fontSize(this.wide ? C.fsTitle : C.fsRowTitle)
           .fontWeight(FontWeight.Medium)
           .fontColor(C.paper)
-          .lineHeight(22)
+          .lineHeight(this.wide ? 24 : 22)
           .maxLines(2)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
 
@@ -219,6 +258,8 @@ export struct SectionHead {
   @Prop trailing: string = '';
   @Prop padTop: number = 18;
   @Prop padBottom: number = 10;
+  /** 横屏平板宽屏：分节标题由 17 提到 20，与横向头条卡、列表行构成更清楚的层级 */
+  @Prop wide: boolean = false;
 
   private subText(): string {
     return this.sub.length > 0 ? this.sub : this.en;
@@ -228,7 +269,7 @@ export struct SectionHead {
     Row({ space: 8 }) {
       Column({ space: 3 }) {
         Text(this.label)
-          .fontSize(C.fsTitle)
+          .fontSize(this.wide ? C.fsLg : C.fsTitle)
           .fontWeight(FontWeight.Bold)
           .letterSpacing(-0.4)
           .fontColor(C.paper)

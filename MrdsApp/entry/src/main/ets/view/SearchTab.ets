@@ -25,6 +25,8 @@ export struct SearchTab {
   @State history: string[] = [];
   @State searchFocused: boolean = false;
   @State sidePad: number = 0;
+  /** 横屏平板宽屏断点（≥1080vp）：推荐词卡片改双列 */
+  @State wide: boolean = false;
   @State showAllRecommend: boolean = false;
   @StorageProp('storeRev') @Watch('onStoreChanged') storeRev: number = 0;
   /** 状态栏避让：沉浸式出血后刊头自补（EntryAbility 下发 px） */
@@ -110,6 +112,7 @@ export struct SearchTab {
       const width: number = Number(newArea.width);
       if (width > 0) {
         this.sidePad = Layout.sidePad(width);
+        this.wide = Layout.isWide(width);
       }
     })
   }
@@ -123,7 +126,8 @@ export struct SearchTab {
       PageMasthead({
         title: '搜索',
         en: '',
-        sub: '标题 / 作者 / 频道'
+        sub: '标题 / 作者 / 频道',
+        wide: this.wide
       })
     }
     .width('100%')
@@ -227,7 +231,9 @@ export struct SearchTab {
   @Builder
   hotCard() {
     Column() {
-      Column() {
+      // 宽屏改双列（Flex 换行 + 50% 行宽），一屏能同时看到更多推荐词；
+      // 手机/竖屏平板保持单列整行。
+      Flex({ wrap: FlexWrap.Wrap }) {
         ForEach(this.hotWords(), (w: string) => {
           Row({ space: 12 }) {
             Text(w)
@@ -239,7 +245,7 @@ export struct SearchTab {
               .textOverflow({ overflow: TextOverflow.Ellipsis })
             SymIcon({ glyph: $r('sys.symbol.magnifyingglass'), glyphSize: 16, glyphColor: C.faint, glyphWeight: 500 })
           }
-          .width('100%')
+          .width(this.wide ? '50%' : '100%')
           .height(48)
           .padding({ left: 14, right: 14 })
           .border({

@@ -27,12 +27,13 @@ interface MineRowSpec {
 struct MineFactCell {
   @Prop count: number = 0;
   @Prop label: string = '';
+  @Prop wide: boolean = false;
   onOpen: () => void = () => {};
 
   build() {
     Column({ space: 4 }) {
       Text(this.count.toString())
-        .fontSize(C.fsStat + 1)
+        .fontSize(this.wide ? C.fsStatWide : C.fsStat + 1)
         .fontWeight(700)
         .fontFeature('"tnum" 1')
         .fontColor(C.paper)
@@ -74,6 +75,8 @@ struct MineFactCell {
 @Component
 export struct MineTab {
   @State sidePad: number = 0;
+  /** 横屏平板宽屏断点（≥1080vp）：档案卡与内容分组并排双栏 */
+  @State wide: boolean = false;
   @StorageProp('baseUrl') baseUrl: string = Store.DEFAULT_BASE;
   /** 状态栏避让：沉浸式出血后刊头自补（EntryAbility 下发 px） */
   @StorageProp('topAvoid') topAvoid: number = 0;
@@ -232,20 +235,40 @@ export struct MineTab {
         Column() {
           this.pageHead()
 
-          Column() {
-            this.profileCard()
-          }
-          .width('100%')
-          .padding({ left: C.pageH + this.sidePad, right: C.pageH + this.sidePad })
-          .margin({ top: 18 })
+          if (this.wide) {
+            // 宽屏双栏：左 5/11 档案卡，右 6/11 内容分组；两侧留白统一由本行承担
+            Row({ space: 20 }) {
+              Column() {
+                this.profileCard()
+              }
+              .layoutWeight(5)
 
-          this.sectionTitle('内容', '本机内容')
+              Column() {
+                this.sectionTitle('内容', '本机内容')
+                this.groupCard()
+              }
+              .layoutWeight(6)
+            }
+            .width('100%')
+            .alignItems(VerticalAlign.Top)
+            .padding({ left: C.pageH + this.sidePad, right: C.pageH + this.sidePad })
+            .margin({ top: 18 })
+          } else {
+            Column() {
+              this.profileCard()
+            }
+            .width('100%')
+            .padding({ left: C.pageH + this.sidePad, right: C.pageH + this.sidePad })
+            .margin({ top: 18 })
 
-          Column() {
-            this.groupCard()
+            this.sectionTitle('内容', '本机内容')
+
+            Column() {
+              this.groupCard()
+            }
+            .width('100%')
+            .padding({ left: C.pageH + this.sidePad, right: C.pageH + this.sidePad })
           }
-          .width('100%')
-          .padding({ left: C.pageH + this.sidePad, right: C.pageH + this.sidePad })
 
           this.foot()
         }
@@ -271,6 +294,7 @@ export struct MineTab {
       const width: number = Number(newArea.width);
       if (width > 0) {
         this.sidePad = Layout.sidePad(width);
+        this.wide = Layout.isWide(width);
       }
     })
   }
@@ -280,9 +304,9 @@ export struct MineTab {
   pageHead() {
     Column({ space: 8 }) {
       Text('我的')
-        .fontSize(C.fsMasthead)
+        .fontSize(this.wide ? C.fsMastheadWide : C.fsMasthead)
         .fontWeight(800)
-        .letterSpacing(T.mastheadTrack)
+        .letterSpacing(this.wide ? T.mastheadTrackWide : T.mastheadTrack)
         .fontColor(C.paper)
         .maxLines(2)
 
@@ -295,7 +319,11 @@ export struct MineTab {
     }
     .width('100%')
     .alignItems(HorizontalAlign.Start)
-    .padding({ top: 10 + this.topInset(), left: C.pageH + this.sidePad, right: C.pageH + this.sidePad })
+    .padding({
+      top: 10 + this.topInset(),
+      left: C.pageH + this.sidePad,
+      right: C.pageH + this.sidePad
+    })
   }
 
   /** 分节头：标题 + 右端一句口径说明（不做英文装饰行） */
@@ -316,7 +344,12 @@ export struct MineTab {
     }
     .width('100%')
     .alignItems(VerticalAlign.Center)
-    .padding({ top: 24, left: C.pageH + this.sidePad, right: C.pageH + this.sidePad, bottom: 12 })
+    .padding({
+      top: this.wide ? 0 : 24,
+      left: this.wide ? 0 : C.pageH + this.sidePad,
+      right: this.wide ? 0 : C.pageH + this.sidePad,
+      bottom: 12
+    })
   }
 
   /** 档案玻璃卡：身份 + 线路配置状态，上半截；下半截是本页答案——三等分事实数字 */
@@ -390,6 +423,7 @@ export struct MineTab {
       MineFactCell({
         count: this.favCount,
         label: '收藏',
+        wide: this.wide,
         onOpen: () => {
           this.openList('favorites');
         }
@@ -398,6 +432,7 @@ export struct MineTab {
       MineFactCell({
         count: this.laterCount,
         label: '稍后再看',
+        wide: this.wide,
         onOpen: () => {
           this.openList('later');
         }
@@ -406,6 +441,7 @@ export struct MineTab {
       MineFactCell({
         count: this.histCount,
         label: '历史',
+        wide: this.wide,
         onOpen: () => {
           this.openList('history');
         }
@@ -564,7 +600,11 @@ export struct MineTab {
     }
     .width('100%')
     .alignItems(HorizontalAlign.Start)
-    .padding({ left: C.pageH + this.sidePad, right: C.pageH + this.sidePad, bottom: 34 + Light.tabFloatClearance })
+    .padding({
+      left: C.pageH + this.sidePad,
+      right: C.pageH + this.sidePad,
+      bottom: 34 + Light.tabFloatClearance
+    })
     .margin({ top: 22 })
   }
 }

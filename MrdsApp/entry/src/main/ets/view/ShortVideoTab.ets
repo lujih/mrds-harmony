@@ -1,4 +1,5 @@
 import { C, Light, T } from '../common/Theme';
+import { Layout } from '../common/Layout';
 import { PageResult, PostItem, ShortVideoItem } from '../model/Models';
 import { FeedService } from '../service/FeedService';
 import { SiteService } from '../service/SiteService';
@@ -115,6 +116,8 @@ export struct ShortVideoTab {
   @State loadErrorDetail: string = '';
   @State emptyHint: boolean = false;
   @State moreError: string = '';
+  /** 平板（≥720vp）：竖屏视频收进居中竖列，横屏时不再把 9:16 内容裁成满屏 */
+  @State tabletColumn: boolean = false;
 
   private source: ShortVideoSource = new ShortVideoSource();
   private swiper: SwiperController = new SwiperController();
@@ -419,7 +422,7 @@ export struct ShortVideoTab {
         .cachedCount(1)
         .duration(300)
         .curve(Curve.Ease)
-        .width('100%')
+        .width(this.tabletColumn ? Layout.shortVideoWidth : '100%')
         .height('100%')
         .backgroundColor(Color.Black)
         .onAnimationStart((_index: number, targetIndex: number, _extraInfo: SwiperAnimationEvent): void => {
@@ -442,6 +445,12 @@ export struct ShortVideoTab {
     .width('100%')
     .height('100%')
     .backgroundColor(Color.Black)
+    .onAreaChange((_oldArea: Area, newArea: Area) => {
+      const width: number = Number(newArea.width);
+      if (width > 0) {
+        this.tabletColumn = Layout.isMedium(width);
+      }
+    })
   }
 
   @Builder

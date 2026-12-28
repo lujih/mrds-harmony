@@ -15,12 +15,15 @@ import { SiteService } from '../service/SiteService';
  *   → 尾行：全部频道已显示
  *
  * 分类来自站点固定的 20 个频道常量，不是动态排序；文案如实说明。
- * 手机 2 列、平板 3 列，内容宽度与 FeedList 共享 680vp 阅读宽。
+ * 列数随宽屏模式与内容宽分档：手机/窄窗 2 列；600–959vp 3 列；宽屏（≥960vp 内容宽）4 列，
+ * 内容宽与 FeedList 共用 Layout 严格宽屏内容宽（1040vp 居中）。
  */
 @Component
 export struct CategoryTab {
   @State sidePad: number = 0;
   @State gridCols: number = 2;
+  /** 横屏平板宽屏：刊头与分节头放大一档 */
+  @State wide: boolean = false;
 
   private open(cat: CategoryInfo): void {
     const params: CategoryParams = new CategoryParams();
@@ -34,8 +37,22 @@ export struct CategoryTab {
       return;
     }
     this.sidePad = Layout.sidePad(width);
-    const contentWidth: number = Math.min(width, Layout.contentMaxWidth);
-    this.gridCols = contentWidth >= 600 ? 3 : 2;
+    const contentWidth: number = Layout.contentWidthFor(width);
+    this.wide = Layout.isWide(width);
+    if (contentWidth >= 960) {
+      this.gridCols = 4;
+    } else if (contentWidth >= 600) {
+      this.gridCols = 3;
+    } else {
+      this.gridCols = 2;
+    }
+  }
+
+  private gridTemplate(): string {
+    if (this.gridCols === 4) {
+      return '1fr 1fr 1fr 1fr';
+    }
+    return this.gridCols === 3 ? '1fr 1fr 1fr' : '1fr 1fr';
   }
 
   build() {
@@ -44,7 +61,8 @@ export struct CategoryTab {
         PageMasthead({
           title: '频道',
           en: '',
-          sub: '全部频道 · 固定目录'
+          sub: '全部频道 · 固定目录',
+          wide: this.wide
         })
       }
       .width('100%')
@@ -56,7 +74,8 @@ export struct CategoryTab {
           sub: SiteService.CATEGORIES.length.toString() + ' 个分类',
           trailing: '',
           padTop: 10,
-          padBottom: 8
+          padBottom: 8,
+          wide: this.wide
         })
       }
       .padding({ left: C.pageH + this.sidePad, right: C.pageH + this.sidePad })
@@ -78,7 +97,7 @@ export struct CategoryTab {
                 SymIcon({ glyph: $r('sys.symbol.chevron_right'), glyphSize: 16, glyphColor: C.faint, glyphWeight: 500 })
               }
               .width('100%')
-              .constraintSize({ minHeight: 64 })
+              .constraintSize({ minHeight: this.gridCols >= 4 ? 72 : 64 })
               .alignItems(VerticalAlign.Center)
               .backgroundColor(C.surface)
               .border({ width: 1, color: C.line })
@@ -109,7 +128,7 @@ export struct CategoryTab {
           .columnStart(0)
           .columnEnd(this.gridCols - 1)
         }
-        .columnsTemplate(this.gridCols === 3 ? '1fr 1fr 1fr' : '1fr 1fr')
+        .columnsTemplate(this.gridTemplate())
         .columnsGap(10)
         .rowsGap(10)
         .height('100%')

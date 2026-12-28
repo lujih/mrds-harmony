@@ -93,6 +93,10 @@ export struct FeedList {
   @State inited: boolean = false;
   /** 宽屏（≥720vp，平板/折叠展开）时给内容加侧边留白，控制阅读宽度 */
   @State sidePad: number = 0;
+  /** 横屏平板宽屏断点（≥1080vp）：头条卡改横向、缩略图放大、骨架同步变形 */
+  @State wide: boolean = false;
+  /** 头条封面高度：手机 208；竖屏平板按 16:9 增高；宽屏横向卡固定 340 */
+  @State heroH: number = 208;
   /** 最近一次成功刷新的时刻（HH:mm），不把渲染时刻冒充内容更新时间 */
   @State updatedAt: string = '';
 
@@ -122,10 +126,18 @@ export struct FeedList {
     try {
       const d = display.getDefaultDisplaySync();
       const vpWidth: number = this.getUIContext().px2vp(d.width);
-      this.sidePad = Layout.sidePad(vpWidth);
+      this.applyLayoutFor(vpWidth);
     } catch (e) {
       this.sidePad = 0;
+      this.wide = false;
+      this.heroH = 208;
     }
+  }
+
+  private applyLayoutFor(width: number): void {
+    this.sidePad = Layout.sidePad(width);
+    this.wide = Layout.isWide(width);
+    this.heroH = Layout.heroHeight(width);
   }
 
   /**
@@ -280,7 +292,7 @@ export struct FeedList {
             if (this.mode !== 'search') {
               if (this.items.length > 0) {
                 ListItem() {
-                  PostHero({ item: this.items[0] })
+                  PostHero({ item: this.items[0], wide: this.wide, heroHeight: this.heroH })
                 }
                 .padding({ top: 2 })
               }
@@ -290,7 +302,8 @@ export struct FeedList {
                   SectionHead({
                     label: '最新',
                     sub: '已加载 ' + (this.items.length - 1).toString() + ' 条',
-                    trailing: this.updatedAt.length > 0 ? '刷新于 ' + this.updatedAt : ''
+                    trailing: this.updatedAt.length > 0 ? '刷新于 ' + this.updatedAt : '',
+                    wide: this.wide
                   })
                 }
               }
@@ -299,14 +312,15 @@ export struct FeedList {
                 SectionHead({
                   label: '搜索结果',
                   sub: '已加载 ' + this.items.length.toString() + ' 条',
-                  trailing: ''
+                  trailing: '',
+                  wide: this.wide
                 })
               }
             }
 
             LazyForEach(this.rows, (item: PostItem) => {
               ListItem() {
-                PostRow({ item: item }).reuseId('post-row')
+                PostRow({ item: item, wide: this.wide }).reuseId('post-row')
               }
             }, (item: PostItem) => item.id)
 
@@ -348,7 +362,7 @@ export struct FeedList {
     .onAreaChange((_oldArea: Area, newArea: Area) => {
       const width: number = Number(newArea.width);
       if (width > 0) {
-        this.sidePad = Layout.sidePad(width);
+        this.applyLayoutFor(width);
       }
     })
   }
@@ -483,18 +497,39 @@ export struct FeedList {
     Column({ space: 16 }) {
       // 骨架形状与头条卡一致（208 封面 + 三行文字），加载完成时不跳版
       Column() {
-        Row()
+        if (this.wide) {
+          // 宽屏骨架对齐横向头条卡：左 6/11 封面块 + 右 5/11 三行文字
+          Row() {
+            Row()
+              .layoutWeight(6)
+              .height(this.heroH)
+              .backgroundColor(C.raised)
+            Column({ space: 10 }) {
+              Row().width('92%').height(20).backgroundColor(C.raised)
+              Row().width('72%').height(20).backgroundColor(C.raised)
+              Row().width('46%').height(12).backgroundColor(C.raised)
+            }
+            .layoutWeight(5)
+            .alignItems(HorizontalAlign.Start)
+            .justifyContent(FlexAlign.Center)
+            .padding({ left: 24, right: 24, top: 20, bottom: 20 })
+          }
           .width('100%')
-          .height(208)
-          .backgroundColor(C.raised)
-        Column({ space: 8 }) {
-          Row().width('34%').height(10).backgroundColor(C.raised)
-          Row().width('86%').height(17).backgroundColor(C.raised)
-          Row().width('52%').height(10).backgroundColor(C.raised)
+          .alignItems(VerticalAlign.Center)
+        } else {
+          Row()
+            .width('100%')
+            .height(this.heroH)
+            .backgroundColor(C.raised)
+          Column({ space: 8 }) {
+            Row().width('34%').height(10).backgroundColor(C.raised)
+            Row().width('86%').height(17).backgroundColor(C.raised)
+            Row().width('52%').height(10).backgroundColor(C.raised)
+          }
+          .width('100%')
+          .alignItems(HorizontalAlign.Start)
+          .padding({ left: 15, right: 15, top: 14, bottom: 15 })
         }
-        .width('100%')
-        .alignItems(HorizontalAlign.Start)
-        .padding({ left: 15, right: 15, top: 14, bottom: 15 })
       }
       .width('100%')
       .backgroundColor(C.surface)
@@ -505,10 +540,10 @@ export struct FeedList {
 
       // 骨架行数按大屏视口补齐到 5 行：加载态下半屏不再露出整片纯黑地面
       ForEach([1, 2, 3, 4, 5], (i: number) => {
-        Row({ space: 12 }) {
+        Row({ space: this.wide ? 16 : 12 }) {
           Row()
-            .width(64)
-            .height(64)
+            .width(this.wide ? 84 : 64)
+            .height(this.wide ? 84 : 64)
             .backgroundColor(C.raised)
             .borderRadius(C.radiusM)
           Column({ space: 8 }) {

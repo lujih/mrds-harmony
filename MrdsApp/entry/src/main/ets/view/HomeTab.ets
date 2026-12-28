@@ -15,6 +15,8 @@ import { PageMasthead } from './PageMasthead';
 @Component
 export struct HomeTab {
   @State sidePad: number = 0;
+  /** 横屏平板宽屏：刊头放大，与 1040vp 内容宽的信息流对齐 */
+  @State wide: boolean = false;
   onOpenSearch: () => void = () => {
   };
   onOpenChannels: () => void = () => {
@@ -37,7 +39,8 @@ export struct HomeTab {
           PageMasthead({
             title: '每日大赛',
             en: 'DAILY ARENA',
-            sub: Fmt.issueDate() + ' · ' + this.issue()
+            sub: Fmt.issueDate() + ' · ' + this.issue(),
+            wide: this.wide
           })
         }
         .layoutWeight(1)
@@ -74,6 +77,7 @@ export struct HomeTab {
       const width: number = Number(newArea.width);
       if (width > 0) {
         this.sidePad = Layout.sidePad(width);
+        this.wide = Layout.isWide(width);
       }
     })
   }
