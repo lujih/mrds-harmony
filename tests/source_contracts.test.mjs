@@ -95,20 +95,23 @@ const checks = [
     (s) => assert.match(s, /private miniBarTransition: TransitionEffect = TransitionEffect\.asymmetric\(/) && assert.match(s, /TransitionEffect\.OPACITY\.animation\(\{ duration: Motion\.duration\(C\.durEnter\), curve: Curve\.EaseOut \}\)[\s\S]*?TransitionEffect\.translate\(\{ y: 24 \}\)/) && assert.match(s, /TransitionEffect\.OPACITY\.animation\(\{ duration: Motion\.duration\(C\.durExit\), curve: Curve\.EaseIn \}\)[\s\S]*?TransitionEffect\.translate\(\{ y: 18 \}\)/) && assert.match(s, /\.hitTestBehavior\(HitTestMode\.Transparent\)\s*\.transition\(this\.miniBarTransition\)/)],
   ['后台隐私保护：直接上滑进多任务 PAUSED 时启用（排除分屏/自由窗口），HIDDEN 兜底，SHOWN/RESUMED/前台立即关闭系统隐私模式', 'MrdsApp/entry/src/main/ets/entryability/EntryAbility.ets',
     (s) => assert.match(s, /windowStage\.on\('windowStageLifecycleEvent'/) && assert.match(s, /event === window\.WindowStageLifecycleEventType\.PAUSED[\s\S]*?getWindowStatus\(\)[\s\S]*?status !== window\.WindowStatusType\.FLOATING[\s\S]*?status !== window\.WindowStatusType\.SPLIT_SCREEN[\s\S]*?AppStorage\.setOrCreate<boolean>\('showPrivacyMask', true\);[\s\S]*?this\.setPrivacyModeSafely\(true\);/) && assert.match(s, /event === window\.WindowStageLifecycleEventType\.HIDDEN[\s\S]*?AppStorage\.setOrCreate<boolean>\('showPrivacyMask', true\);[\s\S]*?this\.setPrivacyModeSafely\(true\);/) && assert.match(s, /event === window\.WindowStageLifecycleEventType\.SHOWN \|\|[\s\S]*?WindowStageLifecycleEventType\.RESUMED[\s\S]*?AppStorage\.setOrCreate<boolean>\('showPrivacyMask', false\);[\s\S]*?this\.setPrivacyModeSafely\(false\);/) && assert.match(s, /onForeground\(\): void \{[\s\S]*?this\.setPrivacyModeSafely\(false\);/) && assert.match(s, /await win\.setWindowPrivacyMode\(enabled\);/) && assert.match(s, /windowStage\.off\('windowStageLifecycleEvent'\)/) && assert.match(fs.readFileSync(new URL('../MrdsApp/entry/src/main/module.json5', import.meta.url), 'utf8'), /ohos\.permission\.PRIVACY_WINDOW/) && assert.match(fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/common/PrivacyMask.ets', import.meta.url), 'utf8'), /@StorageProp\('showPrivacyMask'\) showPrivacyMask: boolean = false;/) && assert.match(fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/pages/Index.ets', import.meta.url), 'utf8'), /if \(!this\.ageAccepted\) \{\s*this\.ageGate\(\)\s*\}\s*\/\/[^\n]*\n\s*PrivacyMask\(\)/)],
-  ['站点线路种子跟随 2026-12-28 新「回家的路」发布页：v7 路由、国内入口 mrds116.com、新内容后缀与 PoW 重试上限', 'MrdsApp/entry/src/main/ets/net/HttpClient.ets',
+  ['页面规则 v8 与线路配置解耦：线路种子与校验归 RouteConfig，ParserConfig 仅保留列表/详情/搜索选择器', 'MrdsApp/entry/src/main/ets/net/HttpClient.ets',
     (s) => {
       const p = JSON.parse(fs.readFileSync(new URL('../parser.json', import.meta.url), 'utf8'));
-      assert.equal(p.version, 7);
-      assert.equal(p.updatedAt, '2026-12-28');
-      assert.deepEqual(p.routes.homeway, ['https://army.rdsfxgry.cc/ybml.html']);
-      assert.deepEqual(p.routes.canonical, ['https://mrds116.com', 'https://mrds.com']);
-      assert.deepEqual(p.routes.suffixes, ['zolykxbts.cc', 'kkwgwamn.cc', 'sxmddjtxj.cc', 'rdsfxgry.cc', 'drdvdthsg.cc']);
+      assert.equal(p.version, 8);
+      assert.equal(p.updatedAt, '2026-12-29');
+      assert.equal(p.routes, undefined);
       const parser = fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/service/ParserConfig.ets', import.meta.url), 'utf8');
+      const routeConfig = fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/service/RouteConfig.ets', import.meta.url), 'utf8');
       const resolver = fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/service/DomainResolver.ets', import.meta.url), 'utf8');
       const site = fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/common/SiteConfig.ets', import.meta.url), 'utf8');
-      assert.match(parser, /version: 7,[\s\S]*?updatedAt: '2026-12-28'/);
-      assert.match(parser, /homeway: \['https:\/\/army\.rdsfxgry\.cc\/ybml\.html'\],/);
-      assert.match(parser, /suffixes: \['zolykxbts\.cc', 'kkwgwamn\.cc', 'sxmddjtxj\.cc', 'rdsfxgry\.cc', 'drdvdthsg\.cc'\]/);
+      assert.match(parser, /version: 8,[\s\S]*?updatedAt: '2026-12-29'/);
+      assert.doesNotMatch(parser, /RoutesRules|routes:\s*RoutesRules|static isValidRoutes|checkRoutes|checkHttpsUrl/);
+      assert.doesNotMatch(parser, /homeway:|canonical:|suffixes:/);
+      assert.match(routeConfig, /export interface RoutesRules[\s\S]*?homeway: string\[\];[\s\S]*?canonical: string\[\];[\s\S]*?suffixes: string\[\];/);
+      assert.match(routeConfig, /homeway: \['https:\/\/army\.rdsfxgry\.cc\/ybml\.html'\],[\s\S]*?canonical: \['https:\/\/mrds116\.com', 'https:\/\/mrds\.com'\],[\s\S]*?suffixes: \['kkwgwamn\.cc', 'zolykxbts\.cc', 'sxmddjtxj\.cc', 'rdsfxgry\.cc', 'drdvdthsg\.cc'\]/);
+      assert.match(routeConfig, /private static isValidRoutes\(routes: RoutesRules\): boolean/);
+      assert.match(routeConfig, /private static checkHttpsUrl\(raw: string\): boolean/);
       assert.match(resolver, /HOME_WAY: string = 'https:\/\/army\.rdsfxgry\.cc\/ybml\.html'/);
       assert.match(site, /DOMESTIC_LINE: string = 'https:\/\/mrds116\.com'/);
       return assert.match(s, /CHALLENGE_MAX_RETRIES: number = 3;/) && assert.match(s, /challengeRetries >= HttpClient\.CHALLENGE_MAX_RETRIES/);
@@ -131,7 +134,7 @@ const checks = [
         assert.match(ability, /PAUSED\)[\s\S]*?!Store\.privacyProtectEnabled\(\)[\s\S]*?skip paused mask/) &&
         assert.match(ability, /HIDDEN\)[\s\S]*?!Store\.privacyProtectEnabled\(\)[\s\S]*?skip hidden mask/);
     }],
-  ['v1.8.11 体验修正：关于页无 stateStyles 泛白、列表顺序统一、解析规则不假同步、首页无硬编码分类、设置页四组', 'MrdsApp/entry/src/main/ets/pages/AboutPage.ets',
+  ['体验修正与职责拆分：关于页/设置页只读「页面解析规则」、不假同步、列表顺序统一、首页无硬编码分类、设置页四组', 'MrdsApp/entry/src/main/ets/pages/AboutPage.ets',
     (s) => {
       const list = fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/pages/ListPage.ets', import.meta.url), 'utf8');
       const settings = fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/pages/SettingsPage.ets', import.meta.url), 'utf8');
@@ -142,7 +145,11 @@ const checks = [
         assert.match(s, /private releaseRowPress\(\): void/) &&
         assert.ok(list.indexOf("label: '收藏'") > 0 && list.indexOf("label: '收藏'") < list.indexOf("label: '稍后再看'") && list.indexOf("label: '稍后再看'") < list.indexOf("label: '历史'")) &&
         !settings.includes('更新解析规则') && !settings.includes('refreshParser') &&
-        assert.match(settings, /this\.infoRow\('解析规则',[\s\S]*?随应用版本更新/) &&
+        assert.match(settings, /groupLabel\('数据与维护', '本机记录、页面规则与诊断'/) &&
+        assert.match(settings, /this\.infoRow\('页面解析规则',[\s\S]*?列表 \/ 详情 \/ 搜索 · 内置 v[\s\S]*?随应用版本更新/) &&
+        !settings.includes("infoRow('解析规则'") &&
+        assert.match(s, /private pageRuleText\(\): string/) &&
+        assert.match(s, /this\.factCell\(this\.pageRuleText\(\), '页面规则'\)/) &&
         (settings.match(/this\.groupLabel\(/g) || []).length === 4 &&
         assert.match(settings, /groupLabel\('网络与线路'/) && assert.match(settings, /groupLabel\('播放与隐私'/) &&
         assert.match(settings, /groupLabel\('离线与存储'/) && assert.match(settings, /groupLabel\('数据与维护'/) &&

@@ -82,13 +82,16 @@ check('最低客户端版本与内置兜底版本配置正确', () => {
   assert.ok(Number.isInteger(code) && code > 0);
   assert.equal(code, bundleCode, 'SiteConfig.APP_VERSION_CODE 必须与 app.json5 同步');
   assert.ok(config.minClientVersion <= code);
-  assert.match(routeConfig, /version:\s*1,[\s\S]*?routes:\s*DEFAULT_PARSER_RULES\.routes/);
+  assert.match(routeConfig, /version:\s*1,[\s\S]*?routes:\s*\{[\s\S]*?homeway:\s*\['https:\/\/army\.rdsfxgry\.cc\/ybml\.html'\],[\s\S]*?canonical:\s*\['https:\/\/mrds116\.com', 'https:\/\/mrds\.com'\],[\s\S]*?suffixes:\s*\['kkwgwamn\.cc', 'zolykxbts\.cc', 'sxmddjtxj\.cc', 'rdsfxgry\.cc', 'drdvdthsg\.cc'\]/);
   assert.ok(config.version > 1);
   assert.match(routeConfig, /ECC256\|SHA256/);
   assert.match(routeConfig, /verifier\.verify\(dataBlob, signBlob\)/);
   assert.match(routeConfig, /RouteConfig\.source = '缓存'/);
   assert.match(routeConfig, /已保留最后可用配置 v/);
-  assert.match(parser, /static isValidRoutes\(routes: RoutesRules\): boolean/);
+  assert.match(routeConfig, /static sourceName\(source: string\): string/);
+  assert.match(routeConfig, /private static isValidRoutes\(routes: RoutesRules\): boolean/);
+  assert.doesNotMatch(routeConfig, /ParserConfig/);
+  assert.doesNotMatch(parser, /RoutesRules|routes:\s*RoutesRules|static isValidRoutes|checkRoutes|checkHttpsUrl/);
 });
 
 check('远程配置有多个独立 HTTPS 源，旧 Parser 远程刷新保持关闭', () => {

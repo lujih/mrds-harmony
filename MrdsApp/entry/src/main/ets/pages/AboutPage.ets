@@ -64,7 +64,7 @@ export struct AboutPage {
     return this.verCode > 0 ? this.verCode.toString() : '—';
   }
 
-  private parserText(): string {
+  private pageRuleText(): string {
     return 'v' + ParserConfig.version().toString();
   }
 
@@ -338,7 +338,7 @@ export struct AboutPage {
     }
   }
 
-  /** 版本事实条：版本 / 构建号 / 解析规则，三枚真实读数等分 */
+  /** 版本事实条：版本 / 构建号 / 页面规则，三枚真实读数等分 */
   @Builder
   factsRow() {
     Row() {
@@ -346,7 +346,7 @@ export struct AboutPage {
       Row().width(1).height(38).backgroundColor(Light.hairline)
       this.factCell(this.buildText(), '构建号')
       Row().width(1).height(38).backgroundColor(Light.hairline)
-      this.factCell(this.parserText(), '解析规则')
+      this.factCell(this.pageRuleText(), '页面规则')
     }
     .width('100%')
     .alignItems(VerticalAlign.Center)

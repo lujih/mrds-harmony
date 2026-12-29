@@ -434,7 +434,7 @@ export struct SettingsPage {
             .padding({ left: C.pageH + this.sidePad, right: C.pageH + this.sidePad })
 
             // ——— 数据与维护
-            this.groupLabel('数据与维护', '本机记录、解析规则与诊断', false)
+            this.groupLabel('数据与维护', '本机记录、页面规则与诊断', false)
             Column() {
               GlassPanel({ radius: 24 }) {
                 Column() {
@@ -454,9 +454,9 @@ export struct SettingsPage {
                     () => {
                       this.confirmClear('搜索记录', false);
                     })
-                  this.infoRow('解析规则',
-                    () => '内置 v' + ParserConfig.version().toString() + ' · ' + ParserConfig.updatedAt() +
-                      ' · 随应用版本更新',
+                  this.infoRow('页面解析规则',
+                    () => '列表 / 详情 / 搜索 · 内置 v' + ParserConfig.version().toString() + ' · ' +
+                      ParserConfig.updatedAt() + ' · 随应用版本更新',
                     true)
                   this.plainRow('诊断信息',
                     () => '崩溃、卡顿与启动耗时（仅本机）',
@@ -616,7 +616,7 @@ export struct SettingsPage {
     this.currentBase = active.length > 0 ? active : Store.baseUrl();
     const st: RouteStatus = DomainResolver.status();
     const config = RouteConfig.snapshot();
-    this.configLabel = '线路配置 v' + config.version.toString() + ' · ' + config.source;
+    this.configLabel = '线路配置 v' + config.version.toString() + ' · ' + RouteConfig.sourceName(config.source);
     this.routeCache = st.routes;
     if (st.savedAt <= 0) {
       this.routeAge = '未缓存';

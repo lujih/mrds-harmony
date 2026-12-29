@@ -1,6 +1,6 @@
 {
-  "version": 7,
-  "updatedAt": "2026-12-28",
+  "version": 8,
+  "updatedAt": "2026-12-29",
   "list": {
     "title": [
       "<h2[^>]*class=\"[^\"]*post-card-title[^\"]*\"[^>]*>([\\s\\S]*?)</h2>",
@@ -47,21 +47,5 @@
   },
   "search": {
     "next": "class=\"next\"[\\s\\S]{0,120}?href=\"([^\"]+)\""
-  },
-  "routes": {
-    "homeway": [
-      "https://army.rdsfxgry.cc/ybml.html"
-    ],
-    "canonical": [
-      "https://mrds116.com",
-      "https://mrds.com"
-    ],
-    "suffixes": [
-      "zolykxbts.cc",
-      "kkwgwamn.cc",
-      "sxmddjtxj.cc",
-      "rdsfxgry.cc",
-      "drdvdthsg.cc"
-    ]
   }
 }

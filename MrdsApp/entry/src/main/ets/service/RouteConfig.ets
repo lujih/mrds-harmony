@@ -4,7 +4,13 @@ import { util } from '@kit.ArkTS';
 import { cryptoFramework } from '@kit.CryptoArchitectureKit';
 import { SiteConfig } from '../common/SiteConfig';
 import { Fetched, HttpClient } from '../net/HttpClient';
-import { DEFAULT_PARSER_RULES, ParserConfig, RoutesRules } from './ParserConfig';
+
+/** 线路种子：发布页、官方入口与内容域后缀轮换提示。仅由 RouteConfig 管理。 */
+export interface RoutesRules {
+  homeway: string[];
+  canonical: string[];
+  suffixes: string[];
+}
 
 /** 远程线路配置正文；schema 用于后续无破坏升级。 */
 export interface RouteConfigPayload {
@@ -58,7 +64,11 @@ export const DEFAULT_ROUTE_CONFIG_PAYLOAD: RouteConfigPayload = {
   version: 1,
   updatedAt: '2026-12-29',
   minClientVersion: SiteConfig.APP_VERSION_CODE,
-  routes: DEFAULT_PARSER_RULES.routes
+  routes: {
+    homeway: ['https://army.rdsfxgry.cc/ybml.html'],
+    canonical: ['https://mrds116.com', 'https://mrds.com'],
+    suffixes: ['kkwgwamn.cc', 'zolykxbts.cc', 'sxmddjtxj.cc', 'rdsfxgry.cc', 'drdvdthsg.cc']
+  }
 };
 
 /**
@@ -120,6 +130,26 @@ export class RouteConfig {
     out.lastCheckedAt = RouteConfig.lastCheckedAt;
     out.lastError = RouteConfig.lastError;
     return out;
+  }
+
+  /** 设置页用的来源短名称；完整 origin 只写日志与诊断。 */
+  static sourceName(source: string): string {
+    if (source === '内置' || source === '缓存') {
+      return source;
+    }
+    if (source.indexOf('raw.githubusercontent.com') >= 0) {
+      return 'GitHub';
+    }
+    if (source.indexOf('fastly.jsdelivr.net') >= 0) {
+      return 'Fastly';
+    }
+    if (source.indexOf('gcore.jsdelivr.net') >= 0) {
+      return 'Gcore';
+    }
+    if (source.indexOf('cdn.jsdelivr.net') >= 0) {
+      return 'jsDelivr';
+    }
+    return '远程';
   }
 
   static async refresh(force: boolean = false): Promise<RouteConfigRefreshResult> {
@@ -285,13 +315,147 @@ export class RouteConfig {
         typeof payload.updatedAt !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(payload.updatedAt) ||
         typeof payload.minClientVersion !== 'number' || !Number.isInteger(payload.minClientVersion) ||
         payload.minClientVersion < 0 || payload.routes === undefined || payload.routes === null ||
-        !ParserConfig.isValidRoutes(payload.routes)) {
+        !RouteConfig.isValidRoutes(payload.routes)) {
         return null;
       }
       return payload;
     } catch (e) {
       return null;
     }
+  }
+
+  /** 严格校验线路种子：数量、HTTPS 地址与主机名后缀均受限。 */
+  private static isValidRoutes(routes: RoutesRules): boolean {
+    if (routes === undefined || routes === null) {
+      return false;
+    }
+    if (!(routes.homeway instanceof Array) || routes.homeway.length === 0 || routes.homeway.length > 3 ||
+      !(routes.canonical instanceof Array) || routes.canonical.length === 0 || routes.canonical.length > 5 ||
+      !(routes.suffixes instanceof Array) || routes.suffixes.length === 0 || routes.suffixes.length > 5) {
+      return false;
+    }
+    for (let i = 0; i < routes.homeway.length; i++) {
+      if (!RouteConfig.checkHttpsUrl(routes.homeway[i])) {
+        return false;
+      }
+    }
+    for (let i = 0; i < routes.canonical.length; i++) {
+      if (!RouteConfig.checkHttpsUrl(routes.canonical[i])) {
+        return false;
+      }
+    }
+    for (let i = 0; i < routes.suffixes.length; i++) {
+      if (!RouteConfig.checkHostSuffix(routes.suffixes[i])) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  private static checkHostSuffix(value: string): boolean {
+    if (typeof value !== 'string' || value.length < 4 || value.length > 40 ||
+      new RegExp('\\s').test(value) || value.indexOf('@') >= 0 || value.indexOf('/') >= 0 ||
+      value.indexOf(':') >= 0) {
+      return false;
+    }
+    return new RegExp('^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?' +
+      '(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$').test(value);
+  }
+
+  /** 仅允许公网可用的 HTTPS 地址；拒绝内网、回环、用户信息与异常端口。 */
+  private static checkHttpsUrl(raw: string): boolean {
+    if (typeof raw !== 'string' || raw.length < 12 || raw.length > 512 ||
+      new RegExp('[\\s\\\\]').test(raw)) {
+      return false;
+    }
+    const m = new RegExp('^https://([^/?#]+)(?:[/?#][\\s\\S]*)?$').exec(raw);
+    if (m === null) {
+      return false;
+    }
+    const authority: string = m[1];
+    if (authority.length === 0 || authority.length > 255 || authority.indexOf('@') >= 0 ||
+      authority.startsWith('[')) {
+      return false;
+    }
+    let host: string = authority;
+    const colon: number = authority.lastIndexOf(':');
+    if (colon >= 0) {
+      if (authority.indexOf(':') !== colon) {
+        return false;
+      }
+      const portText: string = authority.substring(colon + 1);
+      if (!new RegExp('^\\d{1,5}$').test(portText)) {
+        return false;
+      }
+      const port: number = parseInt(portText, 10);
+      if (port < 1 || port > 65535) {
+        return false;
+      }
+      host = authority.substring(0, colon);
+    }
+    host = host.toLowerCase();
+    if (host.length === 0 || host.length > 253 || host.endsWith('.')) {
+      return false;
+    }
+    const hostPattern: RegExp = new RegExp(
+      '^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?' +
+      '(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$');
+    if (!hostPattern.test(host)) {
+      return false;
+    }
+    if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') ||
+      host.endsWith('.internal') || host.endsWith('.home.arpa')) {
+      return false;
+    }
+    const labels: string[] = host.split('.');
+    let allNumeric: boolean = true;
+    for (let i = 0; i < labels.length; i++) {
+      if (!new RegExp('^\\d+$').test(labels[i])) {
+        allNumeric = false;
+        break;
+      }
+    }
+    if (!allNumeric) {
+      return true;
+    }
+    if (labels.length !== 4) {
+      return false;
+    }
+    const octets: number[] = [];
+    for (let i = 0; i < labels.length; i++) {
+      if (labels[i].length > 1 && labels[i].startsWith('0')) {
+        return false;
+      }
+      const n: number = parseInt(labels[i], 10);
+      if (n < 0 || n > 255) {
+        return false;
+      }
+      octets.push(n);
+    }
+    const a: number = octets[0];
+    const b: number = octets[1];
+    if (a === 0 || a === 10 || a === 127 || a >= 224) {
+      return false;
+    }
+    if (a === 100 && b >= 64 && b <= 127) {
+      return false;
+    }
+    if (a === 169 && b === 254) {
+      return false;
+    }
+    if (a === 172 && b >= 16 && b <= 31) {
+      return false;
+    }
+    if (a === 192 && (b === 168 || (b === 0 && (octets[2] === 0 || octets[2] === 2)))) {
+      return false;
+    }
+    if (a === 198 && (b === 18 || b === 19 || (b === 51 && octets[2] === 100))) {
+      return false;
+    }
+    if (a === 203 && b === 0 && octets[2] === 113) {
+      return false;
+    }
+    return true;
   }
 
   /** 标准/URL 安全 Base64 解码；格式不合法时返回 null。 */

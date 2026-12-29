@@ -1,4 +1,4 @@
-// parser.json 规则一致性测试：结构、正则可编译、默认规则完整。
+// parser.json 页面解析规则测试：结构、正则可编译、默认规则完整；线路种子不属于本文件。
 import assert from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -20,8 +20,9 @@ const check = (name, fn) => {
 
 console.log('parser rules');
 check('version / updatedAt', () => {
-  assert.ok(Number.isInteger(rules.version) && rules.version >= 1);
-  assert.match(rules.updatedAt, /^\d{4}-\d{2}-\d{2}$/);
+  assert.equal(rules.version, 8);
+  assert.equal(rules.updatedAt, '2026-12-29');
+  assert.deepEqual(Object.keys(rules).sort(), ['detail', 'list', 'search', 'updatedAt', 'version']);
 });
 check('list rules', () => {
   for (const key of ['title', 'cover']) {
@@ -43,11 +44,7 @@ check('detail rules', () => {
   }
 });
 check('search next rule', () => new RegExp(rules.search.next));
-check('routes rules', () => {
-  assert.ok(Array.isArray(rules.routes.homeway) && rules.routes.homeway.length > 0);
-  assert.ok(Array.isArray(rules.routes.canonical) && rules.routes.canonical.length > 0);
-  assert.ok(Array.isArray(rules.routes.suffixes) && rules.routes.suffixes.length > 0);
-});
+check('线路种子已迁出页面规则', () => assert.equal(rules.routes, undefined));
 
 console.log('');
 if (failed > 0) {

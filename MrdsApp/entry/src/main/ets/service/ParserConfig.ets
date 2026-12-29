@@ -3,7 +3,7 @@ import { common } from '@kit.AbilityKit';
 import { SiteConfig } from '../common/SiteConfig';
 import { Fetched, HttpClient } from '../net/HttpClient';
 
-/** 列表页可远程覆盖的解析规则（正则，单/多候选） */
+/** 列表页解析规则（仅页面 DOM 选择器，正则单/多候选） */
 export interface ListRules {
   title: string[];
   cover: string[];
@@ -28,24 +28,17 @@ export interface SearchRules {
   next: string;
 }
 
-export interface RoutesRules {
-  homeway: string[];
-  canonical: string[];
-  suffixes: string[];
-}
-
 export interface ParserRules {
   version: number;
   updatedAt: string;
   list: ListRules;
   detail: DetailRules;
   search: SearchRules;
-  routes: RoutesRules;
 }
 
 export const DEFAULT_PARSER_RULES: ParserRules = {
-  version: 7,
-  updatedAt: '2026-12-28',
+  version: 8,
+  updatedAt: '2026-12-29',
   list: {
     title: [
       '<h2[^>]*class="[^"]*post-card-title[^"]*"[^>]*>([\\s\\S]*?)</h2>',
@@ -78,19 +71,15 @@ export const DEFAULT_PARSER_RULES: ParserRules = {
   },
   search: {
     next: 'class="next"[\\s\\S]{0,120}?href="([^"]+)"'
-  },
-  routes: {
-    homeway: ['https://army.rdsfxgry.cc/ybml.html'],
-    canonical: ['https://mrds116.com', 'https://mrds.com'],
-    suffixes: ['zolykxbts.cc', 'kkwgwamn.cc', 'sxmddjtxj.cc', 'rdsfxgry.cc', 'drdvdthsg.cc']
   }
 };
 
 /**
- * 远程解析规则：
+ * 页面解析规则（列表 / 详情 / 搜索）：
  * - 内置 DEFAULT_PARSER_RULES 永远可用；
  * - 启动时读取本地缓存，再异步拉取仓库根 parser.json；
  * - 校验失败/网络失败时保留旧规则，保证不会因配置错误白屏。
+ * - 不承载线路种子；发布页、官方入口与内容后缀统一由 RouteConfig 管理。
  */
 export class ParserConfig {
   private static pref: preferences.Preferences | null = null;
@@ -129,15 +118,6 @@ export class ParserConfig {
     return ParserConfig.rules.updatedAt;
   }
 
-  static routes(): RoutesRules {
-    return ParserConfig.rules.routes;
-  }
-
-  /** 供 RouteConfig 复用的严格线路规则校验。 */
-  static isValidRoutes(routes: RoutesRules): boolean {
-    return ParserConfig.checkRoutes(routes);
-  }
-
   /** 拉取远端 parser.json；返回是否成功应用新规则 */
   static async refresh(): Promise<boolean> {
     const urls: string[] = SiteConfig.parserUrls();
@@ -174,9 +154,6 @@ export class ParserConfig {
         !ParserConfig.checkSearch(obj.search)) {
         return null;
       }
-      if (obj.routes === undefined || obj.routes === null || !ParserConfig.checkRoutes(obj.routes)) {
-        obj.routes = DEFAULT_PARSER_RULES.routes;
-      }
       if (obj.version === undefined || isNaN(obj.version)) {
         obj.version = 1;
       }
@@ -212,138 +189,6 @@ export class ParserConfig {
 
   private static checkSearch(r: SearchRules): boolean {
     return ParserConfig.checkPattern(r.next);
-  }
-
-  private static checkRoutes(r: RoutesRules): boolean {
-    if (r === undefined || r === null) {
-      return false;
-    }
-    if (!(r.homeway instanceof Array) || r.homeway.length === 0 || r.homeway.length > 3 ||
-      !(r.canonical instanceof Array) || r.canonical.length === 0 || r.canonical.length > 5 ||
-      !(r.suffixes instanceof Array) || r.suffixes.length === 0 || r.suffixes.length > 5) {
-      return false;
-    }
-    for (let i = 0; i < r.homeway.length; i++) {
-      if (!ParserConfig.checkHttpsUrl(r.homeway[i])) {
-        return false;
-      }
-    }
-    for (let i = 0; i < r.canonical.length; i++) {
-      if (!ParserConfig.checkHttpsUrl(r.canonical[i])) {
-        return false;
-      }
-    }
-    for (let i = 0; i < r.suffixes.length; i++) {
-      if (!ParserConfig.checkHostSuffix(r.suffixes[i])) {
-        return false;
-      }
-    }
-    return true;
-  }
-
-  private static checkHostSuffix(value: string): boolean {
-    if (typeof value !== 'string' || value.length < 4 || value.length > 40 ||
-      new RegExp('\\s').test(value) || value.indexOf('@') >= 0 || value.indexOf('/') >= 0 ||
-      value.indexOf(':') >= 0) {
-      return false;
-    }
-    return new RegExp('^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?' +
-      '(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$').test(value);
-  }
-
-  private static checkHttpsUrl(raw: string): boolean {
-    if (typeof raw !== 'string' || raw.length < 12 || raw.length > 512 ||
-      new RegExp('[\\s\\\\]').test(raw)) {
-      return false;
-    }
-    const m = new RegExp('^https://([^/?#]+)(?:[/?#][\\s\\S]*)?$').exec(raw);
-    if (m === null) {
-      return false;
-    }
-    const authority: string = m[1];
-    if (authority.length === 0 || authority.length > 255 || authority.indexOf('@') >= 0 ||
-      authority.startsWith('[')) {
-      return false;
-    }
-    let host: string = authority;
-    const colon: number = authority.lastIndexOf(':');
-    if (colon >= 0) {
-      if (authority.indexOf(':') !== colon) {
-        return false;
-      }
-      const portText: string = authority.substring(colon + 1);
-      if (!new RegExp('^\\d{1,5}$').test(portText)) {
-        return false;
-      }
-      const port: number = parseInt(portText, 10);
-      if (port < 1 || port > 65535) {
-        return false;
-      }
-      host = authority.substring(0, colon);
-    }
-    host = host.toLowerCase();
-    if (host.length === 0 || host.length > 253 || host.endsWith('.')) {
-      return false;
-    }
-    const hostPattern: RegExp = new RegExp(
-      '^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?' +
-      '(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$');
-    if (!hostPattern.test(host)) {
-      return false;
-    }
-    if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') ||
-      host.endsWith('.internal') || host.endsWith('.home.arpa')) {
-      return false;
-    }
-    const labels: string[] = host.split('.');
-    let allNumeric: boolean = true;
-    for (let i = 0; i < labels.length; i++) {
-      if (!new RegExp('^\\d+$').test(labels[i])) {
-        allNumeric = false;
-        break;
-      }
-    }
-    if (!allNumeric) {
-      return true;
-    }
-    if (labels.length !== 4) {
-      return false;
-    }
-    const octets: number[] = [];
-    for (let i = 0; i < labels.length; i++) {
-      if (labels[i].length > 1 && labels[i].startsWith('0')) {
-        return false;
-      }
-      const n: number = parseInt(labels[i], 10);
-      if (n < 0 || n > 255) {
-        return false;
-      }
-      octets.push(n);
-    }
-    const a: number = octets[0];
-    const b: number = octets[1];
-    if (a === 0 || a === 10 || a === 127 || a >= 224) {
-      return false;
-    }
-    if (a === 100 && b >= 64 && b <= 127) {
-      return false;
-    }
-    if (a === 169 && b === 254) {
-      return false;
-    }
-    if (a === 172 && b >= 16 && b <= 31) {
-      return false;
-    }
-    if (a === 192 && (b === 168 || (b === 0 && (octets[2] === 0 || octets[2] === 2)))) {
-      return false;
-    }
-    if (a === 198 && (b === 18 || b === 19 || (b === 51 && octets[2] === 100))) {
-      return false;
-    }
-    if (a === 203 && b === 0 && octets[2] === 113) {
-      return false;
-    }
-    return true;
   }
 
   private static checkPatterns(list: string[], max: number): boolean {
