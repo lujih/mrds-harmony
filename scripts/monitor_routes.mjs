@@ -9,7 +9,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const UA = 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/124.0 Mobile Safari/537.36 MrdsHarmony/1.2';
 const cookies = new Map();
-const DEFAULT_MIN_CLIENT_VERSION = 1000037;
+const DEFAULT_MIN_CLIENT_VERSION = 1000038;
 const REFRESH_AFTER_SEC = 600;
 const MAX_TARGETS = 8;
 

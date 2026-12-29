@@ -12,7 +12,7 @@ export class SiteConfig {
   static readonly OFFICIAL_LINES: string[] = [SiteConfig.DOMESTIC_LINE, SiteConfig.OVERSEAS_LINE];
   static readonly DEFAULT_BASE: string = SiteConfig.DOMESTIC_LINE;
   /** 与 AppScope/app.json5 的 versionCode 保持一致；远程配置据此判断最低客户端版本。 */
-  static readonly APP_VERSION_CODE: number = 1000037;
+  static readonly APP_VERSION_CODE: number = 1000038;
 
   /** 离线视频下载暂时搁置：关闭入口与后台任务 */
   static readonly DOWNLOAD_ENABLED: boolean = true;
@@ -59,5 +59,5 @@ export class SiteConfig {
 
   static readonly CHANNEL_PARSER_URL: string = '';
 
-  static readonly APP_VERSION: string = '1.9.0';
+  static readonly APP_VERSION: string = '1.9.1';
 }

@@ -2,7 +2,7 @@
 import assert from 'node:assert';
 import { createHash, createPublicKey, verify } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   buildSnapshotPayload, isContentPage, loadPreviousPayload, parseReleaseLines,
@@ -10,7 +10,8 @@ import {
 } from '../scripts/monitor_routes.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const read = (path) => readFileSync(join(root, path), 'utf8');
+const resolvePath = (path) => isAbsolute(path) ? path : join(root, path);
+const read = (path) => readFileSync(resolvePath(path), 'utf8');
 let failed = 0;
 const check = (name, fn) => {
   try {
@@ -156,7 +157,7 @@ check('候选池生成器：首次发布、未变化不递增、变化递增且�
     domestic: { entry: 'https://entry.example.com', targets: [] },
     overseas: { entry: 'https://overseas.example.com', targets: [] }
   }), /拒绝生成空快照/);
-  assert.equal(loadPreviousPayload(join(root, envelopePath)).schema, 2);
+  assert.equal(loadPreviousPayload(resolvePath(envelopePath)).schema, 2);
 });
 
 check('发布页解析、真实内容校验与 PoW 求解器可离线测试', () => {

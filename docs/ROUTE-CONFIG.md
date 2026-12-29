@@ -58,7 +58,7 @@ route-data 分支的 routes.json（每次变化才提交；Git 历史可回滚�
   "sequence": 1,
   "generatedAt": "2026-12-29T15:21:44.274Z",
   "refreshAfterSec": 600,
-  "minClientVersion": 1000037,
+  "minClientVersion": 1000038,
   "routes": [
     {
       "role": "domestic",
