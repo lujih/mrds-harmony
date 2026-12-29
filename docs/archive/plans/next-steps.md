@@ -6,7 +6,7 @@
 ## 已完成（截至 1.6.11）
 
 - 视频页签整体移除（2026-12-10），底栏收敛为首页/频道/搜索/我的四页签。
-- 播放器按华为四篇官方文档全量对齐：见 [avplayer-checklist.md](avplayer-checklist.md)。
+- 播放器按华为四篇官方文档全量对齐：见 [avplayer-checklist.md](../design-history/avplayer-checklist.md)。
 - 评论对接站点评论系统（拉取/提交/楼中楼）；我的页重设计；服务层拆分（Feed/Comment/Interaction 已随页签移除，Store/FeedService/CommentService/SiteService 分工见 architecture-audit）。
 
 ## 下一步（按投入产出排序）

@@ -48,4 +48,4 @@
 
 - 回环服务按 64KB 流式发送文件，并限制同时响应数为 4，避免播放器并行预取时服务端整片驻留。
 - 离线播放设置 `preferredBufferDuration=10s` 的播放策略；实测不改变该条目峰值，但作为缓冲上限保留。
-- 下载/播放链路的其他修复见 [DOWNLOAD-REDESIGN-1.8.6.md](DOWNLOAD-REDESIGN-1.8.6.md)。
+- 下载/播放链路的其他修复见 [DOWNLOAD-REDESIGN-1.8.6.md](../releases/DOWNLOAD-REDESIGN-1.8.6.md)。

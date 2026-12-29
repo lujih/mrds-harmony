@@ -81,7 +81,7 @@ npm test                    # 只跑解析测试
 
 ### 14.3 播放组件（官方 UIVideo）
 
-播放由官方 `@hw-agconnect/ui-video`（源码模块 `ui_video`，依赖 `ui_base`）承担：组件内含 AVPlayer 状态机、进度条、播放/暂停、倍速、锁定、音量亮度手势与横屏全屏。宿主 `pages/PlayerPage.ets` 只负责装 `IVideoData`、断点续播、进度回写、返回拦截与退出清理。完整接线见 [avplayer-checklist.md](../avplayer-checklist.md)。
+播放由官方 `@hw-agconnect/ui-video`（源码模块 `ui_video`，依赖 `ui_base`）承担：组件内含 AVPlayer 状态机、进度条、播放/暂停、倍速、锁定、音量亮度手势与横屏全屏。宿主 `pages/PlayerPage.ets` 只负责装 `IVideoData`、断点续播、进度回写、返回拦截与退出清理。完整接线见 [avplayer-checklist.md](../design-history/avplayer-checklist.md)。
 
 历次自研播放层（`PlayerEngine`/`AvController`/`AvPlayerController`+`NativeVideo`/`IjkPlayerController`+`IjkVideo`）均已删除，不再保留引擎替换点。
 

@@ -70,6 +70,6 @@
 
 - 视频流已整体移除：删除 `VideoTab` 及其 Stage/Overlay/右栏/顶部页签/LegacyFlowStage、点赞关注 `InteractionStore`、官方 shortvideo 样例与 gsy 依赖；底栏收敛为 首页/频道/搜索/我的。
 - 服务分工：`Store`（收藏/历史/稍后/线路/偏好）、`FeedService`（列表流）、`CommentService`（站点评论）、`SiteService`（详情/线路会话）、`DomainResolver`。
-- 播放器：官方 **UIVideo**（`ui_video` 源码模块，AVPlayer 内核）+ `pages/PlayerPage.ets` 宿主（续播/进度回写/返回与沉浸恢复）。对照表见 [avplayer-checklist.md](avplayer-checklist.md)。
+- 播放器：官方 **UIVideo**（`ui_video` 源码模块，AVPlayer 内核）+ `pages/PlayerPage.ets` 宿主（续播/进度回写/返回与沉浸恢复）。对照表见 [avplayer-checklist.md](../design-history/avplayer-checklist.md)。
 - 详情页已组件化：DetailVideo/Header/ActionBar/Body/GalleryStrip/Related/Comments；评论 List+LazyForEach+@Reusable。
 - 质量门禁：`npm test`（解析/发布/评论契约/版本一致性）+ `devecocli check lint`（0 Error）。

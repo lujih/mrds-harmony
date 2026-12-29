@@ -134,7 +134,7 @@ node "D:/Open Design/resources/app/prebundled/daemon/daemon-cli.mjs" lint design
 
 ### 15.8 迁移到官方 HdsNavigation（v2.3）
 
-> 方案与验收记录见 [docs/hds-navigation-migration.md](../hds-navigation-migration.md)。
+> 方案与验收记录见 [docs/hds-navigation-migration.md](../design-history/hds-navigation-migration.md)。
 
 **结构**：`Index` 现在是 `HdsNavigation(pageStack)` 根容器（隐藏自带标题栏，保留自绘刊头），四个页签仍是 `HdsTabs`；
 `detail / category / list / settings / player` 五个页面经 `resources/base/profile/router_map.json` 注册为 `HdsNavDestination`，由系统按 name 懒加载。

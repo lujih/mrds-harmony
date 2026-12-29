@@ -12,6 +12,7 @@ node tests/comments_contract.test.mjs
 node tests/version_consistency.test.mjs
 node tests/source_contracts.test.mjs
 node tests/release_guards.test.mjs
+node tests/docs_links.test.mjs
 
 if ! command -v devecocli >/dev/null 2>&1; then
   echo "devecocli not found: HarmonyOS check/build is required, failing instead of skipping" >&2

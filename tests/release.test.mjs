@@ -39,7 +39,7 @@ check('privacy route registered', () => {
   assert.ok(route, 'privacy route missing');
   assert.strictEqual(route.buildFunction, 'PrivacyBuilder');
 });
-check('distribution docs exist', () => assert.ok(existsSync(join(root, 'docs/distribution.md'))));
+check('release docs exist', () => assert.ok(existsSync(join(root, 'docs/RELEASE.md'))));
 check('release script exists', () => assert.ok(existsSync(join(root, 'scripts/release.sh'))));
 
 check('in-app update: public GitHub Releases via dedicated service', () => {

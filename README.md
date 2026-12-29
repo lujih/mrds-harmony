@@ -116,7 +116,9 @@ npm test
 ├── tests/                        Node 解析/发布/更新检查测试与合成 fixtures
 ├── tools/                        UI 令牌门禁与爬虫辅助
 ├── docs/                         设计、测试、发布与审查记录
-├── parser.json                   默认解析规则（与源码常量对齐）
+├── parser.json                   页面解析规则（列表/详情/搜索，与源码常量对齐；不含线路）
+├── route-config.json             线路配置真源（发布页 / 官方入口 / 内容后缀）
+├── routes.json                   远程线路配置签名信封
 ├── version.json                  当前发行元数据
 └── package.json
 ```
@@ -137,10 +139,10 @@ npm test
 - [CHANGELOG.md](CHANGELOG.md)：版本变更
 - [docs/README.md](docs/README.md)：文档索引
 - [docs/RELEASE.md](docs/RELEASE.md)：发布流程与资产策略
-- [docs/TESTING.md](docs/TESTING.md)：测试矩阵与门禁
+- [docs/TESTING.md](docs/TESTING.md)：当前测试入口、ArkTS/真机门禁与已知缺口
 - [docs/ROUTE-CONFIG.md](docs/ROUTE-CONFIG.md)：线路远程配置、签名、同步自愈与自动监测
-- [docs/notes/engineering.md](docs/notes/engineering.md)：工程笔记
-- 1.8.6 专题：[沉浸光感](docs/IMMERSIVE-MATERIAL-1.8.6.md) · [API 20 兼容](docs/COMPAT-API20-1.8.6.md) · [下载中心重构](docs/DOWNLOAD-REDESIGN-1.8.6.md)
+- [docs/PERF-OPTIMIZATION-PLAN-2026-12-27.md](docs/PERF-OPTIMIZATION-PLAN-2026-12-27.md)：性能优化计划与冻结门槛
+- [docs/archive/README.md](docs/archive/README.md)：历史版本、旧审查、历史计划与设计调研归档
 
 ## 致谢
 

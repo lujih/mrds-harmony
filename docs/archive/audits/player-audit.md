@@ -16,7 +16,7 @@
 | 详情内联 | `pages/DetailPage.ets` | 内联 `IjkVideo` + 全屏入口（控制条钮 → player 页，startMs 续播交接） |
 | 全屏页 | `pages/PlayerPage.ets` | 沉浸放映、片源比例旋转、退出钮回详情 |
 
-旧 AVPlayer 链路（`AvPlayerController`/`NativeVideo`/`PlayerControlAutoHide`/`AvSessionPlayerService`）已于 2026-12-13 整体删除；对照细节见 [avplayer-checklist.md](avplayer-checklist.md)。
+旧 AVPlayer 链路（`AvPlayerController`/`NativeVideo`/`PlayerControlAutoHide`/`AvSessionPlayerService`）已于 2026-12-13 整体删除；对照细节见 [avplayer-checklist.md](../design-history/avplayer-checklist.md)。
 
 ## 已确认问题
 

@@ -135,5 +135,5 @@ devecocli check compat --source-version "HarmonyOS_6.1.0(23)_Release" --target-v
 ## 9. 用户决策后的整改追踪（2026-12-18 深夜）
 
 - **产品决策**：用户明确要求向下兼容；应用注定不上架商店，不配置正式发布证书/profile、不产出商店签名包。审查报告中“正式发布证书/profile”不再作为本项目门槛，继续使用debugKey调试证书的独立release HAP自发行。
-- **已整改**：compatibleSdkVersion降至`6.0.0(20)`，target保持`26.0.0`；debug manifest实测minAPI60000020/target260000026。增加API20基础HDS页签降级、API23悬浮材质守卫、API26 uiMaterial守卫、API26 AVDownloader守卫、旧设备亮度保持跟随系统降级；source contracts36项，ArkTS exit0/9权限提醒，API26 Mate60真机新debug包启动正常且API26材质分支保持。详见 [COMPAT-API20-1.8.6.md](COMPAT-API20-1.8.6.md)。
+- **已整改**：compatibleSdkVersion降至`6.0.0(20)`，target保持`26.0.0`；debug manifest实测minAPI60000020/target260000026。增加API20基础HDS页签降级、API23悬浮材质守卫、API26 uiMaterial守卫、API26 AVDownloader守卫、旧设备亮度保持跟随系统降级；source contracts36项，ArkTS exit0/9权限提醒，API26 Mate60真机新debug包启动正常且API26材质分支保持。详见 [COMPAT-API20-1.8.6.md](../releases/COMPAT-API20-1.8.6.md)。
 - **仍待外部条件**：API20~25老设备/云调试实跑（当前仅API26设备，旧分支只编译和静态验证）；正式Release工具链（当前Studio26.0.1.290/SDK26.0.1.120 Beta1/CLI latest1.3.14-alpha，无可用升级包）；profiler质量数据（独立CLT未配置，profiler命令被环境拒绝）。不得将这些尚未验证项写成通过。

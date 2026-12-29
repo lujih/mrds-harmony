@@ -6,7 +6,7 @@
 
 ### 16.1 渠道结论
 
-该类内容无法上架 AppGallery，现实路径是**官网/网盘侧载**（企业内部分发需企业证书）。完整手册见 [docs/distribution.md](../distribution.md)。
+该类内容无法上架 AppGallery，现实路径是**官网/网盘侧载**（企业内部分发需企业证书）。完整手册见 [docs/distribution.md](../../RELEASE.md)。
 
 ### 16.2 发布链路
 
@@ -31,7 +31,7 @@ SIGNING_CONFIG=default_release SIGNING_TYPE="release（正式分发）" bash scr
 - 当前仓库仅 debug 签名（仅已注册调试设备可安装），签名配置不入库；
 - release 签名：`devecocli auth login --no-prompt` → `devecocli signature generate --type release` → 用 `SIGNING_CONFIG=default_release` 出包；
 - 更新：部署 `dist/version.json` 后，应用「设置 → 检查更新」按 **GitHub Release → raw → jsDelivr → GitLab 兜底** 顺序拉取，比较 versionCode；新版本跳下载页覆盖安装（同签名保留数据）。
-- GitHub 发布：`gh auth login` → `.\scripts\publish_github.ps1 -Repo owner/repo`，脚本写入仓库地址、构建并创建 Release（含 `mrds-latest.hap` 固定名）。详见 [docs/distribution.md](../distribution.md) 第 8 节。
+- GitHub 发布：`gh auth login` → `.\scripts\publish_github.ps1 -Repo owner/repo`，脚本写入仓库地址、构建并创建 Release（含 `mrds-latest.hap` 固定名）。详见 [docs/distribution.md](../../RELEASE.md) 第 8 节。
 
 ### 16.4 隐私与合规
 
@@ -77,4 +77,4 @@ SIGNING_CONFIG=default_release SIGNING_TYPE="release（正式分发）" bash scr
 
 ## 18. 视频页签（已移除，2026-12-10）
 
-曾有一页旧竖滑视频流（关注/推荐页签 + 右栏行動 + 评论/分享半屏）。2026-12-10 整体移除：底栏收敛为首页/频道/搜索/我的，`VideoTab` 及其子组件（Stage/Overlay/右栏/顶部页签/LegacyFlowStage）、点赞关注存储 `InteractionStore` 与短视频样例目录全部删除。视频播放收敛为一条路径：详情页只留播放按钮与续播条，播放发生在全屏页 `PlayerPage`（官方 UIVideo 组件，详见 [avplayer-checklist.md](../avplayer-checklist.md)）。站内评论改由详情页评论区与视频流之外的 `CommentService` 对接站点评论接口。
+曾有一页旧竖滑视频流（关注/推荐页签 + 右栏行動 + 评论/分享半屏）。2026-12-10 整体移除：底栏收敛为首页/频道/搜索/我的，`VideoTab` 及其子组件（Stage/Overlay/右栏/顶部页签/LegacyFlowStage）、点赞关注存储 `InteractionStore` 与短视频样例目录全部删除。视频播放收敛为一条路径：详情页只留播放按钮与续播条，播放发生在全屏页 `PlayerPage`（官方 UIVideo 组件，详见 [avplayer-checklist.md](../design-history/avplayer-checklist.md)）。站内评论改由详情页评论区与视频流之外的 `CommentService` 对接站点评论接口。

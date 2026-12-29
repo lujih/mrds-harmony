@@ -67,7 +67,7 @@
 ## 3. 仍需真机/后续（未宣称完成）
 
 1. **真机/模拟器已执行首轮，尚未覆盖全矩阵**：HUAWEI Mate 60 Pro（API 26 Release）已通过升级安装、保留数据冷启动、首页/长列表、详情、播放器起播/续播、横屏全屏、返回退全屏、退页沉浸恢复、后台系统暂停（AVPlayer paused）、我的/设置等；记录见 [DEVICE-TEST-1.7.0.md](DEVICE-TEST-1.7.0.md)。仍需验证：全新安装/18+ 门、真实来电/媒体抢占 `audioInterrupt`、连续重入 20 次、完播重进、低内存 PixelMap 回收、离线取消/重试、评论/收藏跨重启、搜索提交、平板/折叠与正式 release 包。当前真机包为本机 1.7.0 debug signed（sha `90191768…`）。
-2. **正式商店/发布证书**：已生成 release 模式 HAP 并发布 v1.7.0 GitHub Release，但用的是维护者调试证书（profile 类型 debug），未取得正式商店证书；release 混淆三模块仍 `enable=false`；后续正式签名发布按 [../RELEASE.md](../RELEASE.md) 执行。
+2. **正式商店/发布证书**：已生成 release 模式 HAP 并发布 v1.7.0 GitHub Release，但用的是维护者调试证书（profile 类型 debug），未取得正式商店证书；release 混淆三模块仍 `enable=false`；后续正式签名发布按 [../RELEASE.md](../../../RELEASE.md) 执行。
 3. **HTTP**：系统自动重定向下 `Fetched.url` 仍可能是原请求地址（已用 canonical/og:url 修正内容页 activeBase）；`RequestBudget` 的 destroy 时机/错误码需真机验证；远端规则版本单调/签名/信任域/worker 预算未做。
 4. **分页模型**：Feed 仍按模板请求下页，`PageResult` 无 next 游标字段；当站点 next 与模板不同时仅 `hasMore` 准确，未真正跟随任意 next。
 5. **架构重构未全做**：DetailPage/SettingsPage 仍千行级；`SiteSession` 单一真源、组件 ActionButton/ToggleRow、全页响应式/左右挖孔、条件顶栏模糊、字体缩放/48vp 热区等未完成；历史 UI lint 债 167 处仍在基线中。

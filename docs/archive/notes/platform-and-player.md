@@ -114,7 +114,7 @@ Stack({ alignContent: Alignment.Bottom }) {
 
 ## 7. 播放器（v1.6.11，官方 UIVideo）
 
-播放组件为官方 `@hw-agconnect/ui-video`（源码模块 `ui_video`），宿主 `pages/PlayerPage.ets`（详见 [avplayer-checklist.md](../avplayer-checklist.md)）：
+播放组件为官方 `@hw-agconnect/ui-video`（源码模块 `ui_video`），宿主 `pages/PlayerPage.ets`（详见 [avplayer-checklist.md](../design-history/avplayer-checklist.md)）：
 
 | 能力 | 实现 |
 | --- | --- |
@@ -130,9 +130,9 @@ Stack({ alignContent: Alignment.Bottom }) {
 - 仓库 `dex2oat/mpv` 是 **upstream mpv + HarmonyOS 视频输出后端**：新增 `video/out/ohos_common.c`、`video/out/opengl/context_ohos.c`、`video/out/vulkan/context_ohos.c`，README 注明被 HarmonyOS 播放器 **HosPlayer** 使用；
 - 它不是一个可直接依赖的 ArkTS/HAR 库：要落地需交叉编译 FFmpeg + mpv 为 `libmpv.so`，再通过 NAPI 封装命令/事件，并用 `XComponent` 的 `OHNativeWindow` 作为 `--wid` 输出目标；
 - 收益：格式/字幕/音轨/硬解更全（mkv、ass、多音轨等）；成本：工具链与构建流水线、包体增加、功耗与 HDR 适配、以及与现有 AVPlayer 播放页的引擎抽象；
-- 结论（2026-12-14 最终）：播放内核为官方 **UIVideo**（@hw-agconnect/ui-video，AVPlayer 内核 + 完整播控）。mpv 不接（交叉编译成本不抵收益，见 [player-cores.md](../player-cores.md)）；GSY 已放弃（见 [player-gsy.md](../player-gsy.md)）；ijkplayer 因包体（59.6MB）与硬解黑帧已移除。
+- 结论（2026-12-14 最终）：播放内核为官方 **UIVideo**（@hw-agconnect/ui-video，AVPlayer 内核 + 完整播控）。mpv 不接（交叉编译成本不抵收益，见 [player-cores.md](../design-history/player-cores.md)）；GSY 已放弃（见 [player-gsy.md](../design-history/player-gsy.md)）；ijkplayer 因包体（59.6MB）与硬解黑帧已移除。
 
 ## 9. 播放器按官方示例全量重构（2026-12-12，取代 §7 实现口径）
 
-§7 表格中的手势（单击显隐/双击/长按/竖滑音量亮度）、系统集成（画中画/AVSession/焦点分流/断点续播）、稳定性（setPlaybackStrategy/错误重试）、全屏适配（onVideoSize 回调切方向）已全部被官方示例 AVPlayerArkTSVideo 的实现取代并移除（`PlayerControlAutoHide`、`AvSessionPlayerService` 两文件删除）；最终形态见 [DESIGN.md](../../DESIGN.md)「播放器按官方示例重构」增补节。§8 mpv 结论不变，但其依据由「对齐官方四篇实践文档」更新为示例工程本身。
+§7 表格中的手势（单击显隐/双击/长按/竖滑音量亮度）、系统集成（画中画/AVSession/焦点分流/断点续播）、稳定性（setPlaybackStrategy/错误重试）、全屏适配（onVideoSize 回调切方向）已全部被官方示例 AVPlayerArkTSVideo 的实现取代并移除（`PlayerControlAutoHide`、`AvSessionPlayerService` 两文件删除）；最终形态见 [DESIGN.md](../../../DESIGN.md)「播放器按官方示例重构」增补节。§8 mpv 结论不变，但其依据由「对齐官方四篇实践文档」更新为示例工程本身。
 

@@ -1,7 +1,7 @@
 # 线路远程配置与自愈
 
 - 日期：2026-12-29
-- 状态：代码、签名配置和监测工作流已完成；待随下一版本发布，并需将 `routes.json` 推到默认分支。
+- 状态：代码、签名配置和监测工作流已完成并推送；`routes.json` 在默认分支可访问（HTTP 200），待随下一版本发布客户端。
 - 相关文件：[route-config.json](../route-config.json)、[routes.json](../routes.json)、[RouteConfig.ets](../MrdsApp/entry/src/main/ets/service/RouteConfig.ets)、[DomainResolver.ets](../MrdsApp/entry/src/main/ets/service/DomainResolver.ets)、[route-monitor.yml](../.github/workflows/route-monitor.yml)。
 
 ## 1. 为什么需要这一层
@@ -66,7 +66,16 @@ App → 稳定配置源 routes.json → homeway 发布页 → 国内/海外官�
 - 候选域名不再依赖固定后缀白名单：远程后缀命中优先，其次识别多级随机子域，最终必须通过真实内容页标记验证；
 - 只有抓到发布页且验证出真实内容域才写 10 分钟 TTL、自动纠正失效 base；只抓到入口不会冒充成功；
 - 设置页「同步」先强制刷新远程配置，再强制重新解析（不复用后台旧解析的 Promise）；成功后才切换并提示。
-- 设置页线路缓存副文案显示 `线路配置 vN · 来源`，便于判断当前生效的是远程、缓存还是内置兜底。
+- 设置页线路缓存副文案显示 `线路配置 vN · 来源简称`（GitHub / Fastly / Gcore / jsDelivr / 缓存 / 内置），完整 origin 只写日志与诊断，便于判断当前生效来源且不会挤占布局。
+
+### 3.1 与页面解析规则的职责边界
+
+| 配置 | 版本源 | 内容 | 更新方式 |
+| --- | --- | --- | --- |
+| `RouteConfig` / `route-config.json` | `route-config.json.version`（当前 v3） | `homeway`、`canonical`、`suffixes` 及安全校验 | 远程签名 `routes.json`，监测工作流自动更新 |
+| `ParserConfig` / `parser.json` | `version: 8`、`updatedAt: 2026-12-29` | 列表/详情/搜索的 DOM 正则与字段规则 | 随客户端版本发布 |
+
+`ParserConfig` 不再定义 `RoutesRules`，`parser.json` 不再含 `routes` 字段，`DomainResolver` 只读取 `RouteConfig`。设置页显示「页面解析规则 · 列表 / 详情 / 搜索 · 内置 v8 · 随应用版本更新」，关于页事实条显示「页面规则 v8」；网络与线路卡片单独显示 `线路配置 v3 · 来源`，两套版本号不再混淆。
 
 ## 4. 签名密钥
 
@@ -124,4 +133,4 @@ npm run check
 - `node scripts/monitor_routes.mjs --apply` 实测新发布页解析出 `mrds116.com` / `mrds.com`，真实内容 `attach.kkwgwamn.cc`，自动把配置更新到 v3 并由私钥重签。
 - `node tests/route-config.test.mjs`：配置 schema、P-256 公钥、签名、正文一致性、篡改拒绝、监测脚本解析与工作流契约全 PASS。
 - Mate 60 Pro debug 构建（临时用本机 HTTP 替代源验证，随后已恢复 HTTPS 正式源）：`route config -> v3 source=http://192.168.3.6:18080 updated`，随后 `route resolved -> https://bullet.kkwgwamn.cc,https://mrds.com verified=true`，证明设备侧验签、配置持久化、动态候选探测链路可用。
-- 本机无法代替仓库推送；实际 GitHub Raw/jsDelivr 地址需推送 `routes.json` 后才返回 200。
+- 推送后远端 `https://raw.githubusercontent.com/lujih/mrds-harmony/main/routes.json` 返回 HTTP 200，SHA-256 与本地一致；真机从正式源 `https://fastly.jsdelivr.net` 拉取并验签 v3 成功。
