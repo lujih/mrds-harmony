@@ -48,7 +48,8 @@ export class ImageLoader {
         fs.mkdirSync(dir);
       }
       ImageLoader.diskDir = dir;
-      ImageLoader.enforceDiskLimit('');
+      ImageLoader.enforceDiskLimit('').catch(() => {
+      });
     } catch (e) {
       console.warn('ImageLoader disk cache off: ' + JSON.stringify(e));
     }
@@ -140,7 +141,7 @@ export class ImageLoader {
       if (plain === undefined) {
         return false;
       }
-      ImageLoader.writeDisk(url, plain);
+      await ImageLoader.writeDisk(url, plain);
       ok = true;
       return true;
     } catch (e) {
@@ -167,9 +168,9 @@ export class ImageLoader {
           return false;
         }
         buf = plain;
-        ImageLoader.writeDisk(url, plain);
+        await ImageLoader.writeDisk(url, plain);
       }
-      return ImageLoader.writeFileAtomic(destPath, buf);
+      return await ImageLoader.writeFileAtomic(destPath, buf);
     } catch (e) {
       return false;
     }
@@ -214,7 +215,7 @@ export class ImageLoader {
           return undefined;
         }
         buffer = plain;
-        ImageLoader.writeDisk(url, plain);
+        await ImageLoader.writeDisk(url, plain);
       } else {
         Diag.imageDiskHit();
       }
@@ -296,7 +297,7 @@ export class ImageLoader {
     } catch (e) {
       const err = e as BusinessError;
       console.warn('decode fail ' + diskUrl + ': ' + err.message);
-      ImageLoader.deleteDisk(diskUrl);
+      await ImageLoader.deleteDisk(diskUrl);
       return undefined;
     } finally {
       Diag.imageDecodeDone(ok, Date.now() - startedAt);
@@ -500,8 +501,19 @@ export class ImageLoader {
           return undefined;
         }
         const buf: ArrayBuffer = new ArrayBuffer(size);
-        const bytesRead: number = await fs.read(file.fd, buf);
-        return bytesRead === size ? buf : undefined;
+        let total: number = 0;
+        while (total < size) {
+          const chunk: ArrayBuffer = total === 0 ? buf : new ArrayBuffer(size - total);
+          const bytesRead: number = await fs.read(file.fd, chunk);
+          if (bytesRead <= 0) {
+            return undefined;
+          }
+          if (total > 0) {
+            new Uint8Array(buf, total, bytesRead).set(new Uint8Array(chunk, 0, bytesRead));
+          }
+          total += bytesRead;
+        }
+        return buf;
       } finally {
         await fs.close(file);
       }
@@ -510,12 +522,9 @@ export class ImageLoader {
     }
   }
 
-  private static deleteDisk(url: string): void {
+  private static async deleteDisk(url: string): Promise<void> {
     try {
-      const path: string = ImageLoader.diskPath(url);
-      if (fs.accessSync(path)) {
-        fs.unlinkSync(path);
-      }
+      await fs.unlink(ImageLoader.diskPath(url));
     } catch (e) {
     }
   }
@@ -525,17 +534,38 @@ export class ImageLoader {
     return target + '.tmp.' + Date.now().toString() + '.' + ImageLoader.tmpSeq.toString();
   }
 
+  /** 循环写完整个 buffer：异步 write 可能短写 */
+  private static async writeAll(fd: number, buf: ArrayBuffer): Promise<boolean> {
+    try {
+      const total: number = buf.byteLength;
+      let written: number = 0;
+      while (written < total) {
+        const chunk: ArrayBuffer = written === 0 ? buf : buf.slice(written);
+        const n: number = await fs.write(fd, chunk);
+        if (n <= 0) {
+          return false;
+        }
+        written += n;
+      }
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
   /** 同目录唯一临时文件写完并关闭后再 rename 原子替换；失败清理临时文件，不留下半写目标 */
-  private static writeFileAtomic(target: string, buf: ArrayBuffer): boolean {
+  private static async writeFileAtomic(target: string, buf: ArrayBuffer): Promise<boolean> {
     const tmp: string = ImageLoader.nextTmpPath(target);
     let file: fs.File | undefined = undefined;
     let renamed: boolean = false;
     try {
-      file = fs.openSync(tmp, fs.OpenMode.READ_WRITE | fs.OpenMode.CREATE | fs.OpenMode.TRUNC);
-      fs.writeSync(file.fd, buf);
-      fs.closeSync(file);
+      file = await fs.open(tmp, fs.OpenMode.READ_WRITE | fs.OpenMode.CREATE | fs.OpenMode.TRUNC);
+      if (!(await ImageLoader.writeAll(file.fd, buf))) {
+        return false;
+      }
+      await fs.close(file);
       file = undefined;
-      fs.renameSync(tmp, target);
+      await fs.rename(tmp, target);
       renamed = true;
       return true;
     } catch (e) {
@@ -543,40 +573,38 @@ export class ImageLoader {
     } finally {
       if (file !== undefined) {
         try {
-          fs.closeSync(file);
+          await fs.close(file);
         } catch (e) {
         }
       }
       if (!renamed) {
         try {
-          if (fs.accessSync(tmp)) {
-            fs.unlinkSync(tmp);
-          }
+          await fs.unlink(tmp);
         } catch (e) {
         }
       }
     }
   }
 
-  private static writeDisk(url: string, buf: ArrayBuffer): void {
+  private static async writeDisk(url: string, buf: ArrayBuffer): Promise<void> {
     if (ImageLoader.diskDir.length === 0) {
       return;
     }
     const target: string = ImageLoader.diskPath(url);
-    if (!ImageLoader.writeFileAtomic(target, buf)) {
+    if (!(await ImageLoader.writeFileAtomic(target, buf))) {
       console.warn('disk write fail: ' + target);
       return;
     }
-    ImageLoader.enforceDiskLimit(target);
+    await ImageLoader.enforceDiskLimit(target);
   }
 
   /** 磁盘目录总量上限：只统计正式 .img 文件（跳过写入中的 tmp），按 mtime 从旧到新淘汰 */
-  private static enforceDiskLimit(protectedPath: string): void {
+  private static async enforceDiskLimit(protectedPath: string): Promise<void> {
     if (ImageLoader.diskDir.length === 0) {
       return;
     }
     try {
-      const names: string[] = fs.listFileSync(ImageLoader.diskDir);
+      const names: string[] = await fs.listFile(ImageLoader.diskDir);
       const entries: MrdsImageDiskEntry[] = [];
       let total: number = 0;
       for (let i = 0; i < names.length; i++) {
@@ -586,7 +614,7 @@ export class ImageLoader {
         }
         const path: string = ImageLoader.diskDir + '/' + name;
         try {
-          const stat = fs.statSync(path);
+          const stat: fs.Stat = await fs.stat(path);
           if (!stat.isFile()) {
             continue;
           }
@@ -617,7 +645,7 @@ export class ImageLoader {
           continue;
         }
         try {
-          fs.unlinkSync(entry.path);
+          await fs.unlink(entry.path);
           total -= entry.size;
         } catch (e) {
         }
