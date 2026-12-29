@@ -12,7 +12,7 @@
 | [../DESIGN.md](../DESIGN.md) | 当前设计规范（令牌、组件、状态、播放器与响应式边界） |
 | [../ROADMAP.md](../ROADMAP.md) | 仅保留当前未完成事项与验收条件 |
 | [../CHANGELOG.md](../CHANGELOG.md) | 已发布版本净变化与 Unreleased 待发布内容 |
-| [ROUTE-CONFIG.md](ROUTE-CONFIG.md) | 线路远程签名配置、最后可用配置、强制同步、动态内容域探测、监测工作流与密钥运维 |
+| [ROUTE-CONFIG.md](ROUTE-CONFIG.md) | 线路控制面：人工发布页种子、Actions 候选池发现/签名、route-data 分支、客户端本地延迟优选与应急降级 |
 | [TESTING.md](TESTING.md) | 当前测试入口、Node 回归、ArkTS 检查、真机验证与发布门禁 |
 | [RELEASE.md](RELEASE.md) | 版本真源、release 构建/签名、版本不可变规则与 GitHub Release 流程 |
 | [ui-lint.md](ui-lint.md) | UI 令牌门禁与历史债基线说明 |

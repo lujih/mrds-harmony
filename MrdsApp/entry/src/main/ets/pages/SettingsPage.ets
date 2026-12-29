@@ -112,7 +112,7 @@ export struct SettingsPage {
   /** 线路缓存副文案：条数 + 缓存年龄（+ 最近一次内容探测结果） */
   private routeSub(): string {
     const config: string = this.configLabel.length > 0 ? this.configLabel + ' · ' : '';
-    const base: string = config + '官方线路 ' + this.routeCache.length.toString() + ' 条 · ' + this.routeAge;
+    const base: string = config + '可用候选 ' + this.routeCache.length.toString() + ' 条 · ' + this.routeAge;
     return this.routeLatency.length > 0 ? base + ' · 探测 ' + this.routeLatency : base;
   }
 
@@ -168,7 +168,7 @@ export struct SettingsPage {
       return;
     }
     this.discovering = true;
-    this.toast('正在更新线路配置并解析最新地址…', 1600);
+    this.toast('正在刷新线路清单并在本机探测候选…', 1600);
     try {
       const config = await RouteConfig.refresh(true);
       if (config.updateRequired) {
@@ -183,20 +183,20 @@ export struct SettingsPage {
       }
       await SiteService.fetchRouteLines();
       const status: RouteStatus = DomainResolver.status();
-      if (!status.reachedReleasePage || !status.verifiedTarget || status.bestTarget.length === 0) {
+      if (!status.lastAttemptOk || status.attemptTarget.length === 0) {
         this.refreshRouteStatus();
         const reason: string = status.lastError.length > 0 ? status.lastError : '未获取到可用线路';
         this.toast(reason + '，已保留当前线路', 2400);
         return;
       }
-      const picked: string = this.normalizeOrigin(status.bestTarget);
+      const picked: string = this.normalizeOrigin(status.attemptTarget);
       await Store.setBase(picked);
       SiteService.resetActive();
       this.refreshRouteStatus();
       let message: string = '已切换到 ' + picked.replace('https://', '');
       if (!config.ok) {
-        message += '（配置源暂不可用，使用' + (config.source === '内置' ? '内置配置' :
-          '缓存 v' + config.version.toString()) + '）';
+        message += '（清单源暂不可用，使用' + (config.source === '内置' ? '内置快照' :
+          '缓存清单 #' + config.sequence.toString()) + '）';
       }
       this.toast(message, config.ok ? 1800 : 2600);
     } catch (e) {
@@ -616,7 +616,7 @@ export struct SettingsPage {
     this.currentBase = active.length > 0 ? active : Store.baseUrl();
     const st: RouteStatus = DomainResolver.status();
     const config = RouteConfig.snapshot();
-    this.configLabel = '线路配置 v' + config.version.toString() + ' · ' + RouteConfig.sourceName(config.source);
+    this.configLabel = '线路清单 #' + config.sequence.toString() + ' · ' + RouteConfig.sourceName(config.source);
     this.routeCache = st.routes;
     if (st.savedAt <= 0) {
       this.routeAge = '未缓存';

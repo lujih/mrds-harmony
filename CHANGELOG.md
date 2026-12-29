@@ -2,14 +2,15 @@
 
 > 从 1.7.0 起按版本记录净变化。仓库自 1.7.0 起全量开源（GPL-3.0），此前内部迭代历史不再随公开源码树分发。
 
-## [Unreleased] - 2026-12-29（线路远程配置与自愈）
+## [Unreleased] - 2026-12-29（线路控制面与候选池重构）
 
 - **发布页迁移修复**：内置 `homeway` 更新为 `army.rdsfxgry.cc/ybml.html`，国内兜底入口更新为 `mrds116.com`；发布页解析与真实内容域探测通过真机验证。
 - **页面规则与线路配置职责拆分**：线路种子与校验（`RoutesRules`、`isValidRoutes`、HTTPS/内网地址检查）完整迁入 `RouteConfig`，内置兜底不再复用 `DEFAULT_PARSER_RULES.routes`；`ParserConfig` 与 `parser.json` 升至 v8（2026-12-29），只保留列表/详情/搜索 DOM 选择器并移除 `routes` 字段，旧 v7 缓存因版本保护自动淘汰。设置页改名为「页面解析规则」并标明「列表 / 详情 / 搜索 · 随应用版本更新」，关于页改为「页面规则」，彻底区分远程线路配置版本与页面解析版本。
-- **远程签名线路配置**：新增 `RouteConfig`，启动读取最后可用配置、后台刷新、同步时强制刷新；从 GitHub Raw 与三个 jsDelivr 镜像拉取 `routes.json`，经 ECDSA P-256 验签及严格 schema/正则校验后应用；失败保留旧配置，`minClientVersion` 不满足时提示升级而非切换。
-- **同步链路与 UI**：设置页「同步」先刷新远程配置，再撤销自定义线路并强制重新解析；只有通过真实内容页验证的目标才切换和写 TTL；当前线路改用 `@State currentBase` 响应式重绘，缓存副文案显示配置版本与来源；失败按阶段提示并保留当前线路。
-- **动态内容域发现**：内容域后缀仅作排序提示，不再作为白名单；按多级随机子域形态优先探测真实内容标记，最多并发跟随 6 个候选。
-- **自动监测**：新增 `monitor_routes.mjs` 与每 30 分钟运行的 `Route Config Monitor` 工作流，自动处理 CloudFront PoW、解析官方双线路、探测内容域并更新/重签 `route-config.json` 与 `routes.json`；发布到远程后普通发布页/后缀轮换无需发版。详见 [docs/ROUTE-CONFIG.md](docs/ROUTE-CONFIG.md)。
+- **控制面与人工种子分离**：新增 `route-seeds.json` 只保存人工确认的发布页地址；Actions 只读种子，不再修改人维护的配置。发布页失效时只需在 GitHub 网页替换种子，不发 App 版本；任务不自动猜全新发布页。
+- **可控自动发现与候选池**：`monitor_routes.mjs` 每 10 分钟由 `Route Control Snapshot` 工作流运行，处理 CloudFront PoW/跳板、解析国内/海外入口、跟随入口页并发验证所有真实内容域候选；无变化不递增序号，变化才生成 schema 2 候选池。全部失败不覆盖旧快照，同入口临时为空保留旧目标、入口变化不继承旧目标。
+- **独立数据分支与签名快照**：`sign_route_snapshot.mjs` 使用 ECDSA P-256 对 schema 2 候选池签名，工作流只把 `routes.json` 发布到 `route-data` 分支，不污染 `main`。客户端从 GitHub Raw + 三个 jsDelivr 镜像读取，校验签名/序号/刷新周期/角色/HTTPS 公网地址/去重，失败保留最后可用快照。
+- **客户端本地优选**：`DomainResolver` 正常只消费签名候选池，对每个角色并发探测 `targets + entry`，按真实设备 RTT 排序并保留完整候选；当前线路失败自动从候选池重选。只有候选池全部不可用时才用内置 `HOME_WAY` 应急解析，成功也不覆盖远程快照。
+- **同步链路与 UI**：设置页「同步」强制刷新快照并重新本地探测，仅本次探测成功才切换；当前线路使用 `@State currentBase` 重绘，缓存副文案显示 `线路清单 #序号 · 来源简称 · 可用候选 N 条`；前台恢复按快照周期刷新，快照序号变化时后台重新优选。详见 [docs/ROUTE-CONFIG.md](docs/ROUTE-CONFIG.md)。
 
 ## [1.9.0] - 2026-12-28（UI/UX 审查修复与短视频流）
 

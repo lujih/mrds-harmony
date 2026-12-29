@@ -5,20 +5,22 @@ import { cryptoFramework } from '@kit.CryptoArchitectureKit';
 import { SiteConfig } from '../common/SiteConfig';
 import { Fetched, HttpClient } from '../net/HttpClient';
 
-/** 线路种子：发布页、官方入口与内容域后缀轮换提示。仅由 RouteConfig 管理。 */
-export interface RoutesRules {
-  homeway: string[];
-  canonical: string[];
-  suffixes: string[];
+/** 一个官方角色的线路候选池：后端负责发现与真实性验证，客户端负责本地优选。 */
+export interface RoutePool {
+  role: string;
+  label: string;
+  entry: string;
+  targets: string[];
 }
 
-/** 远程线路配置正文；schema 用于后续无破坏升级。 */
+/** 签名线路快照正文；schema 2 对应控制面后端与客户端候选池架构。 */
 export interface RouteConfigPayload {
   schema: number;
-  version: number;
-  updatedAt: string;
+  sequence: number;
+  generatedAt: string;
+  refreshAfterSec: number;
   minClientVersion: number;
-  routes: RoutesRules;
+  routes: RoutePool[];
 }
 
 interface SignedRouteEnvelope {
@@ -44,45 +46,57 @@ export class RouteConfigRefreshResult {
   changed: boolean = false;
   skipped: boolean = false;
   updateRequired: boolean = false;
-  version: number = 0;
+  sequence: number = 0;
   source: string = '';
   message: string = '';
 }
 
 export class RouteConfigSnapshot {
-  version: number = 0;
-  updatedAt: string = '';
+  sequence: number = 0;
+  generatedAt: string = '';
+  refreshAfterSec: number = 600;
   source: string = '';
   lastSuccessAt: number = 0;
   lastCheckedAt: number = 0;
   lastError: string = '';
 }
 
-/** 内置兜底配置。远程 routes.json 的版本必须更高才会覆盖它。 */
+/** 首次安装或远程不可达时的最小内置快照；没有已验证目标时由客户端应急解析内置发布页。 */
 export const DEFAULT_ROUTE_CONFIG_PAYLOAD: RouteConfigPayload = {
-  schema: 1,
-  version: 1,
-  updatedAt: '2026-12-29',
+  schema: 2,
+  sequence: 1,
+  generatedAt: '2026-12-29T00:00:00Z',
+  refreshAfterSec: 600,
   minClientVersion: SiteConfig.APP_VERSION_CODE,
-  routes: {
-    homeway: ['https://army.rdsfxgry.cc/ybml.html'],
-    canonical: ['https://mrds116.com', 'https://mrds.com'],
-    suffixes: ['kkwgwamn.cc', 'zolykxbts.cc', 'sxmddjtxj.cc', 'rdsfxgry.cc', 'drdvdthsg.cc']
-  }
+  routes: [
+    {
+      role: 'domestic',
+      label: '国内访问',
+      entry: 'https://mrds116.com',
+      targets: []
+    },
+    {
+      role: 'overseas',
+      label: '海外访问',
+      entry: 'https://mrds.com',
+      targets: []
+    }
+  ]
 };
 
 /**
- * 发布页寻址配置：
- * - routes.json 由独立稳定域名托管，不依赖发布页自身域名；
- * - ECC256|SHA256 签名验证后才接受，校验 schema/长度/正则/HTTPS；
- * - 先读本地最后可用配置，再单飞刷新；所有失败都保留当前配置；
- * - 点击“同步”时强制刷新，随后由 DomainResolver 用新种子重解析。
+ * 远程签名线路快照：
+ * - 数据由 GitHub Actions 根据人工维护的 route-seeds.json 生成并发布到 route-data 分支；
+ * - 客户端只认 ECDSA P-256 签名、schema、序号、长度与 HTTPS 公网地址校验后的快照；
+ * - 启动读最后可用快照并后台刷新，失败绝不清空最后可用快照；
+ * - 点击“同步”强制刷新，随后由 DomainResolver 对候选池做本地真实网络探测。
  */
 export class RouteConfig {
-  private static readonly SCHEMA: number = 1;
-  private static readonly TTL_MS: number = 30 * 60 * 1000;
-  private static readonly MAX_ENVELOPE_CHARS: number = 32768;
-  private static readonly MAX_PAYLOAD_BYTES: number = 16384;
+  private static readonly SCHEMA: number = 2;
+  private static readonly MAX_ENVELOPE_CHARS: number = 65536;
+  private static readonly MAX_PAYLOAD_BYTES: number = 49152;
+  private static readonly MAX_ROUTE_POOLS: number = 4;
+  private static readonly MAX_TARGETS_PER_POOL: number = 10;
   private static pref: preferences.Preferences | null = null;
   private static current: RouteConfigPayload = DEFAULT_ROUTE_CONFIG_PAYLOAD;
   private static source: string = '内置';
@@ -93,11 +107,11 @@ export class RouteConfig {
 
   static async init(context: common.UIAbilityContext): Promise<void> {
     try {
-      const opts: preferences.Options = { name: 'mrds_route_config' };
+      const opts: preferences.Options = { name: 'mrds_route_snapshot' };
       RouteConfig.pref = await preferences.getPreferences(context, opts);
       const raw: string = RouteConfig.pref.getSync('payload', '') as string;
       const cached: RouteConfigPayload | null = RouteConfig.parsePayload(raw);
-      if (cached !== null && cached.version >= DEFAULT_ROUTE_CONFIG_PAYLOAD.version &&
+      if (cached !== null && cached.sequence >= DEFAULT_ROUTE_CONFIG_PAYLOAD.sequence &&
         cached.minClientVersion <= SiteConfig.APP_VERSION_CODE) {
         RouteConfig.current = cached;
         RouteConfig.source = '缓存';
@@ -109,22 +123,23 @@ export class RouteConfig {
     });
   }
 
-  static routes(): RoutesRules {
+  static routes(): RoutePool[] {
     return RouteConfig.current.routes;
   }
 
-  static version(): number {
-    return RouteConfig.current.version;
+  static sequence(): number {
+    return RouteConfig.current.sequence;
   }
 
-  static updatedAt(): string {
-    return RouteConfig.current.updatedAt;
+  static generatedAt(): string {
+    return RouteConfig.current.generatedAt;
   }
 
   static snapshot(): RouteConfigSnapshot {
     const out: RouteConfigSnapshot = new RouteConfigSnapshot();
-    out.version = RouteConfig.current.version;
-    out.updatedAt = RouteConfig.current.updatedAt;
+    out.sequence = RouteConfig.current.sequence;
+    out.generatedAt = RouteConfig.current.generatedAt;
+    out.refreshAfterSec = RouteConfig.current.refreshAfterSec;
     out.source = RouteConfig.source;
     out.lastSuccessAt = RouteConfig.lastSuccessAt;
     out.lastCheckedAt = RouteConfig.lastCheckedAt;
@@ -154,9 +169,10 @@ export class RouteConfig {
 
   static async refresh(force: boolean = false): Promise<RouteConfigRefreshResult> {
     const now: number = Date.now();
-    if (!force && RouteConfig.lastSuccessAt > 0 && now - RouteConfig.lastSuccessAt < RouteConfig.TTL_MS) {
+    const ttlMs: number = Math.max(60, RouteConfig.current.refreshAfterSec) * 1000;
+    if (!force && RouteConfig.lastSuccessAt > 0 && now - RouteConfig.lastSuccessAt < ttlMs) {
       const skipped: RouteConfigRefreshResult = RouteConfig.result(true, false, false, false,
-        '线路配置仍在有效期内');
+        '线路清单仍在有效期内');
       skipped.skipped = true;
       return skipped;
     }
@@ -185,48 +201,48 @@ export class RouteConfig {
     for (let i = 0; i < responses.length; i++) {
       const raw: string = responses[i];
       if (raw.length === 0) {
-        failure = '线路配置网络不可用';
+        failure = '线路清单网络不可用';
         continue;
       }
       const verified: VerifiedRouteConfig | null = await RouteConfig.verifyEnvelope(raw);
       if (verified === null) {
-        failure = '线路配置签名或格式无效';
-        console.warn('route config rejected: ' + HttpClient.originOf(urls[i]));
+        failure = '线路清单签名或格式无效';
+        console.warn('route snapshot rejected: ' + HttpClient.originOf(urls[i]));
         continue;
       }
       const next: RouteConfigPayload = verified.payload;
       if (next.minClientVersion > SiteConfig.APP_VERSION_CODE) {
-        failure = '线路配置需要更新应用后使用';
+        failure = '线路清单需要更新应用后使用';
         updateRequired = RouteConfig.result(false, false, true, false, failure);
         continue;
       }
       const source: string = HttpClient.originOf(urls[i]);
-      if (next.version < RouteConfig.current.version) {
-        failure = '线路配置镜像版本较旧';
+      if (next.sequence < RouteConfig.current.sequence) {
+        failure = '线路清单镜像序号较旧';
         continue;
       }
-      const changed: boolean = next.version > RouteConfig.current.version;
+      const changed: boolean = next.sequence > RouteConfig.current.sequence;
       if (changed) {
         RouteConfig.current = next;
-        await RouteConfig.persist(verified.rawPayload, source);
+        await RouteConfig.persist(verified.rawPayload);
       }
       RouteConfig.source = source;
       RouteConfig.lastSuccessAt = Date.now();
       RouteConfig.lastError = '';
       const result: RouteConfigRefreshResult = RouteConfig.result(true, changed, false, false,
-        changed ? '线路配置已更新到 v' + next.version.toString() : '线路配置已是最新');
-      console.info('route config -> v' + next.version.toString() + ' source=' + source +
+        changed ? '线路清单已更新到 #' + next.sequence.toString() : '线路清单已是最新');
+      console.info('route snapshot -> #' + next.sequence.toString() + ' source=' + source +
         (changed ? ' updated' : ' unchanged'));
       return result;
     }
-    RouteConfig.lastError = failure.length > 0 ? failure : '线路配置暂不可用';
-    console.warn('route config unavailable: ' + RouteConfig.lastError +
-      '; keep v' + RouteConfig.current.version.toString());
+    RouteConfig.lastError = failure.length > 0 ? failure : '线路清单暂不可用';
+    console.warn('route snapshot unavailable: ' + RouteConfig.lastError +
+      '; keep #' + RouteConfig.current.sequence.toString());
     if (updateRequired !== null) {
       return updateRequired;
     }
     return RouteConfig.result(false, false, false, false,
-      RouteConfig.lastError + '，已保留最后可用配置 v' + RouteConfig.current.version.toString());
+      RouteConfig.lastError + '，已保留最后可用清单 #' + RouteConfig.current.sequence.toString());
   }
 
   private static result(ok: boolean, changed: boolean, updateRequired: boolean,
@@ -236,7 +252,7 @@ export class RouteConfig {
     out.changed = changed;
     out.updateRequired = updateRequired;
     out.skipped = skipped;
-    out.version = RouteConfig.current.version;
+    out.sequence = RouteConfig.current.sequence;
     out.source = RouteConfig.source;
     out.message = message;
     return out;
@@ -247,21 +263,20 @@ export class RouteConfig {
       const res: Fetched = await HttpClient.fetchPageQuick(url, '');
       return res.html.length <= RouteConfig.MAX_ENVELOPE_CHARS ? res.html : '';
     } catch (e) {
-      console.info('route config fetch fail ' + HttpClient.originOf(url));
+      console.info('route snapshot fetch fail ' + HttpClient.originOf(url));
       return '';
     }
   }
 
-  private static async persist(rawPayload: string, source: string): Promise<void> {
+  private static async persist(rawPayload: string): Promise<void> {
     if (RouteConfig.pref === null) {
       return;
     }
     try {
       await RouteConfig.pref.put('payload', rawPayload);
-      await RouteConfig.pref.put('source', source);
       await RouteConfig.pref.flush();
     } catch (e) {
-      console.warn('route config persist failed');
+      console.warn('route snapshot persist failed');
     }
   }
 
@@ -311,11 +326,14 @@ export class RouteConfig {
     try {
       const payload: RouteConfigPayload = JSON.parse(raw) as RouteConfigPayload;
       if (payload === null || typeof payload !== 'object' || payload.schema !== RouteConfig.SCHEMA ||
-        typeof payload.version !== 'number' || !Number.isInteger(payload.version) || payload.version < 1 ||
-        typeof payload.updatedAt !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(payload.updatedAt) ||
+        typeof payload.sequence !== 'number' || !Number.isInteger(payload.sequence) || payload.sequence < 1 ||
+        typeof payload.generatedAt !== 'string' ||
+        !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/.test(payload.generatedAt) ||
+        typeof payload.refreshAfterSec !== 'number' || !Number.isInteger(payload.refreshAfterSec) ||
+        payload.refreshAfterSec < 60 || payload.refreshAfterSec > 3600 ||
         typeof payload.minClientVersion !== 'number' || !Number.isInteger(payload.minClientVersion) ||
-        payload.minClientVersion < 0 || payload.routes === undefined || payload.routes === null ||
-        !RouteConfig.isValidRoutes(payload.routes)) {
+        payload.minClientVersion < 0 || !(payload.routes instanceof Array) ||
+        !RouteConfig.isValidRoutePools(payload.routes)) {
         return null;
       }
       return payload;
@@ -324,42 +342,34 @@ export class RouteConfig {
     }
   }
 
-  /** 严格校验线路种子：数量、HTTPS 地址与主机名后缀均受限。 */
-  private static isValidRoutes(routes: RoutesRules): boolean {
-    if (routes === undefined || routes === null) {
+  /** 候选池严格校验：角色唯一、HTTPS 公网入口、目标去重限量，并且至少有一个已验证目标。 */
+  private static isValidRoutePools(routes: RoutePool[]): boolean {
+    if (routes.length === 0 || routes.length > RouteConfig.MAX_ROUTE_POOLS) {
       return false;
     }
-    if (!(routes.homeway instanceof Array) || routes.homeway.length === 0 || routes.homeway.length > 3 ||
-      !(routes.canonical instanceof Array) || routes.canonical.length === 0 || routes.canonical.length > 5 ||
-      !(routes.suffixes instanceof Array) || routes.suffixes.length === 0 || routes.suffixes.length > 5) {
-      return false;
-    }
-    for (let i = 0; i < routes.homeway.length; i++) {
-      if (!RouteConfig.checkHttpsUrl(routes.homeway[i])) {
+    const roles: string[] = [];
+    let targetCount: number = 0;
+    for (let i = 0; i < routes.length; i++) {
+      const pool: RoutePool = routes[i];
+      if (pool === null || typeof pool !== 'object' || typeof pool.role !== 'string' ||
+        !/^[a-z][a-z0-9-]{1,15}$/.test(pool.role) || roles.indexOf(pool.role) >= 0 ||
+        typeof pool.label !== 'string' || pool.label.length === 0 || pool.label.length > 20 ||
+        !RouteConfig.checkHttpsUrl(pool.entry) || !(pool.targets instanceof Array) ||
+        pool.targets.length > RouteConfig.MAX_TARGETS_PER_POOL) {
         return false;
       }
-    }
-    for (let i = 0; i < routes.canonical.length; i++) {
-      if (!RouteConfig.checkHttpsUrl(routes.canonical[i])) {
-        return false;
+      roles.push(pool.role);
+      const seen: string[] = [];
+      for (let j = 0; j < pool.targets.length; j++) {
+        const target: string = pool.targets[j];
+        if (!RouteConfig.checkHttpsUrl(target) || seen.indexOf(target) >= 0) {
+          return false;
+        }
+        seen.push(target);
+        targetCount++;
       }
     }
-    for (let i = 0; i < routes.suffixes.length; i++) {
-      if (!RouteConfig.checkHostSuffix(routes.suffixes[i])) {
-        return false;
-      }
-    }
-    return true;
-  }
-
-  private static checkHostSuffix(value: string): boolean {
-    if (typeof value !== 'string' || value.length < 4 || value.length > 40 ||
-      new RegExp('\\s').test(value) || value.indexOf('@') >= 0 || value.indexOf('/') >= 0 ||
-      value.indexOf(':') >= 0) {
-      return false;
-    }
-    return new RegExp('^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?' +
-      '(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$').test(value);
+    return roles.indexOf('domestic') >= 0 && targetCount > 0;
   }
 
   /** 仅允许公网可用的 HTTPS 地址；拒绝内网、回环、用户信息与异常端口。 */

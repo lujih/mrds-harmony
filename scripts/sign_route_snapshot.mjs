@@ -1,6 +1,5 @@
 #!/usr/bin/env node
-// 给 route-config.json 生成客户端可验签的 routes.json 信封。
-// 私钥只从环境变量 MRDS_ROUTE_SIGNING_KEY 或显式 --key-file 读取，绝不写入仓库。
+// 给 Actions 生成的线路快照正文签名；私钥只来自 Secret 或显式本地文件。
 import { createPrivateKey, sign } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -13,8 +12,8 @@ function arg(name, fallback = '') {
   return i >= 0 && i + 1 < process.argv.length ? process.argv[i + 1] : fallback;
 }
 
-const input = resolve(arg('--in', 'route-config.json'));
-const output = resolve(arg('--out', 'routes.json'));
+const input = resolve(arg('--in'));
+const output = resolve(arg('--out'));
 const keyFile = arg('--key-file');
 let keyText = process.env.MRDS_ROUTE_SIGNING_KEY || '';
 if (!keyText && keyFile) {
@@ -27,8 +26,9 @@ if (!keyText.trim()) {
 
 const raw = readFileSync(input, 'utf8').trim() + '\n';
 const payload = JSON.parse(raw);
-if (payload.schema !== 1 || !Number.isInteger(payload.version) || payload.version < 1) {
-  console.error('route-config.json 的 schema/version 不合法。');
+if (payload.schema !== 2 || !Number.isInteger(payload.sequence) || payload.sequence < 1 ||
+  !Array.isArray(payload.routes) || payload.routes.length === 0) {
+  console.error('线路快照 schema/sequence/routes 不合法。');
   process.exit(1);
 }
 const key = createPrivateKey(keyText);
@@ -40,11 +40,11 @@ if (key.asymmetricKeyType !== 'ec' || key.asymmetricKeyDetails?.namedCurve !== '
 const payloadBytes = Buffer.from(raw, 'utf8');
 const signature = sign('sha256', payloadBytes, key);
 const envelope = {
-  schema: 1,
+  schema: 2,
   keyId: KEY_ID,
   alg: ALG,
   payload: payloadBytes.toString('base64url'),
   signature: signature.toString('base64url')
 };
 writeFileSync(output, JSON.stringify(envelope, null, 2) + '\n');
-console.log(`signed ${input} -> ${output} (v${payload.version}, keyId=${KEY_ID})`);
+console.log(`signed ${input} -> ${output} (sequence=${payload.sequence}, keyId=${KEY_ID})`);

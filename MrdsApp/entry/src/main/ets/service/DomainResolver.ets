@@ -3,34 +3,51 @@ import { common } from '@kit.AbilityKit';
 import { SiteConfig } from '../common/SiteConfig';
 import { HtmlUtil } from '../common/HtmlUtil';
 import { HttpClient } from '../net/HttpClient';
-import { RouteConfig } from './RouteConfig';
+import { RouteConfig, RoutePool } from './RouteConfig';
 import { Store } from './Store';
 
-/**
- * 官方线路（发布页「回家的路」）：
- * - 国内访问：地址会不定时轮换，是日常使用的入口；
- * - 海外访问：几乎不变，国内访问不可达时兜底。
- * target 是入口最终解析出的真实内容域（入口本身可能只是跳转/导航页）。
- */
+/** 官方角色候选线路：target 是本次本地探测选出的最快目标，candidates 是完整可用候选。 */
 export class RouteLine {
   kind: string = 'domestic';
   label: string = '国内访问';
   url: string = '';
   target: string = '';
+  candidates: string[] = [];
 
-  constructor(kind: string, label: string, url: string, target: string) {
+  constructor(kind: string, label: string, url: string, target: string = '', candidates: string[] = []) {
     this.kind = kind;
     this.label = label;
     this.url = url;
     this.target = target;
+    this.candidates = candidates;
   }
 
-  static domestic(url: string, target: string = ''): RouteLine {
-    return new RouteLine('domestic', '国内访问', url, target);
+  static domestic(url: string, target: string = '', candidates: string[] = []): RouteLine {
+    return new RouteLine('domestic', '国内访问', url, target, candidates);
   }
 
-  static overseas(url: string, target: string = ''): RouteLine {
-    return new RouteLine('overseas', '海外访问', url, target);
+  static overseas(url: string, target: string = '', candidates: string[] = []): RouteLine {
+    return new RouteLine('overseas', '海外访问', url, target, candidates);
+  }
+}
+
+class TimedCandidate {
+  origin: string;
+  latencyMs: number;
+
+  constructor(origin: string, latencyMs: number) {
+    this.origin = origin;
+    this.latencyMs = latencyMs;
+  }
+}
+
+class EmergencyResult {
+  lines: RouteLine[];
+  reached: boolean;
+
+  constructor(lines: RouteLine[], reached: boolean) {
+    this.lines = lines;
+    this.reached = reached;
   }
 }
 
@@ -43,27 +60,28 @@ export class RouteStatus {
   verifiedTarget: boolean = false;
   bestTarget: string = '';
   lastError: string = '';
-  configVersion: number = 0;
-  configUpdatedAt: string = '';
+  lastAttemptOk: boolean = false;
+  attemptTarget: string = '';
+  routeSource: string = '';
+  configSequence: number = 0;
+  configGeneratedAt: string = '';
   configSource: string = '';
 }
 
 /**
- * 线路解析：
- * - 只认发布页上的「国内访问 / 海外访问」两条官方线路，不再维护内置镜像表；
- * - 入口若是跳转/导航页，只跟它自己列出的链接解析出真实内容域；
- * - 解析结果持久化，10 分钟内直接复用；
+ * 客户端线路层：
+ * - 正常模式只消费 RouteConfig 的签名候选池，并发探测真实内容页并在本机选最快；
+ * - 候选池全部不可用时，才用内置 HOME_WAY 应急解析发布页并现场发现内容域；
+ * - 任何失败都不清空上次成功候选，当前请求链仍可继续使用旧 cache；
  * - 用户自定义线路始终优先。
  */
 export class DomainResolver {
   private static readonly HOME_WAY: string = 'https://army.rdsfxgry.cc/ybml.html';
+  private static readonly CACHE_SCHEMA: number = 2;
   private static readonly TTL_MS: number = 10 * 60 * 1000;
-  /** 标签到链接之间允许的原始 HTML 距离 */
   private static readonly LABEL_RANGE: number = 300;
-  /** 去标签后标签距链接的最大字符数，避免把上一行的标签算到下一行 */
   private static readonly LABEL_GAP: number = 80;
-  /** 导航页最多跟多少个候选域，避免一次解析打太多请求 */
-  private static readonly MAX_FOLLOW: number = 6;
+  private static readonly MAX_FOLLOW: number = 8;
   private static readonly DOMESTIC_LABELS: string[] = ['国内访问', '最新地址', '国内线路'];
   private static readonly OVERSEAS_LABELS: string[] = ['海外访问', '永久地址', '海外线路'];
   private static pref: preferences.Preferences | null = null;
@@ -76,29 +94,38 @@ export class DomainResolver {
   private static verifiedTarget: boolean = false;
   private static bestTarget: string = '';
   private static lastError: string = '';
+  private static lastAttemptOk: boolean = false;
+  private static attemptTarget: string = '';
+  private static routeSource: string = '';
 
   static async init(ctx: common.UIAbilityContext): Promise<void> {
     try {
-      DomainResolver.pref = await preferences.getPreferences(ctx, 'mrds_routes');
-      DomainResolver.savedAt = DomainResolver.pref.getSync('savedAt', 0) as number;
-      const raw: string = DomainResolver.pref.getSync('lines', '') as string;
-      DomainResolver.lines = DomainResolver.decodeLines(raw);
-      if (DomainResolver.lines.length === 0) {
-        // 旧缓存只有 URL、没有国内/海外标签，无法判断身份，直接丢弃等发布页重解析。
+      const pref: preferences.Preferences = await preferences.getPreferences(ctx, 'mrds_routes');
+      DomainResolver.pref = pref;
+      const schema: number = pref.getSync('cacheSchema', 0) as number;
+      if (schema !== DomainResolver.CACHE_SCHEMA) {
+        DomainResolver.lines = [];
+        DomainResolver.cache = [];
         DomainResolver.savedAt = 0;
+        return;
       }
-      DomainResolver.cache = DomainResolver.cacheOf(DomainResolver.lines);
+      DomainResolver.savedAt = pref.getSync('savedAt', 0) as number;
+      const raw: string = pref.getSync('linesV2', '') as string;
+      DomainResolver.lines = DomainResolver.decodeLines(raw);
+      DomainResolver.cache = DomainResolver.flatten(DomainResolver.lines);
+      DomainResolver.verifiedTarget = DomainResolver.cache.length > 0;
+      DomainResolver.bestTarget = DomainResolver.cache.length > 0 ? DomainResolver.cache[0] : '';
+      DomainResolver.lastAttemptOk = DomainResolver.verifiedTarget;
+      DomainResolver.attemptTarget = DomainResolver.bestTarget;
     } catch (e) {
       console.warn('route cache load failed');
     }
   }
 
-  /** 当前缓存的两条官方线路（可能为空，等解析完成） */
   static linesOf(): RouteLine[] {
     return DomainResolver.lines.slice(0);
   }
 
-  /** 线路标签，用于设置页展示；origin 可以是入口或解析后的目标 */
   static labelOf(origin: string): string {
     const target: string = DomainResolver.normalize(origin);
     for (let i = 0; i < DomainResolver.lines.length; i++) {
@@ -107,11 +134,15 @@ export class DomainResolver {
         (line.target.length > 0 && DomainResolver.normalize(line.target) === target)) {
         return line.label;
       }
+      for (let j = 0; j < line.candidates.length; j++) {
+        if (DomainResolver.normalize(line.candidates[j]) === target) {
+          return line.label;
+        }
+      }
     }
     return '';
   }
 
-  /** 命中官方入口或解析目标时，返回该线路当前最该使用的 URL（优先 target） */
   static lineOf(origin: string): string {
     const target: string = DomainResolver.normalize(origin);
     for (let i = 0; i < DomainResolver.lines.length; i++) {
@@ -120,12 +151,16 @@ export class DomainResolver {
         (line.target.length > 0 && DomainResolver.normalize(line.target) === target)) {
         return line.target.length > 0 ? line.target : line.url;
       }
+      for (let j = 0; j < line.candidates.length; j++) {
+        if (DomainResolver.normalize(line.candidates[j]) === target) {
+          return line.candidates[j];
+        }
+      }
     }
     return '';
   }
 
   static invalidate(): void {
-    // 保留已解析的 URL 供本轮先用，只让 TTL 失效，下次请求重新解析。
     DomainResolver.savedAt = 0;
     DomainResolver.failures = 0;
   }
@@ -144,9 +179,12 @@ export class DomainResolver {
     st.verifiedTarget = DomainResolver.verifiedTarget;
     st.bestTarget = DomainResolver.bestTarget;
     st.lastError = DomainResolver.lastError;
+    st.lastAttemptOk = DomainResolver.lastAttemptOk;
+    st.attemptTarget = DomainResolver.attemptTarget;
+    st.routeSource = DomainResolver.routeSource;
     const config = RouteConfig.snapshot();
-    st.configVersion = config.version;
-    st.configUpdatedAt = config.updatedAt;
+    st.configSequence = config.sequence;
+    st.configGeneratedAt = config.generatedAt;
     st.configSource = config.source;
     return st;
   }
@@ -165,8 +203,11 @@ export class DomainResolver {
     DomainResolver.verifiedTarget = false;
     DomainResolver.bestTarget = '';
     DomainResolver.lastError = '';
+    DomainResolver.lastAttemptOk = false;
+    DomainResolver.attemptTarget = '';
+    DomainResolver.routeSource = '';
     if (DomainResolver.pref !== null) {
-      DomainResolver.pref.put('lines', '').catch(() => {
+      DomainResolver.pref.put('linesV2', '').catch(() => {
       });
       DomainResolver.pref.put('routes', '[]').catch(() => {
       });
@@ -189,7 +230,6 @@ export class DomainResolver {
     }
   }
 
-  /** 不等待解析：返回当前可用（自定义/缓存）线路，供首屏立即发起请求 */
   static readyRoutes(): string[] {
     const custom: string = Store.customLine();
     if (custom.length > 0) {
@@ -198,7 +238,6 @@ export class DomainResolver {
     return DomainResolver.cache.slice(0);
   }
 
-  /** 后台预热线路解析，不阻塞首屏 */
   static warm(): void {
     DomainResolver.routes().catch(() => {
     });
@@ -208,7 +247,6 @@ export class DomainResolver {
     if (force) {
       DomainResolver.invalidate();
       if (DomainResolver.resolving !== null) {
-        // 强制同步必须等旧的后台解析结束，再用新远程配置重新解析，不能复用旧结果。
         try {
           await DomainResolver.resolving;
         } catch (e) {
@@ -235,99 +273,174 @@ export class DomainResolver {
     return task;
   }
 
-  /** 抓发布页，只取「国内访问 / 海外访问」两条线路，并解析出入口的真实内容域 */
+  /** 正常：快照候选池本地探测；失败：内置发布页应急解析。失败保留旧 cache。 */
   private static async resolve(): Promise<string[]> {
-    const entries: string[] = [];
-    const homeways: string[] = RouteConfig.routes().homeway;
-    for (let i = 0; i < homeways.length; i++) {
-      entries.push(homeways[i]);
-    }
-    entries.push(DomainResolver.HOME_WAY);
-    const unique: string[] = DomainResolver.dedupe(entries);
-    const pages: (string | null)[] = await Promise.all(unique.map(async (url: string) => {
-      try {
-        return (await HttpClient.fetchPageQuick(url, '')).html;
-      } catch (e) {
-        return null;
-      }
-    }));
-
-    let domestic: string = '';
-    let overseas: string = '';
-    let reached: boolean = false;
-    for (let i = 0; i < pages.length; i++) {
-      const page: string | null = pages[i];
-      if (page === null || page.length === 0) {
-        continue;
-      }
-      reached = true;
-      const parsed: RouteLine[] = DomainResolver.parseReleaseLines(page);
-      for (let j = 0; j < parsed.length; j++) {
-        if (parsed[j].kind === 'domestic' && domestic.length === 0) {
-          domestic = parsed[j].url;
-        } else if (parsed[j].kind === 'overseas' && overseas.length === 0) {
-          overseas = parsed[j].url;
-        }
+    DomainResolver.lastAttemptOk = false;
+    DomainResolver.attemptTarget = '';
+    DomainResolver.lastError = '';
+    DomainResolver.reachedReleasePage = false;
+    const snapshot = RouteConfig.snapshot();
+    let source: string = snapshot.source === '内置' ? 'builtin' : 'snapshot';
+    let lines: RouteLine[] = await DomainResolver.probePools(RouteConfig.routes());
+    let verified: boolean = DomainResolver.hasVerified(lines);
+    if (!verified) {
+      const emergency: EmergencyResult = await DomainResolver.emergencyResolve();
+      DomainResolver.reachedReleasePage = emergency.reached;
+      if (DomainResolver.hasVerified(emergency.lines)) {
+        lines = emergency.lines;
+        verified = true;
+        source = 'emergency';
       }
     }
-    if (domestic.length === 0) {
-      domestic = SiteConfig.DOMESTIC_LINE;
+    if (verified) {
+      const cache: string[] = DomainResolver.flatten(lines);
+      DomainResolver.lines = lines;
+      DomainResolver.cache = cache;
+      DomainResolver.savedAt = Date.now();
+      DomainResolver.failures = 0;
+      DomainResolver.verifiedTarget = true;
+      DomainResolver.bestTarget = cache[0];
+      DomainResolver.lastAttemptOk = true;
+      DomainResolver.attemptTarget = cache[0];
+      DomainResolver.routeSource = source;
+      DomainResolver.lastError = '';
+      DomainResolver.persist();
+      if (Store.customLine().length === 0 && DomainResolver.labelOf(Store.baseUrl()).length === 0) {
+        Store.setBase(DomainResolver.bestTarget).catch(() => {
+        });
+      }
+      console.info('route candidates -> ' + cache.join(',') + ' source=' + source +
+        ' target=' + DomainResolver.bestTarget);
+      return DomainResolver.cache;
     }
-    if (overseas.length === 0) {
-      overseas = SiteConfig.OVERSEAS_LINE;
-    }
-
-    // 国内线路优先解析；它可用时不必再花超时预算去探海外入口。
-    const domesticTarget: string = await DomainResolver.resolveTarget(domestic);
-    let overseasTarget: string = '';
-    if (domesticTarget.length === 0) {
-      overseasTarget = await DomainResolver.resolveTarget(overseas);
-    }
-    const verified: boolean = domesticTarget.length > 0 || overseasTarget.length > 0;
-    DomainResolver.reachedReleasePage = reached;
-    DomainResolver.verifiedTarget = verified;
-    DomainResolver.bestTarget = domesticTarget.length > 0 ? domesticTarget : overseasTarget;
-    DomainResolver.lastError = !reached ? '官方发布页暂不可访问' :
-      (!verified ? '未探测到可用的真实内容域' : '');
-
-    const lines: RouteLine[] = [];
-    lines.push(RouteLine.domestic(domestic, domesticTarget));
-    if (DomainResolver.normalize(overseas) !== DomainResolver.normalize(domestic)) {
-      lines.push(RouteLine.overseas(overseas, overseasTarget));
-    }
-    DomainResolver.lines = lines;
-    DomainResolver.cache = DomainResolver.cacheOf(lines);
-    // 只有拿到并验证真实内容域才写 TTL；仅抓到入口或全部失败时下次继续重试。
-    DomainResolver.savedAt = verified ? Date.now() : 0;
-    DomainResolver.failures = 0;
-    DomainResolver.persist();
-    // 旧版本可能把已下线的镜像存成了 baseUrl；只切到本次已探测成功的真实内容域。
-    if (verified && Store.customLine().length === 0 && DomainResolver.labelOf(Store.baseUrl()).length === 0) {
-      Store.setBase(DomainResolver.bestTarget).catch(() => {
-      });
-    }
-    console.info('route resolved -> ' + DomainResolver.cache.join(',') +
-      ' verified=' + (verified ? 'true' : 'false') + ' target=' + DomainResolver.bestTarget);
+    DomainResolver.savedAt = 0;
+    DomainResolver.lastAttemptOk = false;
+    DomainResolver.attemptTarget = '';
+    DomainResolver.lastError = DomainResolver.reachedReleasePage ?
+      '线路清单候选均不可用，发布页也未验证出内容域' : '线路清单候选均不可用，内置发布页也暂不可访问';
+    console.warn('route resolve failed: ' + DomainResolver.lastError + '; keep candidates=' +
+      DomainResolver.cache.join(','));
     return DomainResolver.cache;
   }
 
-  /**
-   * 解析单个入口：能直接出内容页就用它；否则读取入口页，只跟页面里列出的链接，
-   * 优先 mrds 域和当前后缀，最多并发探测 MAX_FOLLOW 个。
-   */
-  private static async resolveTarget(origin: string): Promise<string> {
+  private static hasVerified(lines: RouteLine[]): boolean {
+    for (let i = 0; i < lines.length; i++) {
+      if (lines[i].candidates.length > 0) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private static flatten(lines: RouteLine[]): string[] {
+    const out: string[] = [];
+    for (let i = 0; i < lines.length; i++) {
+      const candidates: string[] = lines[i].candidates;
+      for (let j = 0; j < candidates.length; j++) {
+        if (out.indexOf(candidates[j]) < 0) {
+          out.push(candidates[j]);
+        }
+      }
+    }
+    return out;
+  }
+
+  private static async probePools(pools: RoutePool[]): Promise<RouteLine[]> {
+    const tasks: Promise<RouteLine>[] = [];
+    for (let i = 0; i < pools.length; i++) {
+      tasks.push(DomainResolver.probePool(pools[i]));
+    }
+    return await Promise.all(tasks);
+  }
+
+  /** 并发探测目标与入口，按真实网络 RTT 排序；entry 仅作候选兜底。 */
+  private static async probePool(pool: RoutePool): Promise<RouteLine> {
+    const inputs: string[] = DomainResolver.dedupe(pool.targets.concat([pool.entry]));
+    const pending: Promise<TimedCandidate | null>[] = [];
+    for (let i = 0; i < inputs.length; i++) {
+      pending.push(DomainResolver.probeTimed(inputs[i]));
+    }
+    const measured: (TimedCandidate | null)[] = await Promise.all(pending);
+    const seen: string[] = [];
+    const verified: TimedCandidate[] = [];
+    for (let i = 0; i < measured.length; i++) {
+      const item: TimedCandidate | null = measured[i];
+      if (item === null || seen.indexOf(item.origin) >= 0) {
+        continue;
+      }
+      seen.push(item.origin);
+      verified.push(item);
+    }
+    verified.sort((a: TimedCandidate, b: TimedCandidate): number => a.latencyMs - b.latencyMs);
+    const origins: string[] = [];
+    for (let i = 0; i < verified.length; i++) {
+      origins.push(verified[i].origin);
+    }
+    return new RouteLine(pool.role, pool.label, pool.entry, origins.length > 0 ? origins[0] : '', origins);
+  }
+
+  private static async probeTimed(origin: string): Promise<TimedCandidate | null> {
+    const startedAt: number = Date.now();
     try {
       const r = await HttpClient.fetchPageQuick(origin + '/', origin + '/');
       if (r.html.length > 0 && DomainResolver.isContent(r.html)) {
         const finalOrigin: string = HttpClient.originOf(r.url);
-        return finalOrigin.length > 0 ? finalOrigin : origin;
+        const selected: string = finalOrigin.length > 0 ? finalOrigin : origin;
+        return new TimedCandidate(selected, Date.now() - startedAt);
       }
-      const links: string[] = HtmlUtil.all(r.html, 'href="(https?://[^"]+)"', 120);
+    } catch (e) {
+    }
+    return null;
+  }
+
+  private static async emergencyResolve(): Promise<EmergencyResult> {
+    try {
+      const page = await HttpClient.fetchPageQuick(DomainResolver.HOME_WAY, '');
+      const parsed: RouteLine[] = DomainResolver.parseReleaseLines(page.html);
+      let domestic: string = '';
+      let overseas: string = '';
+      for (let i = 0; i < parsed.length; i++) {
+        if (parsed[i].kind === 'domestic' && domestic.length === 0) {
+          domestic = parsed[i].url;
+        } else if (parsed[i].kind === 'overseas' && overseas.length === 0) {
+          overseas = parsed[i].url;
+        }
+      }
+      const reached: boolean = parsed.length > 0;
+      if (domestic.length === 0) {
+        domestic = SiteConfig.DOMESTIC_LINE;
+      }
+      if (overseas.length === 0) {
+        overseas = SiteConfig.OVERSEAS_LINE;
+      }
+      const tasks: Promise<RouteLine>[] = [
+        DomainResolver.discoverEntry('domestic', '国内访问', domestic)
+      ];
+      if (DomainResolver.normalize(overseas) !== DomainResolver.normalize(domestic)) {
+        tasks.push(DomainResolver.discoverEntry('overseas', '海外访问', overseas));
+      }
+      const lines: RouteLine[] = await Promise.all(tasks);
+      return new EmergencyResult(lines, reached);
+    } catch (e) {
+      return new EmergencyResult([], false);
+    }
+  }
+
+  /** 应急模式：跟进入口页列出的候选域，并发验证并返回本地最快优先的完整候选。 */
+  private static async discoverEntry(role: string, label: string, entry: string): Promise<RouteLine> {
+    try {
+      const r = await HttpClient.fetchPageQuick(entry + '/', entry + '/');
+      if (r.html.length > 0 && DomainResolver.isContent(r.html)) {
+        const finalOrigin: string = HttpClient.originOf(r.url);
+        const target: string = finalOrigin.length > 0 ? finalOrigin : entry;
+        return new RouteLine(role, label, entry, target, [target]);
+      }
+      const links: string[] = HtmlUtil.all(r.html, 'href="(https?://[^"]+)"', 160);
       const preferred: string[] = [];
       const others: string[] = [];
       for (let i = 0; i < links.length; i++) {
         const candidate: string = HttpClient.originOf(links[i]);
-        if (candidate.length === 0 || DomainResolver.normalize(candidate) === DomainResolver.normalize(origin) ||
+        if (candidate.length === 0 || DomainResolver.normalize(candidate) === DomainResolver.normalize(entry) ||
           preferred.indexOf(candidate) >= 0 || others.indexOf(candidate) >= 0) {
           continue;
         }
@@ -338,41 +451,39 @@ export class DomainResolver {
         }
       }
       const candidates: string[] = preferred.concat(others).slice(0, DomainResolver.MAX_FOLLOW);
-      const results: string[] = await Promise.all(
-        candidates.map((o: string) => DomainResolver.probeContent(o)));
-      for (let i = 0; i < results.length; i++) {
-        if (results[i].length > 0) {
-          return results[i];
-        }
+      const pending: Promise<TimedCandidate | null>[] = [];
+      for (let i = 0; i < candidates.length; i++) {
+        pending.push(DomainResolver.probeTimed(candidates[i]));
       }
+      const measured: (TimedCandidate | null)[] = await Promise.all(pending);
+      const seen: string[] = [];
+      const verified: TimedCandidate[] = [];
+      for (let i = 0; i < measured.length; i++) {
+        const item: TimedCandidate | null = measured[i];
+        if (item === null || seen.indexOf(item.origin) >= 0) {
+          continue;
+        }
+        seen.push(item.origin);
+        verified.push(item);
+      }
+      verified.sort((a: TimedCandidate, b: TimedCandidate): number => a.latencyMs - b.latencyMs);
+      const origins: string[] = [];
+      for (let i = 0; i < verified.length; i++) {
+        origins.push(verified[i].origin);
+      }
+      return new RouteLine(role, label, entry, origins.length > 0 ? origins[0] : '', origins);
     } catch (e) {
+      return new RouteLine(role, label, entry, '', []);
     }
-    return '';
   }
 
-  /**
-   * 导航页上的链接是否更像本站内容域：
-   * - 远程 suffix 命中优先；
-   * - 轮换内容域通常为「随机词 + 随机后缀」，按多级子域形态优先，不再把后缀表当白名单；
-   * - 所有候选仍必须通过真实内容页标记验证。
-   */
   private static likelyContent(origin: string): boolean {
     const host: string = origin.replace('https://', '').replace('http://', '');
-    const suffixes: string[] = RouteConfig.routes().suffixes;
-    for (let i = 0; i < suffixes.length; i++) {
-      if (host.endsWith('.' + suffixes[i]) || host === suffixes[i]) {
-        return true;
-      }
-    }
     const labels: string[] = host.split('.');
     return labels.length >= 3 && !host.startsWith('www.') && host.indexOf('mrds') < 0;
   }
 
-  /**
-   * 从发布页 HTML 里取带标签的两条线路。
-   * 发布页形如：<li><strong>每日大赛 最新地址</strong><span>…</span><a href="https://…">…</a></li>
-   * 同一行里可能同时出现多个标签，取离链接最近的那个。
-   */
+  /** 从发布页 HTML 里取带标签的两条线路；应急解析与纯函数回归共用。 */
   static parseReleaseLines(html: string): RouteLine[] {
     const found: RouteLine[] = [];
     if (html.length === 0) {
@@ -398,7 +509,6 @@ export class DomainResolver {
       m = reg.exec(html);
     }
     if (found.length < 2) {
-      // 有些发布页把地址渲染成纯文本而不是链接
       const text: string = HtmlUtil.strip(html);
       DomainResolver.collectTextLine(text, DomainResolver.DOMESTIC_LABELS, 'domestic', found);
       DomainResolver.collectTextLine(text, DomainResolver.OVERSEAS_LABELS, 'overseas', found);
@@ -454,23 +564,8 @@ export class DomainResolver {
     return out.toLowerCase();
   }
 
-  private static cacheOf(lines: RouteLine[]): string[] {
-    const out: string[] = [];
-    for (let i = 0; i < lines.length; i++) {
-      const url: string = lines[i].target.length > 0 ? lines[i].target : lines[i].url;
-      if (url.length > 0 && out.indexOf(url) < 0) {
-        out.push(url);
-      }
-    }
-    return out;
-  }
-
   private static encodeLines(lines: RouteLine[]): string {
-    const rows: string[] = [];
-    for (let i = 0; i < lines.length; i++) {
-      rows.push(lines[i].kind + '|' + lines[i].label + '|' + lines[i].url + '|' + lines[i].target);
-    }
-    return rows.join('\n');
+    return JSON.stringify(lines);
   }
 
   private static decodeLines(raw: string): RouteLine[] {
@@ -478,13 +573,23 @@ export class DomainResolver {
     if (raw.length === 0) {
       return out;
     }
-    const rows: string[] = raw.split('\n');
-    for (let i = 0; i < rows.length; i++) {
-      const cells: string[] = rows[i].split('|');
-      if (cells.length >= 3 && cells[2].length > 0) {
-        const target: string = cells.length >= 4 ? cells[3] : '';
-        out.push(new RouteLine(cells[0], cells[1], cells[2], target));
+    try {
+      const rows: RouteLine[] = JSON.parse(raw) as RouteLine[];
+      if (!(rows instanceof Array)) {
+        return out;
       }
+      for (let i = 0; i < rows.length; i++) {
+        const row: RouteLine = rows[i];
+        if (row === null || typeof row !== 'object' || typeof row.kind !== 'string' ||
+          typeof row.label !== 'string' || typeof row.url !== 'string' || row.url.length === 0) {
+          continue;
+        }
+        const target: string = typeof row.target === 'string' ? row.target : '';
+        const candidates: string[] = row.candidates instanceof Array ? row.candidates : [];
+        out.push(new RouteLine(row.kind, row.label, row.url, target, candidates));
+      }
+    } catch (e) {
+      return [];
     }
     return out;
   }
@@ -501,7 +606,6 @@ export class DomainResolver {
 
   static async probeContent(origin: string, thorough: boolean = false): Promise<string> {
     try {
-      // 健康检查用常规超时，避免慢网把可用站点误判为失败。
       const r = thorough ?
         await HttpClient.fetchPageBudget(origin + '/', origin + '/', 12000) :
         await HttpClient.fetchPageQuick(origin + '/', origin + '/');
@@ -526,7 +630,9 @@ export class DomainResolver {
     if (DomainResolver.pref === null) {
       return;
     }
-    DomainResolver.pref.put('lines', DomainResolver.encodeLines(DomainResolver.lines)).catch(() => {
+    DomainResolver.pref.put('cacheSchema', DomainResolver.CACHE_SCHEMA).catch(() => {
+    });
+    DomainResolver.pref.put('linesV2', DomainResolver.encodeLines(DomainResolver.lines)).catch(() => {
     });
     DomainResolver.pref.put('routes', JSON.stringify(DomainResolver.cache)).catch(() => {
     });

@@ -1,0 +1,102 @@
+name: Route Control Snapshot
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  push:
+    paths:
+      - route-seeds.json
+      - scripts/monitor_routes.mjs
+      - scripts/sign_route_snapshot.mjs
+      - tests/route-config.test.mjs
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: route-control-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      MRDS_ROUTE_SIGNING_KEY: ${{ secrets.MRDS_ROUTE_SIGNING_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Prepare route-data publish workspace
+        id: workspace
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          PUBLISH_DIR="$RUNNER_TEMP/route-data-publish"
+          rm -rf "$PUBLISH_DIR"
+          git init "$PUBLISH_DIR"
+          cd "$PUBLISH_DIR"
+          git remote add origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          PREV=""
+          if git fetch --depth=1 origin route-data; then
+            git checkout -B route-data FETCH_HEAD
+            PREV="$PUBLISH_DIR/routes.json"
+          else
+            git checkout --orphan route-data
+          fi
+          echo "publish_dir=$PUBLISH_DIR" >> "$GITHUB_OUTPUT"
+          echo "previous=$PREV" >> "$GITHUB_OUTPUT"
+
+      - name: Discover release page and build candidate snapshot
+        id: generate
+        shell: bash
+        run: |
+          set +e
+          PREV_ARG=()
+          if [ -n "${{ steps.workspace.outputs.previous }}" ]; then
+            PREV_ARG=(--previous "${{ steps.workspace.outputs.previous }}")
+          fi
+          node scripts/monitor_routes.mjs --in route-seeds.json "${PREV_ARG[@]}" --out "$RUNNER_TEMP/route-snapshot.json"
+          code=$?
+          set -e
+          if [ "$code" -eq 10 ]; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "$code" -ne 0 ]; then
+            exit "$code"
+          fi
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Sign candidate snapshot
+        if: steps.generate.outputs.changed == 'true'
+        shell: bash
+        run: |
+          if [ -z "${MRDS_ROUTE_SIGNING_KEY:-}" ]; then
+            echo "线路候选池发生变化，但未配置 MRDS_ROUTE_SIGNING_KEY；请添加仓库 Secret 后重跑。" >&2
+            exit 1
+          fi
+          node scripts/sign_route_snapshot.mjs --in "$RUNNER_TEMP/route-snapshot.json" --out "$RUNNER_TEMP/routes.json"
+          cp "$RUNNER_TEMP/routes.json" "${{ steps.workspace.outputs.publish_dir }}/routes.json"
+
+      - name: Verify signed snapshot contract
+        if: steps.generate.outputs.changed == 'true'
+        run: ROUTE_SNAPSHOT_UNDER_TEST="$RUNNER_TEMP/routes.json" node tests/route-config.test.mjs
+
+      - name: Publish signed snapshot to route-data branch
+        if: steps.generate.outputs.changed == 'true'
+        shell: bash
+        run: |
+          cd "${{ steps.workspace.outputs.publish_dir }}"
+          git config user.name "mrds-route-bot"
+          git config user.email "mrds-route-bot@users.noreply.github.com"
+          git add routes.json
+          if git diff --cached --quiet; then
+            echo "签名快照无差异，不提交。"
+            exit 0
+          fi
+          git commit -m "route snapshot: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          git push origin HEAD:route-data

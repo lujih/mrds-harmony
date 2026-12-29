@@ -5,10 +5,10 @@
 
 ## P0：下一版本发布前
 
-1. **发布线路远程配置与规则拆分**
+1. **发布线路控制面与规则拆分**
    - 递增 `versionCode` 与 `versionName`，同步 `AppScope/app.json5`、`SiteConfig.APP_VERSION_CODE / APP_VERSION`、`package.json` 与 `version.json`。
-   - 在 GitHub 仓库配置 `MRDS_ROUTE_SIGNING_KEY`，手动跑通 `Route Config Monitor`，确认线路配置 v3 的签名拉取与自动更新可用。
-   - 验收：release HAP 通过 `verify-app`；真机启动显示 `线路配置 v3 · 远程简称` 与 `页面解析规则 v8`；同步可切到已验证内容域；旧 v1.9.0 用户获得升级提示。
+   - 在 GitHub 仓库配置 `MRDS_ROUTE_SIGNING_KEY`，手动跑通 `Route Control Snapshot`，确认 `route-data` 分支生成签名候选池快照且 10 分钟级自动更新可用。
+   - 验收：release HAP 通过 `verify-app`；真机启动显示 `线路清单 #序号 · 远程简称` 与 `页面解析规则 v8`；本地候选池可并发探测并选最快；发布页失效时修改 `route-seeds.json` 即可恢复且无需发版；旧 v1.9.0 用户获得升级提示。
    - 依据：[docs/ROUTE-CONFIG.md](docs/ROUTE-CONFIG.md)、[docs/RELEASE.md](docs/RELEASE.md)。
 
 2. **M1 首屏缓存与提前请求**

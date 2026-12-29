@@ -21,7 +21,7 @@ devecocli check lint --format json --output-path ..\tmp\lint.json --limit 20
 | `tests/parse.test.mjs` | 合成 fixtures 的列表、详情、搜索、线路解析回归 |
 | `tests/release.test.mjs` | 版本身份、隐私页/路由、发布文档与脚本、更新源 |
 | `tests/parser_rules.test.mjs` | `parser.json` 页面解析规则 v8：结构、正则可编译、不含线路字段 |
-| `tests/route-config.test.mjs` | 线路配置 schema、ECDSA P-256 公钥与签名、正文一致、篡改拒绝、监测解析器与工作流契约 |
+| `tests/route-config.test.mjs` | 发布页种子、schema 2 候选池快照、ECDSA P-256 验签/篡改拒绝、序号保留规则、客户端候选池/本地延迟优选、Actions 契约 |
 | `tests/comments_contract.test.mjs` | 评论接口与页面评论逻辑契约 |
 | `tests/version_consistency.test.mjs` | `app.json5`、`SiteConfig`、`package.json`、`version.json` 与已发布摘要一致性 |
 | `tests/update-check.test.mjs` | 转译实际 `UpdateService.ets`，22 项更新检查行为测试 |
@@ -43,10 +43,11 @@ devecocli check lint --format json --output-path ..\tmp\lint.json --limit 20
 
 ## 3. 线路与远程配置验证
 
-- 离线：`node tests/route-config.test.mjs` 验签 `routes.json` 并与 `route-config.json` 对比；篡改 payload/signature 必须失败。
-- 在线监测：`node scripts/monitor_routes.mjs` 处理 CloudFront PoW、解析发布页双线路并探测真实内容域；配置漂移时退出码 2，`--apply` 才更新 `route-config.json`。
-- 真机：设置页「同步」应先刷新配置再强制解析；只有真实内容标记验证通过才切换。远程源不可达时保留最后可用配置，仍可用缓存完成解析并在副文案标注来源。
-- 设置页应分别显示「页面解析规则 · 列表 / 详情 / 搜索 · 内置 v8 · 随应用版本更新」与「线路配置 v3 · 来源简称」。版本号独立属于两套配置，不构成冲突。
+- 离线：`node tests/route-config.test.mjs` 验签 `tests/fixtures/routes.signed.json`（或以 `ROUTE_SNAPSHOT_UNDER_TEST` 指向工作流刚签出的文件）；篡改 payload/signature 必须失败。
+- 控制面：`node scripts/monitor_routes.mjs --in route-seeds.json --out tmp/route-snapshot.json` 处理 CloudFront PoW/跳板、解析发布页双线路、跟随入口发现全部已验证候选；无变化退出码 10，失败退出码 1 且不写快照。
+- Actions：`Route Control Snapshot` 每 10 分钟与种子变更触发；有变化才要求 Secret、签名、验证并提交 `routes.json` 到 `route-data` 分支，不改种子。
+- 真机：设置页「同步」强制刷新签名快照并重新本地并发探测；只有本轮探测成功才切换。正式源不可达时保留最后可用快照；无候选时应急解析内置发布页，不改远程快照。
+- 设置页应分别显示「页面解析规则 · 列表 / 详情 / 搜索 · 内置 v8 · 随应用版本更新」与「线路清单 #序号 · 来源简称 · 可用候选 N 条」。两套版本独立。
 
 ## 4. 真机必测清单
 

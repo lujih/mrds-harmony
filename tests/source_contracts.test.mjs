@@ -108,10 +108,13 @@ const checks = [
       assert.match(parser, /version: 8,[\s\S]*?updatedAt: '2026-12-29'/);
       assert.doesNotMatch(parser, /RoutesRules|routes:\s*RoutesRules|static isValidRoutes|checkRoutes|checkHttpsUrl/);
       assert.doesNotMatch(parser, /homeway:|canonical:|suffixes:/);
-      assert.match(routeConfig, /export interface RoutesRules[\s\S]*?homeway: string\[\];[\s\S]*?canonical: string\[\];[\s\S]*?suffixes: string\[\];/);
-      assert.match(routeConfig, /homeway: \['https:\/\/army\.rdsfxgry\.cc\/ybml\.html'\],[\s\S]*?canonical: \['https:\/\/mrds116\.com', 'https:\/\/mrds\.com'\],[\s\S]*?suffixes: \['kkwgwamn\.cc', 'zolykxbts\.cc', 'sxmddjtxj\.cc', 'rdsfxgry\.cc', 'drdvdthsg\.cc'\]/);
-      assert.match(routeConfig, /private static isValidRoutes\(routes: RoutesRules\): boolean/);
+      assert.match(routeConfig, /export interface RoutePool[\s\S]*?role: string;[\s\S]*?entry: string;[\s\S]*?targets: string\[\];/);
+      assert.match(routeConfig, /schema:\s*2,[\s\S]*?sequence:\s*1,[\s\S]*?refreshAfterSec:\s*600/);
+      assert.match(routeConfig, /private static isValidRoutePools\(routes: RoutePool\[\]\): boolean/);
       assert.match(routeConfig, /private static checkHttpsUrl\(raw: string\): boolean/);
+      assert.match(resolver, /private static async probeTimed\(origin: string\): Promise<TimedCandidate \| null>/);
+      assert.match(resolver, /verified\.sort\(\(a: TimedCandidate, b: TimedCandidate\): number => a\.latencyMs - b\.latencyMs\)/);
+      assert.match(resolver, /private static async emergencyResolve\(\): Promise<EmergencyResult>/);
       assert.match(resolver, /HOME_WAY: string = 'https:\/\/army\.rdsfxgry\.cc\/ybml\.html'/);
       assert.match(site, /DOMESTIC_LINE: string = 'https:\/\/mrds116\.com'/);
       return assert.match(s, /CHALLENGE_MAX_RETRIES: number = 3;/) && assert.match(s, /challengeRetries >= HttpClient\.CHALLENGE_MAX_RETRIES/);

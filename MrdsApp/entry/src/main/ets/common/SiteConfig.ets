@@ -30,13 +30,14 @@ export class SiteConfig {
   // ---------- 应用内更新 ----------
   // 公开源码仓库：https://github.com/lujih/mrds-harmony
   // 应用内更新由 UpdateService 直接读取该仓库的 GitHub Releases 最新正式版本（tag 为 vX.Y.Z）。
-  // ---------- 远程线路配置 ----------
-  // 独立于站点域名：GitHub Raw 为主源，jsDelivr 为独立镜像；均支持 HTTPS 长缓存与版本回滚。
+  // ---------- 远程线路快照 ----------
+  // 控制面由人工维护 route-seeds.json、Actions 生成签名快照并发布到独立 route-data 分支。
+  // 客户端只面向这些稳定地址读取快照；GitHub Raw 为主源，jsDelivr 为独立镜像。
   static readonly ROUTE_CONFIG_URLS: string[] = [
-    'https://raw.githubusercontent.com/lujih/mrds-harmony/main/routes.json',
-    'https://fastly.jsdelivr.net/gh/lujih/mrds-harmony@main/routes.json',
-    'https://gcore.jsdelivr.net/gh/lujih/mrds-harmony@main/routes.json',
-    'https://cdn.jsdelivr.net/gh/lujih/mrds-harmony@main/routes.json'
+    'https://raw.githubusercontent.com/lujih/mrds-harmony/route-data/routes.json',
+    'https://fastly.jsdelivr.net/gh/lujih/mrds-harmony@route-data/routes.json',
+    'https://gcore.jsdelivr.net/gh/lujih/mrds-harmony@route-data/routes.json',
+    'https://cdn.jsdelivr.net/gh/lujih/mrds-harmony@route-data/routes.json'
   ];
   static readonly ROUTE_CONFIG_KEY_ID: string = 'mrds-routes-2026-12';
   /** ECDSA P-256 公钥（SubjectPublicKeyInfo DER，Base64）；私钥只保存在发布端密钥库。 */

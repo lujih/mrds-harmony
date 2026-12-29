@@ -7,7 +7,7 @@ import { HttpCache } from '../service/HttpCache';
 import { OfflineService } from '../service/OfflineService';
 import { VideoDownloadService } from '../service/VideoDownloadService';
 import { ParserConfig } from '../service/ParserConfig';
-import { RouteConfig } from '../service/RouteConfig';
+import { RouteConfig, RouteConfigRefreshResult } from '../service/RouteConfig';
 import { DomainResolver } from '../service/DomainResolver';
 import { Store } from '../service/Store';
 import { ImageLoader } from '../service/ImageLoader';
@@ -293,6 +293,13 @@ export default class EntryAbility extends UIAbility {
   onForeground(): void {
     this.setPrivacyModeSafely(false);
     hilog.info(DOMAIN, TAG, 'onForeground');
+    RouteConfig.refresh(false).then((result: RouteConfigRefreshResult): void => {
+      if (result.ok && result.changed) {
+        DomainResolver.force().catch(() => {
+        });
+      }
+    }).catch(() => {
+    });
   }
 
   onWindowStageDestroy(): void {
