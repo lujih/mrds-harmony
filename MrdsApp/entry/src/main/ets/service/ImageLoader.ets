@@ -127,7 +127,7 @@ export class ImageLoader {
     const startedAt: number = Date.now();
     let ok: boolean = false;
     try {
-      const cached: ArrayBuffer | undefined = ImageLoader.readDisk(url);
+      const cached: ArrayBuffer | undefined = await ImageLoader.readDisk(url);
       if (cached !== undefined && ImageLoader.isImage(cached)) {
         ok = true;
         return true;
@@ -153,7 +153,7 @@ export class ImageLoader {
   /** 离线缓存：把解密后的原图写到指定文件（原子写） */
   static async saveTo(url: string, destPath: string): Promise<boolean> {
     try {
-      let buf: ArrayBuffer | undefined = ImageLoader.readDisk(url);
+      let buf: ArrayBuffer | undefined = await ImageLoader.readDisk(url);
       if (buf !== undefined && !ImageLoader.isImage(buf)) {
         buf = undefined;
       }
@@ -183,30 +183,14 @@ export class ImageLoader {
       ImageLoader.touch(key);
       return hit;
     }
-    let file: fs.File | undefined = undefined;
     try {
-      if (!fs.accessSync(path)) {
+      const buf: ArrayBuffer | undefined = await ImageLoader.readImageFile(path);
+      if (buf === undefined) {
         return undefined;
       }
-      const size: number = fs.statSync(path).size;
-      if (size <= 600) {
-        return undefined;
-      }
-      const buf: ArrayBuffer = new ArrayBuffer(size);
-      file = fs.openSync(path, fs.OpenMode.READ_ONLY);
-      fs.readSync(file.fd, buf);
-      fs.closeSync(file);
-      file = undefined;
       return await ImageLoader.decode(buf, key, path, targetWidth);
     } catch (e) {
       return undefined;
-    } finally {
-      if (file !== undefined) {
-        try {
-          fs.closeSync(file);
-        } catch (e) {
-        }
-      }
     }
   }
 
@@ -215,7 +199,7 @@ export class ImageLoader {
     const startedAt: number = Date.now();
     let ok: boolean = false;
     try {
-      let buffer: ArrayBuffer | undefined = ImageLoader.readDisk(url);
+      let buffer: ArrayBuffer | undefined = await ImageLoader.readDisk(url);
       if (buffer !== undefined && !ImageLoader.isImage(buffer)) {
         buffer = undefined;
       }
@@ -500,35 +484,29 @@ export class ImageLoader {
     return ImageLoader.diskDir + '/' + ImageLoader.hash64(url) + '.img';
   }
 
-  private static readDisk(url: string): ArrayBuffer | undefined {
+  private static async readDisk(url: string): Promise<ArrayBuffer | undefined> {
     if (ImageLoader.diskDir.length === 0) {
       return undefined;
     }
-    let file: fs.File | undefined = undefined;
+    return ImageLoader.readImageFile(ImageLoader.diskPath(url), MRDS_IMAGE_MAX_DOWNLOAD_BYTES);
+  }
+
+  private static async readImageFile(path: string, maxBytes?: number): Promise<ArrayBuffer | undefined> {
     try {
-      const path: string = ImageLoader.diskPath(url);
-      if (!fs.accessSync(path)) {
-        return undefined;
+      const file: fs.File = await fs.open(path, fs.OpenMode.READ_ONLY);
+      try {
+        const size: number = (await fs.stat(file.fd)).size;
+        if (size <= 600 || (maxBytes !== undefined && size > maxBytes)) {
+          return undefined;
+        }
+        const buf: ArrayBuffer = new ArrayBuffer(size);
+        const bytesRead: number = await fs.read(file.fd, buf);
+        return bytesRead === size ? buf : undefined;
+      } finally {
+        await fs.close(file);
       }
-      const size: number = fs.statSync(path).size;
-      if (size <= 600 || size > MRDS_IMAGE_MAX_DOWNLOAD_BYTES) {
-        return undefined;
-      }
-      const buf: ArrayBuffer = new ArrayBuffer(size);
-      file = fs.openSync(path, fs.OpenMode.READ_ONLY);
-      fs.readSync(file.fd, buf);
-      fs.closeSync(file);
-      file = undefined;
-      return buf;
     } catch (e) {
       return undefined;
-    } finally {
-      if (file !== undefined) {
-        try {
-          fs.closeSync(file);
-        } catch (e) {
-        }
-      }
     }
   }
 
