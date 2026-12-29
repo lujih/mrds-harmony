@@ -97,7 +97,7 @@ check('客户端只接受 schema 2、动态刷新周期与候选池', () => {
   const bundleCode = Number(/"versionCode":\s*(\d+)/.exec(appProfile)?.[1]);
   assert.equal(code, bundleCode);
   assert.match(routeConfig, /export interface RoutePool[\s\S]*?role: string;[\s\S]*?entry: string;[\s\S]*?targets: string\[\];/);
-  assert.match(routeConfig, /schema:\s*2,[\s\S]*?sequence:\s*1,[\s\S]*?refreshAfterSec:\s*600/);
+  assert.match(routeConfig, /schema:\s*2,[\s\S]*?sequence:\s*0,[\s\S]*?refreshAfterSec:\s*600/);
   assert.match(routeConfig, /payload\.refreshAfterSec/);
   assert.match(routeConfig, /private static isValidRoutePools\(routes: RoutePool\[\]\): boolean/);
   assert.match(routeConfig, /MAX_TARGETS_PER_POOL: number = 10/);

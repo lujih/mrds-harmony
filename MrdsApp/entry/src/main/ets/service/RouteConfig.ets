@@ -61,10 +61,10 @@ export class RouteConfigSnapshot {
   lastError: string = '';
 }
 
-/** 首次安装或远程不可达时的最小内置快照；没有已验证目标时由客户端应急解析内置发布页。 */
+/** 首次安装或远程不可达时的最小内置快照；序号 0 保证首个正式远程快照 #1 可以替换它。 */
 export const DEFAULT_ROUTE_CONFIG_PAYLOAD: RouteConfigPayload = {
   schema: 2,
-  sequence: 1,
+  sequence: 0,
   generatedAt: '2026-12-29T00:00:00Z',
   refreshAfterSec: 600,
   minClientVersion: SiteConfig.APP_VERSION_CODE,

@@ -1,7 +1,7 @@
 # 线路控制面与候选池客户端
 
 - 日期：2026-12-29
-- 状态：控制面脚本、签名快照、Actions 工作流与客户端候选池实现已完成；待在仓库配置 Secret 并推送后由工作流生成 `route-data` 分支。
+- 状态：已上线。`MRDS_ROUTE_SIGNING_KEY` 已配置，`Route Control Snapshot` 运行成功并创建 `route-data` 分支；GitHub Raw 与 jsDelivr 可读取签名快照，客户端随 v1.9.1 发布。
 - 目标：第三方站点更换发布页、官方入口或内容域时，**只要更新人工种子即可恢复，不发布 App 新版本**。
 - 相关文件：[route-seeds.json](../route-seeds.json)、[monitor_routes.mjs](../scripts/monitor_routes.mjs)、[sign_route_snapshot.mjs](../scripts/sign_route_snapshot.mjs)、[route-control.yml](../.github/workflows/route-control.yml)、[RouteConfig.ets](../MrdsApp/entry/src/main/ets/service/RouteConfig.ets)、[DomainResolver.ets](../MrdsApp/entry/src/main/ets/service/DomainResolver.ets)。
 
@@ -126,6 +126,7 @@ route-data 分支的 routes.json（每次变化才提交；Git 历史可回滚�
 `RouteConfig`：
 
 - 启动先读 `mrds_route_snapshot` 中最后验签通过的 schema 2 快照；旧 schema 1 缓存自动丢弃。
+- 内置兜底快照序号为 `0` 且不含已验证目标，保证首个正式远程快照 `#1` 一定能够替换它；首次无远程快照时才走内置发布页应急解析。
 - 后台并发拉取四个稳定源，按 `refreshAfterSec`（当前 600 秒）做本地节流；前台恢复时按周期刷新，点击设置页「同步」强制刷新。
 - 验签后严格校验 schema/sequence/时间/角色/数量/HTTPS 公网地址/去重/至少一个已验证目标；`minClientVersion` 过高时提示升级而不应用。
 - 失败绝不清空最后可用快照；镜像序号旧于当前值则拒绝。
@@ -155,6 +156,6 @@ route-data 分支的 routes.json（每次变化才提交；Git 历史可回滚�
 
 ## 7. 验证（2026-12-29）
 
-- 实时控制面：种子解析自动跟随发布页跳转，得到新国内入口与 6 个通过真实内容标记验证的候选域；签名生成 schema 2 夹具 `tests/fixtures/routes.signed.json`。
+- 实时控制面：种子解析自动跟随发布页跳转，得到新国内入口与多个通过真实内容标记验证的候选域；首次正式运行成功发布 `route-data` 的 `#1` 与 schema 2 签名快照，Fastly jsDelivr 实测可读并通过客户端同源 P-256 验签。
 - `node tests/route-config.test.mjs`：种子、schema 2、候选池、签名与篡改拒绝、生成器序号/保留规则、Actions 契约均通过。
-- 真机：使用本地签名的同一 `routes.json` 验证设备 P-256 验签、候选池持久化、并发探测与延迟排序；恢复正式源后验证不可达时保留最后可用快照；同步/首页回归见测试记录。
+- 真机：使用本地签名的同一 `routes.json` 验证设备 P-256 验签、候选池持久化、并发探测与延迟排序（`source=snapshot`）；正式源 `#1` 在清数据的 release 真机成功拉取落盘并触发候选探测；候选过期/不可达时自动回退应急解析且首页正常。正式源完全不可达时保留最后可用快照。

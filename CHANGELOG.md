@@ -13,6 +13,7 @@
 - **同步链路与 UI**：设置页「同步」强制刷新快照并重新本地探测，仅本次探测成功才切换；当前线路使用 `@State currentBase` 重绘，缓存副文案显示 `线路清单 #序号 · 来源简称 · 可用候选 N 条`；前台恢复按快照周期刷新，快照序号变化时后台重新优选。详见 [docs/ROUTE-CONFIG.md](docs/ROUTE-CONFIG.md)。
 - **短视频体验**：优化加载/超时/线路不可用错误态与中文重试提示；横屏舞台按操作栏与标题区实测避让，暂停/缓冲提示跟随片源中心；补充手势提示、48vp 详情热区与对应契约测试。
 - **图片磁盘缓存异步化**：离线图片与磁盘缓存改用异步 open/read/write/stat/unlink/rename；补齐短读、短写循环与异步磁盘限额淘汰，避免图片缓存 I/O 阻塞主线程。
+- **v1.9.1 发布事实**：versionCode 1000038 / versionName 1.9.1；`npm run check` 全 PASS、`devecocli check arkts` 0 error（64 文件）、release 模式构建成功并通过 `hap-sign-tool verify-app`；Mate 60 Pro 安装 release HAP 验证正式签名快照拉取、候选池/应急回退与首页加载。GitHub Release 唯一资产 `Mrds-HarmonyOS-1.9.1.hap`，1,289,246 bytes，SHA-256 `71db0686a17ad55ea8c44728d8ecf48404c2c50ebe1d7f2efb6c8a3f33587451`。
 
 ## [1.9.0] - 2026-12-28（UI/UX 审查修复与短视频流）
 

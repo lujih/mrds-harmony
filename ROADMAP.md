@@ -1,17 +1,11 @@
 # MrdsApp 路线图
 
-> 基线：v1.9.0 / versionCode 1000037，另含尚未发布的远程线路配置与页面解析规则职责拆分。
+> 基线：v1.9.1 / versionCode 1000038（线路控制面、候选池客户端、页面解析规则 v8 与体验修复已发布）。
 > 本文件只保留**当前未完成事项与验收口径**；已完成版本见 [CHANGELOG.md](CHANGELOG.md)，旧计划/审查统一在 [docs/archive/README.md](docs/archive/README.md)。
 
 ## P0：下一版本发布前
 
-1. **发布线路控制面与规则拆分**
-   - 递增 `versionCode` 与 `versionName`，同步 `AppScope/app.json5`、`SiteConfig.APP_VERSION_CODE / APP_VERSION`、`package.json` 与 `version.json`。
-   - 在 GitHub 仓库配置 `MRDS_ROUTE_SIGNING_KEY`，手动跑通 `Route Control Snapshot`，确认 `route-data` 分支生成签名候选池快照且 10 分钟级自动更新可用。
-   - 验收：release HAP 通过 `verify-app`；真机启动显示 `线路清单 #序号 · 远程简称` 与 `页面解析规则 v8`；本地候选池可并发探测并选最快；发布页失效时修改 `route-seeds.json` 即可恢复且无需发版；旧 v1.9.0 用户获得升级提示。
-   - 依据：[docs/ROUTE-CONFIG.md](docs/ROUTE-CONFIG.md)、[docs/RELEASE.md](docs/RELEASE.md)。
-
-2. **M1 首屏缓存与提前请求**
+1. **M1 首屏缓存与提前请求**
    - 按 [PERF-OPTIMIZATION-PLAN-2026-12-27.md](docs/PERF-OPTIMIZATION-PLAN-2026-12-27.md) 实施缓存优先与提前请求。
    - 验收：同一候选构建 A/B 中，有缓存时首内容 P95 ≤ 无缓存对照的 75%；无缓存路径 P95 不劣于对照 5%；首页逻辑请求双发为 0；弱网/刷新失败不清空旧列表。
 

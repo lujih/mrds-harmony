@@ -1,6 +1,6 @@
 # 文档索引
 
-> 公开 Releases 最新为 **v1.9.0 / versionCode 1000037**。工作区还包含尚未发布的新改动（远程签名线路配置、页面解析规则 v8、文档归档），是否已发布以根 [CHANGELOG.md](../CHANGELOG.md) 与 [RELEASE.md](RELEASE.md) 为准。
+> 公开 Releases 最新为 **v1.9.1 / versionCode 1000038**，包含线路控制面与候选池客户端、页面解析规则 v8、短视频体验与图片磁盘 I/O 优化。发布事实以根 [CHANGELOG.md](../CHANGELOG.md) 与 [RELEASE.md](RELEASE.md) 为准。
 >
 > 本页只列**现行文档**。1.8.x 及更早的版本记录、旧审查、历史计划与设计调研已统一移入 [archive/](archive/README.md)，只作历史证据，不作为当前实现或操作依据。
 

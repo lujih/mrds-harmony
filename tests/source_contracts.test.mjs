@@ -109,7 +109,7 @@ const checks = [
       assert.doesNotMatch(parser, /RoutesRules|routes:\s*RoutesRules|static isValidRoutes|checkRoutes|checkHttpsUrl/);
       assert.doesNotMatch(parser, /homeway:|canonical:|suffixes:/);
       assert.match(routeConfig, /export interface RoutePool[\s\S]*?role: string;[\s\S]*?entry: string;[\s\S]*?targets: string\[\];/);
-      assert.match(routeConfig, /schema:\s*2,[\s\S]*?sequence:\s*1,[\s\S]*?refreshAfterSec:\s*600/);
+      assert.match(routeConfig, /schema:\s*2,[\s\S]*?sequence:\s*0,[\s\S]*?refreshAfterSec:\s*600/);
       assert.match(routeConfig, /private static isValidRoutePools\(routes: RoutePool\[\]\): boolean/);
       assert.match(routeConfig, /private static checkHttpsUrl\(raw: string\): boolean/);
       assert.match(resolver, /private static async probeTimed\(origin: string\): Promise<TimedCandidate \| null>/);
