@@ -17,7 +17,8 @@ import { CommentRow } from './CommentRow';
 const FEED_BG: string = Light.videoGround;
 const GLASS_DARK: string = Light.videoGlass;
 const GLASS_BORDER: string = Light.videoGlassLine;
-const TEXT_SHADOW: ShadowOptions = { radius: 8, color: 0x99000000, offsetX: 0, offsetY: 1 };
+// 短视频画面亮度不可控（白墙、路面、灯牌），文字投影用 90% 黑 + 较紧半径，保证亮画面上仍可读
+const TEXT_SHADOW: ShadowOptions = { radius: 8, color: 0xE6000000, offsetX: 0, offsetY: 1 };
 /** 评论弹层打开时横屏片源底边与弹层顶沿保留的间距（vp），避免画面贴边或被弹层压住 */
 const SHEET_VIDEO_GAP: number = 12;
 /** 非弹层横屏片源底边与底部信息/操作栏顶沿保留的间距（vp），保证操作栏不压到视频帧 */
@@ -1072,13 +1073,23 @@ export struct ShortVideoCard {
           .fontColor(C.paperSoft)
           .textShadow(TEXT_SHADOW)
       }
+      // 加载态压一层深色玻璃底衬：亮画面（白墙/路面）上「正在准备视频…」不再淹没
+      .padding({ left: 20, right: 20, top: 14, bottom: 14 })
+      .backgroundColor(Light.videoTextScrim)
+      .borderRadius(C.radiusXL)
       .hitTestBehavior(HitTestMode.None)
       .offset({ y: this.stateOffsetY() })
     } else if (this.buffering) {
-      LoadingProgress()
-        .width(30)
-        .height(30)
-        .color(C.paper)
+      Stack() {
+        LoadingProgress()
+          .width(30)
+          .height(30)
+          .color(C.paper)
+      }
+      .width(52)
+      .height(52)
+      .borderRadius(C.pill)
+      .backgroundColor(Light.videoTextScrim)
         .hitTestBehavior(HitTestMode.None)
         .offset({ y: this.stateOffsetY() })
     }

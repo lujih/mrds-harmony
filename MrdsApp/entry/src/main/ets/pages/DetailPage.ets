@@ -794,42 +794,54 @@ export struct DetailPage {
                   .backgroundColor(0x14E0A23F)
                   .margin({ bottom: 12 })
                 }
-                // 封面 Hero（全幅出血，标题压图；播放只走全屏页，详情页不再内嵌播放）
-                Stack({ alignContent: Alignment.BottomStart }) {
-                  NetImage({
-                    src: this.detail.cover.length > 0 ? this.detail.cover : this.fallbackCover,
-                    cover: true,
-                    alignTop: true,
-                    targetWidth: 1080
-                  })
-                    .width('100%')
-                    .height('100%')
-                  Column()
-                    .width('100%')
-                    .height(130)
-                    .linearGradient({
-                      angle: 180,
-                      colors: [[0x00000000, 0.0], [0xB308080A, 0.72], [0xFF08080A, 1.0]]
+                // 封面版画（2026-12-30 重设计）：旧版全幅出血 400 高封面 + 压图标题，
+                // 在手机上顶部 88vp（状态栏 + 顶栏）被标题栏盖住，封面只剩一条窄带可见。
+                // 现在封面整张落在顶栏之下的 4:3 圆角版画里（左右各 20 页边距、1vp 描边），
+                // 标题移到图下的地面色上——封面完整可见，标题也不再被图片自带文案/亮度干扰。
+                Column() {
+                  Stack({ alignContent: Alignment.TopStart }) {
+                    NetImage({
+                      src: this.detail.cover.length > 0 ? this.detail.cover : this.fallbackCover,
+                      cover: true,
+                      alignTop: true,
+                      targetWidth: 1080
                     })
-                  Column({ space: 0 }) {
-                    Text(this.detail.title.length > 0 ? this.detail.title : this.fallbackTitle)
-                      .fontSize(C.fsHero)
-                      .fontWeight(800)
-                      .lineHeight(28)
-                      .fontColor(C.paper)
-                      .maxLines(2)
-                      .textOverflow({ overflow: TextOverflow.Ellipsis })
+                      .width('100%')
+                      .height('100%')
                   }
-                  .alignItems(HorizontalAlign.Start)
-                  .padding({ left: C.pageH + this.sidePad, right: C.pageH + this.sidePad, bottom: 16 })
                   .width('100%')
+                  .aspectRatio(4 / 3)
+                  .backgroundColor(C.raised)
+                  .border({ width: 1, color: C.line })
+                  .borderRadius(C.radiusL)
+                  .clip(true)
                 }
                 .width('100%')
-                .height(400)
-                .backgroundColor(C.ink3)
-                .clip(true)
+                .padding({ left: C.pageH + this.sidePad, right: C.pageH + this.sidePad })
 
                 Column({ space: 0 }) {
+                  // 标题：图下地面色，24/800、行高 32、最多 3 行；长标题不再被压图截成 2 行
+                  Text(this.detail.title.length > 0 ? this.detail.title : this.fallbackTitle)
+                    .width('100%')
+                    .fontSize(C.fsDisplay)
+                    .fontWeight(800)
+                    .letterSpacing(T.trackTitle)
+                    .lineHeight(32)
+                    .fontColor(C.paper)
+                    .maxLines(3)
+                    .textOverflow({ overflow: TextOverflow.Ellipsis })
+                    .margin({ top: 18 })
+                  // 元信息紧跟标题：频道 · 作者 · 日期 · 图数
+                  Text((this.detail.section.length > 0 ? this.detail.section : '每日大赛') + ' · ' +
+                    this.metaLine() +
+                    (this.detail.imageCount > 0 ? ' · ' + this.detail.imageCount.toString() + ' 图' : ''))
+                    .fontSize(C.fsCaption)
+                    .letterSpacing(T.trackMeta)
+                    .fontColor(C.muted)
+                    .maxLines(2)
+                    .textOverflow({ overflow: TextOverflow.Ellipsis })
+                    .width('100%')
+                    .margin({ top: 10 })
                   // 主行动：大播放钮（进全屏页续播）+ 收藏 + 复制
                   if (this.detail.videoUrl.length > 0 && !this.offline) {
                     Row({ space: 10 }) {
@@ -920,17 +932,6 @@ export struct DetailPage {
                     .margin({ top: 12 })
                   }
 
-                  // 元信息行：频道 · 作者 · 日期 · 图数
-                  Text((this.detail.section.length > 0 ? this.detail.section : '每日大赛') + ' · ' +
-                    this.metaLine() +
-                    (this.detail.imageCount > 0 ? ' · ' + this.detail.imageCount.toString() + ' 图' : ''))
-                    .fontSize(C.fsKicker)
-                    .letterSpacing(T.trackMeta)
-                    .fontColor(C.faint)
-                    .maxLines(2)
-                    .textOverflow({ overflow: TextOverflow.Ellipsis })
-                    .width('100%')
-                    .margin({ top: 16 })
                 }
                 .width('100%')
                 .padding({ left: C.pageH + this.sidePad, right: C.pageH + this.sidePad })
@@ -1028,8 +1029,9 @@ export struct DetailPage {
                 .padding({ left: C.pageH + this.sidePad, right: C.pageH + this.sidePad })
               }
               .width('100%')
-              // 顶部留白 = 浮层顶栏高（56 + 状态栏）：静止时首行内容在栏下沿之下，滚动时钻入毛玻璃
-            .padding({ top: (this.loading || this.error.length > 0) ? 56 + this.getUIContext().px2vp(this.topAvoid) : 0, left: 0, right: 0, bottom: 18 })
+              // 顶部留白 = 浮层顶栏高（56 + 状态栏）：封面/正文静止时全部位于顶栏之下，
+              // 只有滚动时才从半透明毛玻璃下方穿过（旧版加载后 top 为 0，头图被标题栏遮住）。
+            .padding({ top: 56 + this.getUIContext().px2vp(this.topAvoid), left: 0, right: 0, bottom: 18 })
             }
             .onScrollEdge((side: Edge) => {
               if (side === Edge.Bottom && this.imageBudget < this.detail.imageCount) {

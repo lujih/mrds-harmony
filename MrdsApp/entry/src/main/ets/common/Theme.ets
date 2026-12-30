@@ -198,6 +198,8 @@ export class Light {
   static readonly videoGlassLine: string = '#2EFFFFFF';
   /** 短视频流进度轨道：白 30% */
   static readonly videoProgressTrack: string = '#4DFFFFFF';
+  /** 视频画面上的文字底衬：黑 70%（叠在任意亮度的视频帧上仍保证白字可读） */
+  static readonly videoTextScrim: string = '#B3000000';
   /** 交互边界的玻璃描边：白 35%，在玻璃面上 ≥3:1（仅用于按钮/输入边界） */
   static readonly glassLineStrong: string = '#59FFFFFF';
   /** 高光边：白 26%，只压卡片上沿，模拟光源在上 */
