@@ -11,6 +11,11 @@ node tests/route-config.test.mjs
 node tests/comments_contract.test.mjs
 node tests/version_consistency.test.mjs
 node tests/source_contracts.test.mjs
+node tests/remediation_contracts.test.mjs
+node tests/store-transactions.test.mjs
+node tests/entry-lifecycle.test.mjs
+node tests/download-policy.test.mjs
+node tests/image-cache-maintenance.test.mjs
 node tests/release_guards.test.mjs
 node tests/docs_links.test.mjs
 

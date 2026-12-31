@@ -2,6 +2,20 @@
 
 > 从 1.7.0 起按版本记录净变化。仓库自 1.7.0 起全量开源（GPL-3.0），此前内部迭代历史不再随公开源码树分发。
 
+## [Unreleased] - 2026-12-30（审查整改）
+
+- **测试门禁与兼容基线**：修复源码契约断言短路与 `false` 结果被忽略；测试读取已提交的 `build-profile.example.json5`，统一 `targetSdkVersion 26.0.0` / `compatibleSdkVersion 6.0.0(20)`。
+- **隐私同意与数据流披露**：新增独立 `privacyAcceptedVersion` 与离线隐私同意门；同意前只加载本地隐私页，不初始化规则、线路、下载或站点网络；隐私页明确披露搜索词/评论发送给内容站点、运营者联系渠道与撤回/删除边界；HTTP、图片日志去除完整路径/URL/缓存键。
+- **事务持久化与异常恢复**：Store 收藏、稍后再看、历史、搜索改为串行事务（写入成功后才提交内存与版本号，失败回滚快照并抛错）；隐私/引导/封面模糊/自动播放/baseUrl/代理偏好也统一为持久化成功后再更新 AppStorage，代理失败恢复旧首选项；反序列化逐条校验过滤损坏记录；新增原子线路提交、批量清收藏；设置页 async 状态全部 try/finally；备用线路行键包含全部展示字段。
+- **下载策略、V2 模型与可见性**：`allowsCellularAccess` 先应用成功再持久化/发布，失败恢复旧策略并暂停任务；`VideoDownload` 改为 `@ObservedV2/@Trace`，新增 `@Trace keyReady` 缓存离线密钥就绪态，UI 不再在渲染属性中同步 stat 磁盘，新增 `@ComponentV2 + @Param` 的 `DownloadProgressView` 直接观察进度/状态，完成目录复制/大小统计/清理改用异步文件接口并异步 rename；任务索引/设置/密钥的启动读取与运行时写入全部改为异步/串行队列；下载启动恢复、每秒轮询、孤儿目录清理、缺失核验及离线播放前 m3u8/密钥定位改为异步目录接口并增加 pollBusy 防重入；窗口隐藏/前台状态独立于隐私遮罩，短视频仅在 `appForeground && windowVisible` 时播放；PlayerPage 销毁阶段只做清理，不再修改面板/临时倍速状态。
+- **行为测试补齐**：新增 `tests/store-transactions.test.mjs`，转译实际 `Store.ets` 并仅 mock Preferences/AppStorage，覆盖 14 项行为：写盘 put/flush 失败时快照、内存与 `storeRev` 回滚，失败后写队列继续，并发写入串行，批量删除单次 flush，历史 200/搜索 12 上限与去重，线路 `baseUrl+customBase`、代理三键原子提交，偏好先持久化后发布，以及损坏/缺失字段记录的过滤与默认值回填。
+- **生命周期行为测试**：新增 `tests/entry-lifecycle.test.mjs`，转译实际 `EntryAbility.ets` 并 mock WindowStage/Window，覆盖 9 项行为：初始 `appForeground/windowVisible` 与页面加载、PAUSED 全屏隐藏并开启遮罩、PAUSED 悬浮/分屏保持可见不遮罩、HIDDEN/SHOWN/RESUMED 开合、关闭隐私保护跳过遮罩、快速 PAUSED→SHOWN 仅应用最终隐私模式意图、前后台切换仅在业务已启动后刷新线路、窗口销毁复位与幂等注销、内存压力分级回收。
+- **窗口 Stage 生命周期加固**：`EntryAbility` 保存 `windowStageLifecycleEvent` 与 `avoidAreaChange` 回调引用并用同一引用解绑；新增 API 12+ `onWindowStageWillDestroy` 先失效会话（`stageGeneration` 递增、清空引用、隐私模式代次作废），`onWindowStageDestroy` 仅作幂等兜底；`bootstrap` 接收代次并在每个 await / loadContent 回调前校验 `isStageAlive`，销毁或换 Stage 后旧流程不再写 `storeReady`、不再加载页面；启动日志去掉 `base=` 线路地址。`tests/entry-lifecycle.test.mjs` 扩充到 13 项；Mate 60 Pro 覆盖安装后首次内容加载、HOME 切后台/回前台的遮罩与隐私模式日志均正常。
+- **真机专项（Mate 60 Pro）**：实测短视频播放中按 HOME：`window paused status=1 mask=true` → 隐私遮罩开启 → `privacy window mode=true` → 约 70ms 后 `state=paused`；拉回前台后 `onForeground` → 遮罩解除 → `privacy window mode=false` → `state=playing`。下载完成 123.7 MB，详情页进度 `41% → 90%` 实时刷新，离线页 V2 组件显示 `已离线缓存 · 123.7 MB`；离线播放走本地回环 `[LMS] segments=66 local=66 key=16`、`prepared`、`state=playing`；仅 Wi-Fi 开关 `[VDL] wifiOnly=false/true` 生效且无持久化失败。Wi-Fi↔蜂窝实网切换、离线页运行态实时刷新与 Profiler 三项受环境限制未覆盖，已记入 `docs/TESTING.md` 4.1/5。
+- **下载策略行为测试**：新增 `tests/download-policy.test.mjs`，转译实际 `VideoDownloadService.ets` 并 mock 系统下载管理器与文件接口，6 项通过：默认仅 Wi-Fi、关闭时先 `allowsCellularAccess(true)` 后提交并异步写 `settings.json`、重新开启提交 `wifiOnly=true`、开启失败回滚旧策略并 `pauseAll` 暂停任务、回滚也抛错仍保留旧值、无管理器/设置写盘失败时行为稳定。
+- **修复 V2 任务索引序列化回归**：转译测试无法覆盖 ArkUI 运行时对 V2 可观察实例的代理包装，真机 `tasks.json` 中发现只写入 `__ob_status/__ob_progress/__ob_size/__ob_error/__ob_keyReady` 等内部键，导致重启后完成态丢失、被当作排队任务重新下载并最终失败。`persist()` 改用 `serializeTasks()` 输出 `MrdsDownloadPersistRow` 纯数据快照（18 个公开字段）；`load()` 对缺少合法 `status` 的旧记录按持久目录自愈为 `completed` 交给 `recover()` 复核，无目录记录回到 `queued`。`download-policy` 测试扩充到 9 项；真机覆盖安装修复包后任务索引自动重写为纯字段（completed/1/129709893/keyReady=true），详情页恢复“已离线缓存 · 123.7 MB”。
+- **图片磁盘缓存维护**：`ImageLoader.writeDisk` 不再每次写入后全目录 `listFile + stat` 扫描。新增 `diskBytes` 估算（`init` 时异步校准一次，写入成功仅累加），仅超过 128MB 高水位才调度后台清理并降到 112MB 低水位；清理单飞执行，期间到达的写入合并为结束后一次复查并保护最新写入路径；写盘失败不改估算。新增 `tests/image-cache-maintenance.test.mjs`（6 项行为测试）验证小写入零额外扫描、低水位淘汰、单飞合并与失败路径；真机覆盖安装后首页图片解码正常、无崩溃。
+
 ## [1.9.1] - 2026-12-29（线路控制面、候选池与体验修复）
 
 - **发布页迁移修复**：内置 `homeway` 更新为 `army.rdsfxgry.cc/ybml.html`，国内兜底入口更新为 `mrds116.com`；发布页解析与真实内容域探测通过真机验证。

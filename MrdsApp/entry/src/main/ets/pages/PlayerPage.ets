@@ -219,8 +219,6 @@ export struct PlayerPage {
     if (this.disposed) {
       return;
     }
-    this.endTemporarySpeedBoost();
-    this.panelOpen = false;
     this.disposed = true;
     this.clearHideTimer();
     this.clearHudTimer();

@@ -201,10 +201,6 @@ export struct ListPage {
         this.sync();
       }
     } else {
-      const ids: string[] = [];
-      for (let i = 0; i < this.items.length; i++) {
-        ids.push(this.items[i].id);
-      }
       const res = await this.getUIContext().getPromptAction().showDialog({
         title: '清空收藏',
         message: '将移除全部收藏内容。',
@@ -214,11 +210,9 @@ export struct ListPage {
         ]
       });
       if (res.index === 1) {
-        for (let i = 0; i < ids.length; i++) {
-          await Store.removeFavorite(ids[i]);
-        }
-      this.sync();
-    }
+        await Store.clearFavorites();
+        this.sync();
+      }
     }
     } catch (e) {
       // 系统确认弹窗不可用时保持数据不变

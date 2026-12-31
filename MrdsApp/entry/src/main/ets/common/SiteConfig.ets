@@ -4,6 +4,9 @@
  * 即使发布页地址再次迁移，只要稳定配置源可达，也无需发版。
  */
 export class SiteConfig {
+  /** 隐私政策版本；内容或数据流发生实质变化时递增，旧同意需重新确认。 */
+  static readonly PRIVACY_VERSION: number = 1;
+  static readonly PRIVACY_CONTACT_URL: string = 'https://github.com/lujih/mrds-harmony/issues';
   // ---------- 官方入口 ----------
   /** 国内访问兜底入口：真实值由 DomainResolver 从发布页解析；发布页不可达时使用此入口。 */
   static readonly DOMESTIC_LINE: string = 'https://mrds116.com';

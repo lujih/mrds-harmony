@@ -111,6 +111,8 @@ export struct ShortVideoCard {
 
   @StorageProp('topAvoid') topAvoid: number = 0;
   @StorageProp('showPrivacyMask') @Watch('onVisibilityChanged') privacyMask: boolean = false;
+  @StorageProp('appForeground') @Watch('onVisibilityChanged') appForeground: boolean = true;
+  @StorageProp('windowVisible') @Watch('onVisibilityChanged') windowVisible: boolean = true;
   @StorageProp('storeRev') @Watch('onStoreChanged') storeRev: number = 0;
 
   @State phase: string = PlayerPhase.LOADING;
@@ -208,7 +210,8 @@ export struct ShortVideoCard {
 
   private shouldPlay(): boolean {
     return !this.disposed && this.engine !== null && this.index === this.curIndex && this.active &&
-      !this.privacyMask && !this.userPaused && this.phase !== PlayerPhase.ERROR;
+      !this.privacyMask && this.appForeground && this.windowVisible &&
+      !this.userPaused && this.phase !== PlayerPhase.ERROR;
   }
 
   private syncFromEngine(): void {

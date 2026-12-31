@@ -130,7 +130,7 @@ export class HttpClient {
           }
           const err = e as BusinessError;
           lastError = err.message !== undefined ? err.message : '网络请求失败';
-          console.warn('http hop ' + hop.toString() + ' fail ' + current + ' code=' +
+          console.warn('http hop ' + hop.toString() + ' fail host=' + HttpClient.originOf(current) + ' code=' +
             (err.code ?? -1).toString() + ' msg=' + lastError);
           Diag.netFail(err.code ?? -1, current, lastError, Date.now() - hopStartedAt);
           if (lastError.indexOf('HTTP 4') === 0 || lastError.indexOf('HTTP 5') === 0) {
@@ -211,7 +211,7 @@ export class HttpClient {
       return r;
     } catch (e) {
       if (cached !== null && allowFallback) {
-        console.info('http cache fallback: ' + cacheKey);
+        console.info('http cache fallback: stale cache reused');
         return new Fetched(cached.url.length > 0 ? cached.url : url, cached.body, 200,
           cached.etag, cached.lastModified, false);
       }

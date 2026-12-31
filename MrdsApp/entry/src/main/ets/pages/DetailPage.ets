@@ -276,11 +276,11 @@ export struct DetailPage {
    * landscape 按内联画面比例预判，播放器页据此在画面创建前定好方向，避免旋转后缓冲拉伸变形。
    */
   private async openPlayer(): Promise<void> {
-    const playlist: string = VideoDownloadService.playlistOf(this.itemId, this.activeVideo);
+    const playlist: string = await VideoDownloadService.playlistOfAsync(this.itemId, this.activeVideo);
     const online: string = this.detail.videoUrls.length > this.activeVideo ?
       this.detail.videoUrls[this.activeVideo] : this.detail.videoUrl;
     let videoDir: string = playlist;
-    if (videoDir.length > 0 && !VideoDownloadService.keyReadyOf(this.itemId, this.activeVideo)) {
+    if (videoDir.length > 0 && !(await VideoDownloadService.keyReadyOfAsync(this.itemId, this.activeVideo))) {
       const ready: boolean = await VideoDownloadService.ensureKey(this.itemId, online, this.activeVideo);
       if (!ready) {
         videoDir = '';

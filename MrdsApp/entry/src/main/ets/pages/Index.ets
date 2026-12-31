@@ -2,9 +2,11 @@ import { common } from '@kit.AbilityKit';
 import { SymbolGlyphModifier } from '@kit.ArkUI';
 import { HdsNavigation, HdsTabs, HdsTabsController, hdsMaterial } from '@kit.UIDesignKit';
 import { C, T } from '../common/Theme';
+import { SiteConfig } from '../common/SiteConfig';
 import { Nav } from '../service/Nav';
 import { ListParams } from '../model/Nav';
 import { Store } from '../service/Store';
+import { AppRuntime } from '../service/AppRuntime';
 import { MaterialPolicy } from '../common/MaterialPolicy';
 import { PrivacyMask } from '../common/PrivacyMask';
 import { HomeTab } from '../view/HomeTab';
@@ -36,6 +38,7 @@ struct Index {
   /** HdsNavigation 根内容是否可见：被详情等路由覆盖时为 false，避免页签内视频在后台出声 */
   @State navBarVisible: boolean = true;
   @StorageProp('ageAccepted') ageAccepted: boolean = false;
+  @StorageProp('privacyAcceptedVersion') privacyVersion: number = 0;
   @StorageProp('bottomAvoid') bottomAvoid: number = 0;
   private tabs: HdsTabsController = new HdsTabsController();
   private pageStack: NavPathStack = new NavPathStack();
@@ -48,6 +51,18 @@ struct Index {
     // 跨 @Builder / TabContent 也可靠触发暂停/恢复。
     AppStorage.setOrCreate<number>('mainTabIndex', this.currentIndex);
     AppStorage.setOrCreate<boolean>('mainNavBarVisible', true);
+    if (this.privacyVersion >= SiteConfig.PRIVACY_VERSION && this.ageAccepted) {
+      this.startBusiness();
+    }
+  }
+
+  private startBusiness(): void {
+    try {
+      const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
+      AppRuntime.startBusiness(ctx).catch(() => {
+      });
+    } catch (e) {
+    }
   }
 
   private switchTo(index: number): void {
@@ -103,8 +118,8 @@ struct Index {
   }
 
 
-  build() {
-    Stack() {
+  @Builder
+  mainContent() {
       HdsNavigation(this.pageStack) {
         Column() {
           if (this.hdsFloatingSupported) {
@@ -166,9 +181,16 @@ struct Index {
         this.navBarVisible = isVisible;
         AppStorage.setOrCreate<boolean>('mainNavBarVisible', isVisible);
       })
+  }
 
-      if (!this.ageAccepted) {
+  build() {
+    Stack() {
+      if (this.privacyVersion < SiteConfig.PRIVACY_VERSION) {
+        this.privacyGate()
+      } else if (!this.ageAccepted) {
         this.ageGate()
+      } else {
+        this.mainContent()
       }
 
       // 最后入栈：窗口隐藏前盖住所有路由内容，避免最近任务快照泄露页面信息。
@@ -212,16 +234,98 @@ struct Index {
         title: '隐私与合规摘要',
         message: '本应用不要求账号，不接入第三方统计或广告 SDK。\n\n' +
           '本机保存：收藏、历史、搜索记录、播放进度、离线视频与线路/代理设置。\n\n' +
+          '你主动搜索时，搜索词会发送给第三方内容站点；你主动发表评论时，昵称与评论正文会提交给内容站点。' +
+          '收藏、历史与本地搜索记录不会回传给第三方。\n\n' +
           '仅使用浏览与离线下载所需的能力：网络访问、网络状态判断（仅 Wi-Fi 下载）、轻触振动、隐私窗口保护；' +
           '不申请通讯录、位置、麦克风等权限。\n\n' +
           '图文与视频来自「每日大赛」站点，客户端仅提供浏览；内容面向 18 周岁以上成年人。\n\n' +
-          '进入后可在「我的 → 关于 → 隐私与合规」查看完整离线说明。',
+          '进入后可在「我的 → 关于 → 隐私与合规」查看完整离线说明；应用维护者隐私联系渠道：' +
+          SiteConfig.PRIVACY_CONTACT_URL,
         buttons: [
           { text: '知道了', color: C.paper }
         ]
       });
     } catch (e) {
     }
+  }
+
+  @Builder
+  privacyGate() {
+    Stack() {
+      Column().width('100%').height('100%').backgroundColor(C.bg)
+      Column({ space: 12 }) {
+        Text('隐私与个人信息保护')
+          .fontSize(C.fsTitle)
+          .fontWeight(FontWeight.Bold)
+          .fontColor(C.paper)
+        Scroll() {
+          Text('每日大赛客户端隐私政策（版本 1）\n\n' +
+            '一、同意前不联网\n' +
+            '在你点击“同意并继续”前，应用只读取本机隐私同意状态，不初始化内容页面、不刷新规则或线路、不访问内容站点，也不加载图片、视频或发送评论。拒绝后应用退出。\n\n' +
+            '二、应用处理的数据\n' +
+            '1. 本机保存：收藏、浏览历史、搜索记录、线路与代理设置、播放进度、离线文件、诊断计数。这些数据保存在应用沙箱，不上传到应用维护者服务器，也不参与系统备份。\n' +
+            '2. 你主动搜索时，搜索词会随搜索请求发送给第三方内容站点；你主动发表评论时，页面使用的昵称和评论正文会提交给内容站点，其他用户可以看见。\n' +
+            '3. 收藏、历史与本地搜索记录仅用于本机展示，不会由应用回传第三方。\n\n' +
+            '三、第三方请求与接收方\n' +
+            '浏览、搜索、评论、图床与视频播放会向「每日大赛」站点及其图床、视频 CDN 发起网络请求；对方会收到 IP 地址、User-Agent、访问路径、搜索词或评论内容等完成请求所必需的信息。应用不集成广告、统计或第三方登录 SDK，不读取 OAID 等设备标识。\n\n' +
+            '四、权限\n' +
+            '使用网络访问、网络状态判断（仅 Wi-Fi 下载）、轻触振动、隐私窗口保护；不申请通讯录、位置、麦克风或摄像头。\n\n' +
+            '五、保存、撤回与删除\n' +
+            '本地数据保存在应用沙箱，可通过设置清除历史、搜索、缓存，或卸载应用删除全部本地数据。你可停止使用并撤回同意；已发送到第三方站点的搜索请求或评论无法由客户端保证删除，请联系内容站点处理。\n\n' +
+            '六、未成年人\n' +
+            '本应用仅面向 18 周岁以上成年人。\n\n' +
+            '七、运营者与投诉渠道\n' +
+            '本应用为开源客户端，维护者通过项目 Issue 渠道接收隐私咨询与投诉：' +
+            SiteConfig.PRIVACY_CONTACT_URL + '\n内容侵权投诉还可通过内容站点公布的联系方式提交。')
+            .fontSize(C.fsBodySm)
+            .lineHeight(25)
+            .fontColor(C.paperSoft)
+            .width('100%')
+        }
+        .layoutWeight(1)
+        .width('100%')
+        .scrollBar(BarState.Auto)
+
+        Text('同意并继续')
+          .fontSize(C.fsBody)
+          .fontWeight(FontWeight.Bold)
+          .fontColor(C.onFlame)
+          .width('100%')
+          .constraintSize({ minHeight: 52 })
+          .textAlign(TextAlign.Center)
+          .padding({ top: 12, bottom: 12 })
+          .backgroundColor(C.flame)
+          .borderRadius(C.pill)
+          .accessibilityRole(AccessibilityRoleType.BUTTON)
+          .accessibilityText('同意隐私政策并继续')
+          .onClick(() => {
+            Store.acceptPrivacy(SiteConfig.PRIVACY_VERSION).then((): void => {
+              if (this.ageAccepted) {
+                this.startBusiness();
+              }
+            }).catch(() => {
+            });
+          })
+
+        Text('不同意并退出')
+          .fontSize(C.fsSub)
+          .fontColor(C.muted)
+          .constraintSize({ minHeight: 48 })
+          .padding({ left: 18, right: 18, top: 12, bottom: 12 })
+          .accessibilityRole(AccessibilityRoleType.BUTTON)
+          .accessibilityText('不同意隐私政策并退出应用')
+          .onClick(() => {
+            const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
+            ctx.terminateSelf();
+          })
+      }
+      .width('100%')
+      .height('100%')
+      .padding({ left: 24, right: 24, top: 48, bottom: 28 })
+      .alignItems(HorizontalAlign.Center)
+    }
+    .width('100%')
+    .height('100%')
   }
 
   @Builder
@@ -286,7 +390,10 @@ struct Index {
           .accessibilityRole(AccessibilityRoleType.BUTTON)
           .accessibilityText('我已满 18 周岁，继续进入')
           .onClick(() => {
-            Store.setAgeAccepted();
+            Store.setAgeAccepted().then((): void => {
+              this.startBusiness();
+            }).catch(() => {
+            });
           })
 
         Text('查看隐私与合规摘要')

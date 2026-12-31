@@ -243,7 +243,7 @@ export class DomainResolver {
     });
   }
 
-  static async routes(force: boolean = false): Promise<string[]> {
+  static async routes(force: boolean = false, ignoreCustom: boolean = false): Promise<string[]> {
     if (force) {
       DomainResolver.invalidate();
       if (DomainResolver.resolving !== null) {
@@ -254,9 +254,11 @@ export class DomainResolver {
         DomainResolver.invalidate();
       }
     }
-    const custom: string = Store.customLine();
-    if (custom.length > 0) {
-      return DomainResolver.dedupe([custom].concat(DomainResolver.cache));
+    if (!ignoreCustom) {
+      const custom: string = Store.customLine();
+      if (custom.length > 0) {
+        return DomainResolver.dedupe([custom].concat(DomainResolver.cache));
+      }
     }
     if (DomainResolver.cache.length > 0 &&
       Date.now() - DomainResolver.savedAt < DomainResolver.TTL_MS) {

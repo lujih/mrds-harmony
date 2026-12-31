@@ -176,12 +176,8 @@ export struct SettingsPage {
         this.toast(config.message, 2400);
         return;
       }
-      // 显式同步官方线路时先撤销自定义线路，避免 routes(true) 直接返回自定义项而不重解析。
-      if (Store.customLine().length > 0) {
-        await Store.setCustomLine('');
-        this.customLine = '';
-      }
-      await SiteService.fetchRouteLines();
+      // 先忽略自定义线路验证官方候选；任何失败都不修改用户配置。
+      await SiteService.fetchRouteLines(true);
       const status: RouteStatus = DomainResolver.status();
       if (!status.lastAttemptOk || status.attemptTarget.length === 0) {
         this.refreshRouteStatus();
@@ -190,7 +186,8 @@ export struct SettingsPage {
         return;
       }
       const picked: string = this.normalizeOrigin(status.attemptTarget);
-      await Store.setBase(picked);
+      await Store.applyResolvedRoute(picked, Store.customLine().length > 0);
+      this.customLine = Store.customLine();
       SiteService.resetActive();
       this.refreshRouteStatus();
       let message: string = '已切换到 ' + picked.replace('https://', '');
@@ -200,9 +197,11 @@ export struct SettingsPage {
       }
       this.toast(message, config.ok ? 1800 : 2600);
     } catch (e) {
-      this.toast('获取失败：' + (e as Error).message, 1800);
+      this.refreshRouteStatus();
+      this.toast('线路同步失败：' + (e as Error).message, 2000);
+    } finally {
+      this.discovering = false;
     }
-    this.discovering = false;
   }
 
   private async switchLine(url: string): Promise<void> {
@@ -211,11 +210,8 @@ export struct SettingsPage {
       return;
     }
     // 自定义线路在解析时永远优先；显式切换其他线路必须先撤销它，否则切换不生效。
-    if (Store.customLine().length > 0) {
-      await Store.setCustomLine('');
-      this.customLine = '';
-    }
-    await Store.setBase(target);
+    await Store.applyResolvedRoute(target, Store.customLine().length > 0);
+    this.customLine = Store.customLine();
     SiteService.resetActive();
     this.refreshRouteStatus();
     this.toast('已切换到 ' + target.replace('https://', '') + '，返回首页下拉刷新', 1800);
@@ -227,48 +223,51 @@ export struct SettingsPage {
       return;
     }
     this.probing = true;
-    this.rebuildMirrorRows();
-    const active: string = this.normalizeOrigin(this.displayBase());
-    const candidates: string[] = [];
-    if (active.length > 0) {
-      candidates.push(active);
-    }
-    for (let i = 0; i < this.mirrorRows.length; i++) {
-      candidates.push(this.mirrorRows[i].url);
-      if (this.mirrorRows[i].target.length > 0) {
-        candidates.push(this.mirrorRows[i].target);
+    try {
+      this.rebuildMirrorRows();
+      const active: string = this.normalizeOrigin(this.displayBase());
+      const candidates: string[] = [];
+      if (active.length > 0) {
+        candidates.push(active);
       }
-    }
-    // 当前线路的官方入口也要探，active 可能只是它解析出的内容域。
-    const lines: RouteLine[] = DomainResolver.linesOf();
-    for (let i = 0; i < lines.length; i++) {
-      candidates.push(lines[i].url);
-      if (lines[i].target.length > 0) {
-        candidates.push(lines[i].target);
+      for (let i = 0; i < this.mirrorRows.length; i++) {
+        candidates.push(this.mirrorRows[i].url);
+        if (this.mirrorRows[i].target.length > 0) {
+          candidates.push(this.mirrorRows[i].target);
+        }
       }
+      const lines: RouteLine[] = DomainResolver.linesOf();
+      for (let i = 0; i < lines.length; i++) {
+        candidates.push(lines[i].url);
+        if (lines[i].target.length > 0) {
+          candidates.push(lines[i].target);
+        }
+      }
+      const report: HealthReport = await SiteHealth.check(candidates);
+      const activeItem: HealthItem | null = this.activeHealth(report, active);
+      this.routeLatency = activeItem === null ? '' :
+        (activeItem.ok ? activeItem.latency.toString() + ' ms' : '失败 / 超时');
+      if (activeItem !== null && activeItem.ok) {
+        this.toast('当前线路可用 · ' + activeItem.latency.toString() + ' ms', 1600);
+      } else if (report.best.length > 0) {
+        this.toast('当前线路不可用 · 最快 ' + report.best.replace('https://', '') + ' · ' +
+          report.bestLatency.toString() + ' ms，可在列表切换', 2400);
+      } else {
+        this.toast('未找到可用线路', 1800);
+      }
+      const next: SettingsRouteRow[] = [];
+      for (let i = 0; i < this.mirrorRows.length; i++) {
+        const row: SettingsRouteRow = this.mirrorRows[i];
+        next.push(new SettingsRouteRow(row.url, row.label, row.target,
+          this.rowLatency(report, row)));
+      }
+      this.mirrorRows = next;
+    } catch (e) {
+      this.routeLatency = '检测失败';
+      this.toast('线路检测失败：' + (e as Error).message, 1800);
+    } finally {
+      this.probing = false;
     }
-    const report: HealthReport = await SiteHealth.check(candidates);
-    const activeItem: HealthItem | null = this.activeHealth(report, active);
-    this.routeLatency = activeItem === null ? '' :
-      (activeItem.ok ? activeItem.latency.toString() + ' ms' : '失败 / 超时');
-
-    if (activeItem !== null && activeItem.ok) {
-      this.toast('当前线路可用 · ' + activeItem.latency.toString() + ' ms', 1600);
-    } else if (report.best.length > 0) {
-      this.toast('当前线路不可用 · 最快 ' + report.best.replace('https://', '') + ' · ' +
-        report.bestLatency.toString() + ' ms，可在列表切换', 2400);
-    } else {
-      this.toast('未找到可用线路', 1800);
-    }
-
-    const next: SettingsRouteRow[] = [];
-    for (let i = 0; i < this.mirrorRows.length; i++) {
-      const row: SettingsRouteRow = this.mirrorRows[i];
-      next.push(new SettingsRouteRow(row.url, row.label, row.target,
-        this.rowLatency(report, row)));
-    }
-    this.mirrorRows = next;
-    this.probing = false;
   }
 
   /** 行内耗时：入口与解析目标任一可用即算可用，优先显示入口自己的结果。 */
@@ -347,7 +346,7 @@ export struct SettingsPage {
                   if (this.mirrorExpanded) {
                     ForEach(this.mirrorRows, (row: SettingsRouteRow) => {
                       this.mirrorRow(row)
-                    }, (row: SettingsRouteRow) => row.url + ':' + row.latency)
+                    }, (row: SettingsRouteRow) => row.url + ':' + row.label + ':' + row.target + ':' + row.latency)
                   }
                   this.customLineRow()
                   this.routeCacheRow()
@@ -530,38 +529,43 @@ export struct SettingsPage {
     this.batchCacheRunning = true;
     let queued: number = 0;
     let failed: number = 0;
-    for (let i = 0; i < favs.length; i++) {
-      if (this.batchCacheCancel) {
-        break;
-      }
-      const item = favs[i].item;
-      if (OfflineService.has(item.id)) {
-        this.batchCacheDone = i + 1;
-        continue;
-      }
-      try {
-        const detail = await SiteService.loadDetail(item.url);
-        if (OfflineService.enqueue(item, detail)) {
-          queued++;
-        } else {
+    try {
+      for (let i = 0; i < favs.length; i++) {
+        if (this.batchCacheCancel) {
+          break;
+        }
+        const item = favs[i].item;
+        if (OfflineService.has(item.id)) {
+          this.batchCacheDone = i + 1;
+          continue;
+        }
+        try {
+          const detail = await SiteService.loadDetail(item.url);
+          if (OfflineService.enqueue(item, detail)) {
+            queued++;
+          } else {
+            failed++;
+          }
+        } catch (e) {
           failed++;
         }
-      } catch (e) {
-        failed++;
+        this.batchCacheDone = i + 1;
       }
-      this.batchCacheDone = i + 1;
-    }
-    const cancelled: boolean = this.batchCacheCancel;
-    this.batchCacheRunning = false;
-    this.batchCacheCancel = false;
-    if (cancelled) {
-      this.toast('已取消，本次加入 ' + queued.toString() + ' 条', 1800);
-    } else if (queued > 0) {
-      this.toast('已加入 ' + queued.toString() + ' 条离线缓存', 1800);
-    } else if (failed > 0) {
-      this.toast('批量缓存完成，' + failed.toString() + ' 条失败', 1800);
-    } else {
-      this.toast('收藏已全部缓存或队列中', 1800);
+      const cancelled: boolean = this.batchCacheCancel;
+      if (cancelled) {
+        this.toast('已取消，本次加入 ' + queued.toString() + ' 条', 1800);
+      } else if (queued > 0) {
+        this.toast('已加入 ' + queued.toString() + ' 条离线缓存', 1800);
+      } else if (failed > 0) {
+        this.toast('批量缓存完成，' + failed.toString() + ' 条失败', 1800);
+      } else {
+        this.toast('收藏已全部缓存或队列中', 1800);
+      }
+    } catch (e) {
+      this.toast('批量缓存失败：' + (e as Error).message, 1800);
+    } finally {
+      this.batchCacheRunning = false;
+      this.batchCacheCancel = false;
     }
   }
 

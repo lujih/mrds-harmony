@@ -3,6 +3,7 @@ import { AmbientGlow, GlassPanel, RoundBackButton } from '../view/LightChrome';
 import { SettingsSwitchPill } from '../view/SettingsSwitchPill';
 import { C, Light, T } from '../common/Theme';
 import { VideoDownload, VideoDownloadService } from '../service/VideoDownloadService';
+import { DownloadProgressView } from '../view/DownloadProgressView';
 import { SiteService } from '../service/SiteService';
 import { Nav } from '../service/Nav';
 import { PlayerParams } from '../model/Nav';
@@ -90,9 +91,13 @@ export struct OfflineVideoPage {
     return Math.min(100, Math.round(used * 100 / VideoDownloadService.STORAGE_SOFT_LIMIT_BYTES));
   }
 
-  private cleanupOrphans(): void {
-    const bytes: number = VideoDownloadService.cleanupOrphans();
-    this.toast(bytes > 0 ? '已清理残留文件 ' + VideoDownloadService.formatBytes(bytes) : '没有发现可清理的残留文件', 1800);
+  private async cleanupOrphans(): Promise<void> {
+    try {
+      const bytes: number = await VideoDownloadService.cleanupOrphans();
+      this.toast(bytes > 0 ? '已清理残留文件 ' + VideoDownloadService.formatBytes(bytes) : '没有发现可清理的残留文件', 1800);
+    } catch (e) {
+      this.toast('清理残留文件失败，请稍后重试', 1800);
+    }
   }
 
   private statusRank(task: VideoDownload): number {
@@ -111,15 +116,15 @@ export struct OfflineVideoPage {
     return 4;
   }
 
-  private openTask(task: VideoDownload): void {
+  private async openTask(task: VideoDownload): Promise<void> {
     if (task.status !== 'completed') {
       return;
     }
-    if (!VideoDownloadService.keyReadyOf(task.itemId, task.videoIndex)) {
+    if (!(await VideoDownloadService.keyReadyOfAsync(task.itemId, task.videoIndex))) {
       this.toast('离线密钥缺失，请重新下载', 2000);
       return;
     }
-    const playlist: string = VideoDownloadService.playlistOf(task.itemId, task.videoIndex);
+    const playlist: string = await VideoDownloadService.playlistOfAsync(task.itemId, task.videoIndex);
     if (playlist.length === 0) {
       this.toast('离线视频文件不可用，请重新下载', 2000);
       return;
@@ -340,7 +345,8 @@ export struct OfflineVideoPage {
                     ForEach(this.downloadItems(), (task: VideoDownload) => {
                       this.taskRow(task)
                     }, (task: VideoDownload) => task.itemId + '#' + task.videoIndex.toString() + ':' +
-                      task.updatedAt.toString() + ':' + task.status)
+                      task.status + ':' + Math.round(task.progress * 1000).toString() + ':' +
+                      Math.round(task.speedBps).toString() + ':' + Math.round(task.size).toString())
                   }
                   .width('100%')
                   .padding({ left: C.pageH + this.sidePad, right: C.pageH + this.sidePad })
@@ -532,8 +538,12 @@ export struct OfflineVideoPage {
             () => this.downloadWifiOnly,
             false,
             () => {
-              VideoDownloadService.setWifiOnly(!this.downloadWifiOnly);
-              this.toast(this.downloadWifiOnly ? '已开启仅 Wi-Fi 下载' : '已允许蜂窝网络下载', 1600);
+              const next: boolean = !this.downloadWifiOnly;
+              if (VideoDownloadService.setWifiOnly(next)) {
+                this.toast(next ? '已开启仅 Wi-Fi 下载' : '已允许蜂窝网络下载', 1600);
+              } else {
+                this.toast(VideoDownloadService.getLastMessage(), 2200);
+              }
             })
           Column() {
             Row()
@@ -794,12 +804,14 @@ export struct OfflineVideoPage {
             .maxLines(2)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
             .lineHeight(20)
-          Text(VideoDownloadService.statusLabel(task))
-            .fontSize(C.fsSub)
-            .fontColor(task.status === 'failed' ? Light.warnInk : C.muted)
-            .maxLines(2)
-            .textOverflow({ overflow: TextOverflow.Ellipsis })
-            .lineHeight(18)
+          if (task.status !== 'running' && task.status !== 'paused') {
+            Text(VideoDownloadService.statusLabel(task))
+              .fontSize(C.fsSub)
+              .fontColor(task.status === 'failed' ? Light.warnInk : C.muted)
+              .maxLines(2)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+              .lineHeight(18)
+          }
         }
         .alignItems(HorizontalAlign.Start)
         .layoutWeight(1)
@@ -827,14 +839,7 @@ export struct OfflineVideoPage {
       .width('100%')
       .alignItems(VerticalAlign.Top)
 
-      if (task.status === 'running' || task.status === 'paused') {
-        Progress({ value: Math.round(Math.max(0, Math.min(1, task.progress)) * 100), total: 100, type: ProgressType.Linear })
-          .width('100%')
-          .height(6)
-          .color(task.status === 'paused' ? C.muted : C.flame)
-          .backgroundColor(Light.hairline)
-          .borderRadius(C.pill)
-      }
+      DownloadProgressView({ task: task })
     }
     .width('100%')
     .padding(16)

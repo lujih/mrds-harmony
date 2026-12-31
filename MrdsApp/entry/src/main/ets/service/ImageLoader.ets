@@ -10,6 +10,8 @@ import { Diag } from './Diag';
 
 const MRDS_IMAGE_MAX_DOWNLOAD_BYTES: number = 16 * 1024 * 1024;
 const MRDS_IMAGE_MAX_DISK_BYTES: number = 128 * 1024 * 1024;
+/** 高水位触发清理后降到该低水位再停，避免用量在 128MB 附近时每次写入都触发一次全目录扫描。 */
+const MRDS_IMAGE_LOW_DISK_BYTES: number = 112 * 1024 * 1024;
 
 interface MrdsImageDiskEntry {
   path: string;
@@ -32,6 +34,12 @@ export class ImageLoader {
   private static ratios: Map<string, number> = new Map<string, number>();
   private static lru: string[] = [];
   private static diskDir: string = '';
+  /** 磁盘缓存字节估算：-1 表示尚未校准（需要一次扫描）；写入成功累加，清理/校准后按实测回填。 */
+  private static diskBytes: number = -1;
+  /** 单飞清理运行标记：同一时刻只允许一个全目录扫描/淘汰流程。 */
+  private static diskSweep: Promise<void> | null = null;
+  /** 清理进行期间又有写入需要复查时记录的最新写入路径；为空表示没有待复查。 */
+  private static diskSweepPending: string = '';
   private static tmpSeq: number = 0;
   private static inflight: Map<string, Promise<image.PixelMap | undefined>> =
     new Map<string, Promise<image.PixelMap | undefined>>();
@@ -48,8 +56,8 @@ export class ImageLoader {
         fs.mkdirSync(dir);
       }
       ImageLoader.diskDir = dir;
-      ImageLoader.enforceDiskLimit('').catch(() => {
-      });
+      ImageLoader.diskBytes = -1;
+      ImageLoader.scheduleDiskSweep('');
     } catch (e) {
       console.warn('ImageLoader disk cache off: ' + JSON.stringify(e));
     }
@@ -355,7 +363,7 @@ export class ImageLoader {
           }
         } catch (e) {
           const err: BusinessError = e as BusinessError;
-          console.info('image retry ' + attempt + ' ' + url + ' code=' + (err.code ?? -1).toString());
+          console.info('image retry ' + attempt + ' code=' + (err.code ?? -1).toString());
         } finally {
           req.destroy();
         }
@@ -595,11 +603,53 @@ export class ImageLoader {
       console.warn('disk write fail: ' + target);
       return;
     }
-    await ImageLoader.enforceDiskLimit(target);
+    ImageLoader.noteDiskWrite(target, buf.byteLength);
   }
 
-  /** 磁盘目录总量上限：只统计正式 .img 文件（跳过写入中的 tmp），按 mtime 从旧到新淘汰 */
-  private static async enforceDiskLimit(protectedPath: string): Promise<void> {
+  /**
+   * 写盘成功后只更新内存估算，不再每次写都同步扫描整个缓存目录：
+   * 估算未知时触发一次校准；估算超过高水位时才触发后台清理，不阻塞写入调用方。
+   */
+  private static noteDiskWrite(protectedPath: string, bytes: number): void {
+    if (ImageLoader.diskBytes < 0) {
+      ImageLoader.scheduleDiskSweep(protectedPath);
+      return;
+    }
+    ImageLoader.diskBytes += Math.max(0, bytes);
+    if (ImageLoader.diskBytes > MRDS_IMAGE_MAX_DISK_BYTES) {
+      ImageLoader.scheduleDiskSweep(protectedPath);
+    }
+  }
+
+  /** 单飞调度：清理期间到达的写入合并为结束后的一次复查，并保留最新写入路径用于保护。 */
+  private static scheduleDiskSweep(protectedPath: string): void {
+    if (ImageLoader.diskDir.length === 0) {
+      return;
+    }
+    if (ImageLoader.diskSweep !== null) {
+      if (protectedPath.length > 0) {
+        ImageLoader.diskSweepPending = protectedPath;
+      }
+      return;
+    }
+    ImageLoader.diskSweepPending = '';
+    const run: Promise<void> = ImageLoader.runDiskSweep(protectedPath).catch((): void => {
+    }).then((): void => {
+      ImageLoader.diskSweep = null;
+      const next: string = ImageLoader.diskSweepPending;
+      ImageLoader.diskSweepPending = '';
+      if (next.length > 0) {
+        ImageLoader.scheduleDiskSweep(next);
+      }
+    });
+    ImageLoader.diskSweep = run;
+  }
+
+  /**
+   * 实测目录总量并回填估算；只统计正式 .img 文件（跳过写入中的 tmp）。
+   * 超过高水位时按 mtime 从旧到新淘汰到低水位；当前/待复查写入路径不淘汰。
+   */
+  private static async runDiskSweep(protectedPath: string): Promise<void> {
     if (ImageLoader.diskDir.length === 0) {
       return;
     }
@@ -624,6 +674,7 @@ export class ImageLoader {
         } catch (e) {
         }
       }
+      ImageLoader.diskBytes = total;
       if (total <= MRDS_IMAGE_MAX_DISK_BYTES) {
         return;
       }
@@ -639,9 +690,10 @@ export class ImageLoader {
         }
         return 0;
       });
-      for (let i = 0; i < entries.length && total > MRDS_IMAGE_MAX_DISK_BYTES; i++) {
+      const pending: string = ImageLoader.diskSweepPending;
+      for (let i = 0; i < entries.length && total > MRDS_IMAGE_LOW_DISK_BYTES; i++) {
         const entry: MrdsImageDiskEntry = entries[i];
-        if (entry.path === protectedPath) {
+        if (entry.path === protectedPath || (pending.length > 0 && entry.path === pending)) {
           continue;
         }
         try {
@@ -650,6 +702,7 @@ export class ImageLoader {
         } catch (e) {
         }
       }
+      ImageLoader.diskBytes = total;
     } catch (e) {
     }
   }

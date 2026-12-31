@@ -8,7 +8,7 @@
         name: 'default',
         // 公开产品没有绑定签名配置；本地调试/正式发布在 DevEco Studio 中配置自己的证书。
         targetSdkVersion: '26.0.0',
-        compatibleSdkVersion: '26.0.0',
+        compatibleSdkVersion: '6.0.0(20)',
         runtimeOS: 'HarmonyOS',
         buildOption: {
           strictMode: {

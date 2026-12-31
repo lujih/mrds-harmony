@@ -56,8 +56,8 @@ export class SiteService {
   ];
 
   /** 兼容旧调用：强制刷新 3 条线路 */
-  static async fetchRouteLines(): Promise<string[]> {
-    return DomainResolver.routes(true);
+  static async fetchRouteLines(ignoreCustom: boolean = false): Promise<string[]> {
+    return DomainResolver.routes(true, ignoreCustom);
   }
 
   static base(): string {

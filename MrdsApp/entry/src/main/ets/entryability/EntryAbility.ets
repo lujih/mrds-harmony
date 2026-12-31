@@ -4,13 +4,11 @@ import { hiAppEvent, hilog } from '@kit.PerformanceAnalysisKit';
 import { window } from '@kit.ArkUI';
 import { Diag } from '../service/Diag';
 import { HttpCache } from '../service/HttpCache';
-import { OfflineService } from '../service/OfflineService';
-import { VideoDownloadService } from '../service/VideoDownloadService';
-import { ParserConfig } from '../service/ParserConfig';
 import { RouteConfig, RouteConfigRefreshResult } from '../service/RouteConfig';
 import { DomainResolver } from '../service/DomainResolver';
 import { Store } from '../service/Store';
 import { ImageLoader } from '../service/ImageLoader';
+import { AppRuntime } from '../service/AppRuntime';
 
 const DOMAIN = 0x1001;
 const TAG = 'MrdsAbility';
@@ -31,6 +29,13 @@ export default class EntryAbility extends UIAbility {
   private mainWindow: window.Window | null = null;
   private privacyModeSeq: number = 0;
   private privacyModeQueue: Promise<void> = Promise.resolve();
+  /** 每次创建/销毁窗口 Stage 递增；异步启动只在代次仍匹配时继续操作窗口。 */
+  private stageGeneration: number = 0;
+  /** 保存监听引用：解绑时传入同一回调，避免匿名监听无法准确注销。 */
+  private stageLifecycleHandler: ((event: window.WindowStageLifecycleEventType) => void) | null = null;
+  private avoidAreaHandler: ((data: window.AvoidAreaOptions) => void) | null = null;
+  /** 当前已绑定 avoidAreaChange 的窗口，换窗或销毁时先解绑。 */
+  private avoidWindow: window.Window | null = null;
 
   onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
     EntryAbility.startAt = Date.now();
@@ -77,7 +82,10 @@ export default class EntryAbility extends UIAbility {
   }
 
   onWindowStageCreate(windowStage: window.WindowStage): void {
+    this.stageGeneration++;
     AppStorage.setOrCreate<boolean>('showPrivacyMask', false);
+    AppStorage.setOrCreate<boolean>('appForeground', true);
+    AppStorage.setOrCreate<boolean>('windowVisible', true);
     try {
       this.mainWindow = windowStage.getMainWindowSync();
     } catch (e) {
@@ -85,7 +93,11 @@ export default class EntryAbility extends UIAbility {
       hilog.warn(DOMAIN, TAG, 'get main window for privacy mode failed: %{public}s', JSON.stringify(e));
     }
     this.registerPrivacyMaskLifecycle(windowStage);
-    this.bootstrap(windowStage);
+    const generation: number = this.stageGeneration;
+    // 异步启动可能晚于窗口销毁返回：捕获拒绝，内部每个 await 后再校验会话代次。
+    this.bootstrap(windowStage, generation).catch((): void => {
+      hilog.error(DOMAIN, TAG, 'bootstrap rejected');
+    });
   }
 
   /**
@@ -121,8 +133,31 @@ export default class EntryAbility extends UIAbility {
   private registerPrivacyMaskLifecycle(windowStage: window.WindowStage): void {
     this.privacyStage = windowStage;
     try {
-      windowStage.on('windowStageLifecycleEvent', (event: window.WindowStageLifecycleEventType): void => {
+      if (this.stageLifecycleHandler === null) {
+        this.stageLifecycleHandler = (event: window.WindowStageLifecycleEventType): void => {
+          this.handleStageLifecycleEvent(event);
+        };
+      }
+      windowStage.on('windowStageLifecycleEvent', this.stageLifecycleHandler);
+    } catch (e) {
+      hilog.warn(DOMAIN, TAG, 'privacy mask lifecycle listener failed: %{public}s', JSON.stringify(e));
+    }
+  }
+
+  /** 窗口 Stage 生命周期：发布 windowVisible，并按隐私保护开关切换遮罩与系统隐私模式。 */
+  private handleStageLifecycleEvent(event: window.WindowStageLifecycleEventType): void {
         if (event === window.WindowStageLifecycleEventType.PAUSED) {
+          let visible: boolean = false;
+          const statusWin: window.Window | null = this.mainWindow;
+          if (statusWin !== null) {
+            try {
+              const status: window.WindowStatusType = statusWin.getWindowStatus();
+              visible = status === window.WindowStatusType.FLOATING ||
+                status === window.WindowStatusType.SPLIT_SCREEN;
+            } catch (e) {
+            }
+          }
+          AppStorage.setOrCreate<boolean>('windowVisible', visible);
           if (!Store.privacyProtectEnabled()) {
             AppStorage.setOrCreate<boolean>('showPrivacyMask', false);
             this.setPrivacyModeSafely(false);
@@ -151,6 +186,7 @@ export default class EntryAbility extends UIAbility {
           this.setPrivacyModeSafely(true);
           hilog.info(DOMAIN, TAG, 'privacy mask on (window paused)');
         } else if (event === window.WindowStageLifecycleEventType.HIDDEN) {
+          AppStorage.setOrCreate<boolean>('windowVisible', false);
           if (!Store.privacyProtectEnabled()) {
             AppStorage.setOrCreate<boolean>('showPrivacyMask', false);
             this.setPrivacyModeSafely(false);
@@ -162,51 +198,57 @@ export default class EntryAbility extends UIAbility {
           hilog.info(DOMAIN, TAG, 'privacy mask on (window hidden)');
         } else if (event === window.WindowStageLifecycleEventType.SHOWN ||
           event === window.WindowStageLifecycleEventType.RESUMED) {
+          AppStorage.setOrCreate<boolean>('windowVisible', true);
           AppStorage.setOrCreate<boolean>('showPrivacyMask', false);
           this.setPrivacyModeSafely(false);
           hilog.info(DOMAIN, TAG, 'privacy mask off (window shown/resumed)');
         }
-      });
-    } catch (e) {
-      hilog.warn(DOMAIN, TAG, 'privacy mask lifecycle listener failed: %{public}s', JSON.stringify(e));
-    }
   }
 
   /**
-   * 先完成本地存储/规则/线路的异步水合，再加载第一个 ArkUI 页面。
-   * 各服务内部已处理自身异常；这里仍用 try/finally 保证即使有意外失败也能进入页面。
+   * 先完成本地存储的异步水合，再加载第一个 ArkUI 页面；规则/线路/下载等业务服务推迟到同意后。
+   * 各服务内部已处理自身异常；这里仍用 try/catch 兜底，并在每个 await 之后校验会话代次。
    */
-  private async bootstrap(windowStage: window.WindowStage): Promise<void> {
+  private async bootstrap(windowStage: window.WindowStage, generation: number): Promise<void> {
     ImageLoader.init(this.context);
     HttpCache.init(this.context);
     try {
       await Promise.all([
         Store.init(this.context),
-        Diag.init(this.context),
-        ParserConfig.init(this.context),
-        RouteConfig.init(this.context),
-        OfflineService.init(this.context)
+        Diag.init(this.context)
       ]);
-      await DomainResolver.init(this.context);
-      if (SiteConfig.DOWNLOAD_ENABLED) {
-        await VideoDownloadService.init(this.context);
+      if (!this.isStageAlive(windowStage, generation)) {
+        return;
       }
+      // 规则、线路、离线目录与站点网络初始化统一推迟到隐私同意后的 AppRuntime。
       this.registerCrashWatcher();
     } catch (e) {
       hilog.error(DOMAIN, TAG, 'bootstrap failed: %{public}s', JSON.stringify(e));
     }
+    // 窗口销毁或新 Stage 创建后，旧异步流程不得再写 storeReady / 操作旧窗口。
+    if (!this.isStageAlive(windowStage, generation)) {
+      return;
+    }
     AppStorage.setOrCreate<boolean>('storeReady', true);
     windowStage.loadContent('pages/Index', (err) => {
+      if (!this.isStageAlive(windowStage, generation)) {
+        return;
+      }
       if (err.code) {
         hilog.error(DOMAIN, TAG, 'loadContent failed: %{public}s', JSON.stringify(err));
         return;
       }
-      hilog.info(DOMAIN, TAG, 'store ready, base=%{public}s', Store.baseUrl());
+      hilog.info(DOMAIN, TAG, 'store ready');
       this.applyImmersiveLayout(windowStage);
       if (EntryAbility.startAt > 0) {
         Diag.setColdStart(Date.now() - EntryAbility.startAt);
       }
     });
+  }
+
+  /** 当前窗口 Stage 会话仍有效：代次匹配且仍是当前登记的 Stage。 */
+  private isStageAlive(windowStage: window.WindowStage, generation: number): boolean {
+    return generation === this.stageGeneration && this.privacyStage === windowStage;
   }
 
   /** 沉浸式布局：窗口全屏 + 透明系统栏 + 避让区高度下发到页面 */
@@ -255,20 +297,36 @@ export default class EntryAbility extends UIAbility {
         Math.max(Math.max(this.sysBottomPx, this.navBottomPx), this.cutBottomPx),
         this.cutLeftPx, this.cutRightPx);
 
-      win.on('avoidAreaChange', (data: window.AvoidAreaOptions) => {
-        if (data.type === window.AvoidAreaType.TYPE_SYSTEM) {
-          this.sysTopPx = data.area.topRect.height;
-          this.sysBottomPx = data.area.bottomRect.height;
-        } else if (data.type === window.AvoidAreaType.TYPE_NAVIGATION_INDICATOR) {
-          this.navBottomPx = data.area.bottomRect.height;
-        } else if (data.type === window.AvoidAreaType.TYPE_CUTOUT) {
-          this.cutTopPx = data.area.topRect.height;
-          this.cutBottomPx = data.area.bottomRect.height;
-          this.cutLeftPx = data.area.leftRect.width;
-          this.cutRightPx = data.area.rightRect.width;
+      if (this.avoidAreaHandler === null) {
+        this.avoidAreaHandler = (data: window.AvoidAreaOptions): void => {
+          if (data.type === window.AvoidAreaType.TYPE_SYSTEM) {
+            this.sysTopPx = data.area.topRect.height;
+            this.sysBottomPx = data.area.bottomRect.height;
+          } else if (data.type === window.AvoidAreaType.TYPE_NAVIGATION_INDICATOR) {
+            this.navBottomPx = data.area.bottomRect.height;
+          } else if (data.type === window.AvoidAreaType.TYPE_CUTOUT) {
+            this.cutTopPx = data.area.topRect.height;
+            this.cutBottomPx = data.area.bottomRect.height;
+            this.cutLeftPx = data.area.leftRect.width;
+            this.cutRightPx = data.area.rightRect.width;
+          }
+          publishAvoid();
+        };
+      }
+      if (this.avoidWindow !== null && this.avoidWindow !== win) {
+        try {
+          this.avoidWindow.off('avoidAreaChange', this.avoidAreaHandler);
+        } catch (e) {
         }
-        publishAvoid();
-      });
+      } else if (this.avoidWindow === win) {
+        // 同一窗口重复布局时先解绑再绑定，保证同一回调引用只登记一次。
+        try {
+          win.off('avoidAreaChange', this.avoidAreaHandler);
+        } catch (e) {
+        }
+      }
+      win.on('avoidAreaChange', this.avoidAreaHandler);
+      this.avoidWindow = win;
     } catch (e) {
       hilog.warn(DOMAIN, TAG, 'immersive layout failed: %{public}s', JSON.stringify(e));
     }
@@ -286,13 +344,18 @@ export default class EntryAbility extends UIAbility {
   }
 
   onBackground(): void {
+    AppStorage.setOrCreate<boolean>('appForeground', false);
     Diag.flush();
     hilog.info(DOMAIN, TAG, 'onBackground, diag flushed');
   }
 
   onForeground(): void {
+    AppStorage.setOrCreate<boolean>('appForeground', true);
     this.setPrivacyModeSafely(false);
     hilog.info(DOMAIN, TAG, 'onForeground');
+    if (!AppRuntime.isStarted()) {
+      return;
+    }
     RouteConfig.refresh(false).then((result: RouteConfigRefreshResult): void => {
       if (result.ok && result.changed) {
         DomainResolver.force().catch(() => {
@@ -302,18 +365,43 @@ export default class EntryAbility extends UIAbility {
     });
   }
 
+  /** API 12+：Stage 销毁前先失效会话，并按保存的回调引用解绑 Stage 与窗口监听。 */
+  onWindowStageWillDestroy(windowStage: window.WindowStage): void {
+    this.teardownStage(windowStage);
+  }
+
+  /** 幂等兜底：正常路径已在 onWindowStageWillDestroy 完成清理，重复调用无副作用。 */
   onWindowStageDestroy(): void {
-    if (this.privacyStage !== null) {
+    this.teardownStage(null);
+  }
+
+  private teardownStage(trigger: window.WindowStage | null): void {
+    this.stageGeneration++;
+    const stage: window.WindowStage | null = this.privacyStage;
+    if (stage !== null) {
       try {
-        this.privacyStage.off('windowStageLifecycleEvent');
+        if (this.stageLifecycleHandler !== null) {
+          stage.off('windowStageLifecycleEvent', this.stageLifecycleHandler);
+        }
       } catch (e) {
         hilog.warn(DOMAIN, TAG, 'privacy mask lifecycle off failed: %{public}s', JSON.stringify(e));
       }
       this.privacyStage = null;
     }
+    const win: window.Window | null = this.avoidWindow !== null ? this.avoidWindow : this.mainWindow;
+    if (win !== null && this.avoidAreaHandler !== null) {
+      try {
+        win.off('avoidAreaChange', this.avoidAreaHandler);
+      } catch (e) {
+        hilog.warn(DOMAIN, TAG, 'avoid area listener off failed: %{public}s', JSON.stringify(e));
+      }
+    }
+    this.avoidWindow = null;
     AppStorage.setOrCreate<boolean>('showPrivacyMask', false);
+    AppStorage.setOrCreate<boolean>('appForeground', false);
+    AppStorage.setOrCreate<boolean>('windowVisible', false);
     this.privacyModeSeq++;
     this.mainWindow = null;
-    hilog.info(DOMAIN, TAG, 'onWindowStageDestroy');
+    hilog.info(DOMAIN, TAG, trigger !== null ? 'onWindowStageWillDestroy' : 'onWindowStageDestroy');
   }
 }
