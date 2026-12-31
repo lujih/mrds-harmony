@@ -15,6 +15,7 @@
 - **下载策略行为测试**：新增 `tests/download-policy.test.mjs`，转译实际 `VideoDownloadService.ets` 并 mock 系统下载管理器与文件接口，6 项通过：默认仅 Wi-Fi、关闭时先 `allowsCellularAccess(true)` 后提交并异步写 `settings.json`、重新开启提交 `wifiOnly=true`、开启失败回滚旧策略并 `pauseAll` 暂停任务、回滚也抛错仍保留旧值、无管理器/设置写盘失败时行为稳定。
 - **修复 V2 任务索引序列化回归**：转译测试无法覆盖 ArkUI 运行时对 V2 可观察实例的代理包装，真机 `tasks.json` 中发现只写入 `__ob_status/__ob_progress/__ob_size/__ob_error/__ob_keyReady` 等内部键，导致重启后完成态丢失、被当作排队任务重新下载并最终失败。`persist()` 改用 `serializeTasks()` 输出 `MrdsDownloadPersistRow` 纯数据快照（18 个公开字段）；`load()` 对缺少合法 `status` 的旧记录按持久目录自愈为 `completed` 交给 `recover()` 复核，无目录记录回到 `queued`。`download-policy` 测试扩充到 9 项；真机覆盖安装修复包后任务索引自动重写为纯字段（completed/1/129709893/keyReady=true），详情页恢复“已离线缓存 · 123.7 MB”。
 - **图片磁盘缓存维护**：`ImageLoader.writeDisk` 不再每次写入后全目录 `listFile + stat` 扫描。新增 `diskBytes` 估算（`init` 时异步校准一次，写入成功仅累加），仅超过 128MB 高水位才调度后台清理并降到 112MB 低水位；清理单飞执行，期间到达的写入合并为结束后一次复查并保护最新写入路径；写盘失败不改估算。新增 `tests/image-cache-maintenance.test.mjs`（6 项行为测试）验证小写入零额外扫描、低水位淘汰、单飞合并与失败路径；真机覆盖安装后首页图片解码正常、无崩溃。
+- **自定义线路优先修复**：同步线路清单只刷新官方候选池，不再清除自定义线路或覆盖 baseUrl；点自定义行不再撤销配置，切到其他线路需确认；保存时规范化域名，自定义请求成功时固定当前线路为自定义 origin，不被 canonical、历史缓存或旧值 path 改写。
 
 ## [1.9.1] - 2026-12-29（线路控制面、候选池与体验修复）
 

@@ -131,7 +131,8 @@ const checks = [
   ['设置页同步线路后刷新当前线路快照：activeBase 为静态值，currentBase 必须用 @State 驱动重绘', 'MrdsApp/entry/src/main/ets/pages/SettingsPage.ets',
     (s) => assert.match(s, /@State currentBase: string = Store\.DEFAULT_BASE;/) &&
       assert.match(s, /private displayBase\(\): string \{\s*return this\.currentBase;/) &&
-      assert.match(s, /private refreshRouteStatus\(\): void \{\s*const active: string = SiteService\.activeBaseUrl\(\);\s*this\.currentBase = active\.length > 0 \? active : Store\.baseUrl\(\);/) &&
+      assert.match(s, /private refreshRouteStatus\(\): void \{\s*const active: string = SiteService\.activeBaseUrl\(\);\s*const custom: string = Store\.customLine\(\);\s*const customOrigin: string = custom\.length > 0 \? HttpClient\.originOf\(custom\) : '';/) &&
+      assert.match(s, /this\.currentBase = customOrigin\.length > 0 \? customOrigin : custom;/) &&
       assert.match(s, /await Store\.applyResolvedRoute\(picked, Store\.customLine\(\)\.length > 0\);[\s\S]*?SiteService\.resetActive\(\);[\s\S]*?this\.refreshRouteStatus\(\);/) &&
       assert.match(s, /finally \{\s*this\.discovering = false;/)],
   ['设置页后台隐私保护总开关：默认开启、Store 持久化，关闭后 PAUSED/HIDDEN 不启用遮罩或系统隐私模式', 'MrdsApp/entry/src/main/ets/service/Store.ets',
@@ -380,7 +381,51 @@ const checks = [
     (s) => assert.match(s, /start\(url: string, startMs: number, videoDir: string = '', autoPlay: boolean = true\): void/) &&
       assert.match(s, /this\.applyLoop\(p\);/) && assert.match(s, /p\.loop = this\.loopEnabled;/)],
   ['SiteService 轻量视频地址解析供短视频流使用（不解析整篇正文）', 'MrdsApp/entry/src/main/ets/service/SiteService.ets',
-    (s) => assert.match(s, /static async loadVideoUrls\(url: string\): Promise<string\[\]> \{[\s\S]*?SiteService\.videoUrlsOf\(html\);/)]
+    (s) => assert.match(s, /static async loadVideoUrls\(url: string\): Promise<string\[\]> \{[\s\S]*?SiteService\.videoUrlsOf\(html\);/)],
+  ['自定义线路优先：同步只刷新候选池，不清除自定义线路，且 discovering 在 finally 复位', 'MrdsApp/entry/src/main/ets/pages/SettingsPage.ets',
+    (s) => {
+      const auto = s.match(/private async autoDiscover\(\): Promise<void> \{[\s\S]*?\}\s*private async switchLine/);
+      assert.ok(auto, '未定位 autoDiscover');
+      assert.doesNotMatch(auto[0], /Store\.setCustomLine\(''\)/);
+      assert.match(auto[0], /const hasCustom: boolean = Store\.customLine\(\)\.length > 0;/);
+      assert.match(auto[0], /if \(hasCustom\) \{[\s\S]*?SiteService\.resetActive\(\);\s*this\.refreshRouteStatus\(\);/);
+      assert.match(auto[0], /finally \{\s*this\.discovering = false;\s*\}/);
+    }],
+  ['自定义线路优先：点自定义行不清配置，切其他线路需确认，保存时规范化域名并优先显示自定义线路', 'MrdsApp/entry/src/main/ets/pages/SettingsPage.ets',
+    (s) => {
+      const sw = s.match(/private async switchLine\(url: string\): Promise<void> \{[\s\S]*?\}\s*\/\*\* 统一线路检测/);
+      assert.ok(sw, '未定位 switchLine');
+      assert.match(sw[0], /target === custom/);
+      assert.match(sw[0], /const decision: number = await this\.askConfirm\('切换线路',/);
+      assert.match(sw[0], /if \(decision !== 1\) \{\s*return;\s*\}/);
+      assert.match(sw[0], /await Store\.applyResolvedRoute\(target, hadCustom\);/);
+      const rr = s.match(/private refreshRouteStatus\(\): void \{[\s\S]*?const st: RouteStatus = DomainResolver\.status\(\);/);
+      assert.ok(rr, '未定位 refreshRouteStatus');
+      assert.match(rr[0], /const custom: string = Store\.customLine\(\);/);
+      assert.match(rr[0], /this\.currentBase = customOrigin\.length > 0 \? customOrigin : custom;/);
+      assert.match(s, /const origin: string = v\.length > 0 \? HttpClient\.originOf\(v\) : '';/);
+      assert.match(s, /message: '线路地址无效，请填写完整域名'/);
+    }],
+  ['SiteService 自定义线路成功时固定 activeBase 为自定义 origin，不被 canonical/lineOf/缓存旧 url 改写', 'MrdsApp/entry/src/main/ets/service/SiteService.ets',
+    (s) => {
+      assert.match(s, /const isCustomSeed: boolean = custom\.length > 0 && seed === custom;/);
+      assert.match(s, /const rawCustom: string = Store\.customLine\(\);\s*const customOrigin: string = rawCustom\.length > 0 \? HttpClient\.originOf\(rawCustom\) : '';\s*const custom: string = customOrigin\.length > 0 \? customOrigin : rawCustom;/);
+      assert.match(s, /if \(isCustomSeed\) \{[\s\S]*?origin = custom;[\s\S]*?\} else \{[\s\S]*?HttpClient\.declaredOrigin\(r\.html\)/);
+      assert.match(s, /if \(custom\.length > 0 && !retried\) \{\s*seeds\.push\(custom\);\s*\}/);
+      assert.match(s, /seeds\.push\(Store\.baseUrl\(\)\);/);
+    }],
+  ['DomainResolver force=true 时即使存在自定义线路也刷新官方候选，返回前仍将 custom 置顶', 'MrdsApp/entry/src/main/ets/service/DomainResolver.ets',
+    (s) => {
+      const routes = s.match(/static async routes\(force: boolean = false, ignoreCustom: boolean = false\): Promise<string\[\]> \{[\s\S]*?return cache;\s*\}/);
+      assert.ok(routes, '未定位 routes');
+      assert.match(routes[0], /const custom: string = ignoreCustom \? '' : DomainResolver\.customRoute\(\);/);
+      assert.match(routes[0], /if \(!force && custom\.length > 0\) \{/);
+      assert.match(routes[0], /const cache: string\[\] = await pending;/);
+      assert.match(routes[0], /const currentCustom: string = ignoreCustom \? '' : DomainResolver\.customRoute\(\);/);
+      assert.match(routes[0], /return DomainResolver\.dedupe\(\[currentCustom\]\.concat\(cache\)\);/);
+      assert.match(s, /private static customRoute\(\): string \{[\s\S]*?HttpClient\.originOf\(raw\);/);
+      assert.match(s, /if \(Store\.customLine\(\)\.length === 0 && DomainResolver\.labelOf\(Store\.baseUrl\(\)\)\.length === 0\) \{\s*Store\.setBase\(DomainResolver\.bestTarget\)/);
+    }]
 ];
 
 let failed = 0;
