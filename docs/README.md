@@ -1,6 +1,6 @@
 # 文档索引
 
-> 公开 Releases 最新为 **v1.9.1 / versionCode 1000038**，包含线路控制面与候选池客户端、页面解析规则 v8、短视频体验与图片磁盘 I/O 优化。发布事实以根 [CHANGELOG.md](../CHANGELOG.md) 与 [RELEASE.md](RELEASE.md) 为准。
+> 公开 Releases 最新为 **v1.9.2 / versionCode 1000039**，包含隐私与窗口生命周期加固、Store 事务与线路修复、离线下载重构与行为测试补齐。发布事实以根 [CHANGELOG.md](../CHANGELOG.md) 与 [RELEASE.md](RELEASE.md) 为准。
 >
 > 本页只列**现行文档**。1.8.x 及更早的版本记录、旧审查、历史计划与设计调研已统一移入 [archive/](archive/README.md)，只作历史证据，不作为当前实现或操作依据。
 
@@ -8,7 +8,7 @@
 
 | 文档 | 内容 |
 | --- | --- |
-| [../README.md](../README.md) | 项目入口：功能、兼容性、下载、源码运行、隐私、文档入口 |
+| [../README.md](../README.md) | 项目入口：功能、兼容性、源码运行、隐私、文档入口（下载统一指向 GitHub Releases） |
 | [../DESIGN.md](../DESIGN.md) | 当前设计规范（令牌、组件、状态、播放器与响应式边界） |
 | [../ROADMAP.md](../ROADMAP.md) | 仅保留当前未完成事项与验收条件 |
 | [../CHANGELOG.md](../CHANGELOG.md) | 已发布版本净变化与 Unreleased 待发布内容 |

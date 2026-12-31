@@ -23,20 +23,6 @@
   <a href="#license">License</a>
 </p>
 
-## 下载
-
-当前公开版本 **v1.9.1**（versionCode `1000038`）。
-
-| 文件 | 大小 | SHA-256 |
-| --- | --- | --- |
-| [`Mrds-HarmonyOS-1.9.1.hap`](https://github.com/lujih/mrds-harmony/releases/download/v1.9.1/Mrds-HarmonyOS-1.9.1.hap) | 1,289,246 bytes（1.23 MB） | `71db0686a17ad55ea8c44728d8ecf48404c2c50ebe1d7f2efb6c8a3f33587451` |
-
-[GitHub 发布页](https://github.com/lujih/mrds-harmony/releases/tag/v1.9.1) · [全部版本](https://github.com/lujih/mrds-harmony/releases) · 历史版本见 [CHANGELOG.md](CHANGELOG.md)
-
-> 公开 HAP 为 `debug=false / buildMode=release` 的 release 构建，由维护者本地**调试证书**签名，只适用于已注册调试设备；其他设备请在 DevEco Studio 中用自己的证书重签。升级需保持相同签名。
->
-> 应用面向 **18 周岁以上成年人**，包含成人向内容的浏览入口；请遵守所在地法律法规。
-
 ## 简介
 
 Mrds HarmonyOS（`com.mrds.app`）是一个使用 **ArkTS / ArkUI** 原生构建的 HarmonyOS 客户端，支持 `phone` / `tablet`。界面不套 WebView：列表与详情解析站点服务端渲染的 HTML，图床图片在端内解密解码，播放页由**自研 `PlayerEngine`（Media Kit `AVPlayer` + `XComponent`）**驱动。
@@ -133,6 +119,8 @@ npm test
   - `ohos.permission.PRIVACY_WINDOW`：仅在直接上滑进入多任务或切到后台时临时开启系统隐私保护，避免最近任务卡片显示页面内容；回到前台立即关闭，不阻断前台截屏、录屏。
 - 不申请通讯录、相册、位置、麦克风、摄像头等权限；应用备份关闭（`allowToBackupRestore=false`）。
 - 网络代理由用户主动填写并保存在本机；默认不使用系统代理。
+- 公开 HAP 为 `debug=false / buildMode=release` 的 release 构建，由维护者本地**调试证书**签名，只适用于已注册调试设备；其他设备请在 DevEco Studio 中用自己的证书重签。升级需保持相同签名。发布与历史版本见 [GitHub Releases](https://github.com/lujih/mrds-harmony/releases) 与 [docs/RELEASE.md](docs/RELEASE.md)。
+- 应用面向 **18 周岁以上成年人**，包含成人向内容的浏览入口；请遵守所在地法律法规。
 
 ## 文档
 
