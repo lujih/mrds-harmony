@@ -97,7 +97,9 @@ export class SiteService {
     allowCacheFallback: boolean = true, retried: boolean = false): Promise<string> {
     const session: number = SiteService.session;
     const seeds: string[] = [];
-    const custom: string = Store.customLine();
+    const rawCustom: string = Store.customLine();
+    const customOrigin: string = rawCustom.length > 0 ? HttpClient.originOf(rawCustom) : '';
+    const custom: string = customOrigin.length > 0 ? customOrigin : rawCustom;
     // 重试轮不再优先不可用的自定义线路
     if (custom.length > 0 && !retried) {
       seeds.push(custom);
@@ -145,8 +147,7 @@ export class SiteService {
         let origin: string = '';
         if (isCustomSeed) {
           // 自定义线路成功时固定记回它本身：canonical/og:url、跨域名缓存里的旧 url 不能把当前线路改回官方。
-          const customOrigin: string = HttpClient.originOf(custom);
-          origin = customOrigin.length > 0 ? customOrigin : custom;
+          origin = custom;
         } else {
           origin = HttpClient.declaredOrigin(r.html);
           if (origin.length === 0) {

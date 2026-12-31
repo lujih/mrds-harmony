@@ -74,7 +74,9 @@ export struct SettingsPage {
 
   aboutToAppear(): void {
     this.downloadRev = AppStorage.get<number>('downloadRev') ?? 0;
-    this.customLine = Store.customLine();
+    const rawCustom: string = Store.customLine();
+    const customOrigin: string = rawCustom.length > 0 ? HttpClient.originOf(rawCustom) : '';
+    this.customLine = customOrigin.length > 0 ? customOrigin : rawCustom;
     this.refreshRouteStatus();
   }
 
@@ -138,7 +140,9 @@ export struct SettingsPage {
         targets.push(this.normalizeOrigin(target));
       }
     };
-    add(Store.customLine(), '自定义', '');
+    const rawCustom: string = Store.customLine();
+    const customOrigin: string = rawCustom.length > 0 ? HttpClient.originOf(rawCustom) : '';
+    add(customOrigin.length > 0 ? customOrigin : rawCustom, '自定义', '');
     const lines: RouteLine[] = DomainResolver.linesOf();
     for (let i = 0; i < lines.length; i++) {
       add(lines[i].url, lines[i].label, lines[i].target);
@@ -182,6 +186,8 @@ export struct SettingsPage {
       const hasCustom: boolean = Store.customLine().length > 0;
       if (hasCustom) {
         // 自定义线路始终优先：同步只刷新官方候选池，不清除自定义线路、不覆盖 baseUrl。
+        // 清掉此前 fallback 留下的 activeBase，避免头部显示官方、提示却说仍优先自定义。
+        SiteService.resetActive();
         this.refreshRouteStatus();
         if (!status.lastAttemptOk || status.attemptTarget.length === 0) {
           const reason: string = status.lastError.length > 0 ? status.lastError : '未获取到可用线路';
@@ -208,7 +214,8 @@ export struct SettingsPage {
       }
       this.toast(message, config.ok ? 1800 : 2600);
     } catch (e) {
-      this.toast('获取失败：' + (e as Error).message, 1800);
+      this.refreshRouteStatus();
+      this.toast('线路同步失败：' + (e as Error).message, 2000);
     } finally {
       this.discovering = false;
     }
@@ -219,7 +226,9 @@ export struct SettingsPage {
     if (target.length === 0) {
       return;
     }
-    const custom: string = this.normalizeOrigin(Store.customLine());
+    const rawCustom: string = Store.customLine();
+    const customOrigin: string = rawCustom.length > 0 ? HttpClient.originOf(rawCustom) : '';
+    const custom: string = customOrigin.length > 0 ? customOrigin : this.normalizeOrigin(rawCustom);
     if (custom.length > 0 && target === custom) {
       // 点自定义行本身不撤销自定义线路，只把会话切回优先使用它。
       SiteService.resetActive();
@@ -228,16 +237,34 @@ export struct SettingsPage {
       return;
     }
     // 自定义线路在解析时永远优先；显式切换其他线路先确认，再撤销自定义线路。
-    if (Store.customLine().length > 0) {
+    const hadCustom: boolean = rawCustom.length > 0;
+    if (hadCustom) {
       const decision: number = await this.askConfirm('切换线路',
         '切换后将不再优先使用自定义线路，确定吗？', '切换');
       if (decision !== 1) {
         return;
       }
-      await Store.setCustomLine('');
-      this.customLine = '';
     }
-    await Store.setBase(target);
+    let cleared: boolean = false;
+    try {
+      if (hadCustom) {
+        await Store.setCustomLine('');
+        cleared = true;
+        this.customLine = '';
+      }
+      await Store.setBase(target);
+    } catch (e) {
+      if (cleared) {
+        try {
+          await Store.setCustomLine(rawCustom);
+        } catch (e2) {
+        }
+      }
+      this.customLine = Store.customLine();
+      this.refreshRouteStatus();
+      this.toast('切换线路失败：' + (e as Error).message, 2000);
+      return;
+    }
     SiteService.resetActive();
     this.refreshRouteStatus();
     this.toast('已切换到 ' + target.replace('https://', '') + '，返回首页下拉刷新', 1800);
@@ -636,10 +663,14 @@ export struct SettingsPage {
   private refreshRouteStatus(): void {
     const active: string = SiteService.activeBaseUrl();
     const custom: string = Store.customLine();
+    const customOrigin: string = custom.length > 0 ? HttpClient.originOf(custom) : '';
+    const activeOrigin: string = active.length > 0 ? HttpClient.originOf(active) : '';
     if (custom.length > 0 &&
-      (active.length === 0 || this.normalizeOrigin(active) === this.normalizeOrigin(custom))) {
+      (active.length === 0 ||
+        (customOrigin.length > 0 ? activeOrigin === customOrigin :
+          this.normalizeOrigin(active) === this.normalizeOrigin(custom)))) {
       // 自定义线路存在且未被 fallback 时，它就是当前优先线路（保存后立即反映，不等下一次请求）。
-      this.currentBase = custom;
+      this.currentBase = customOrigin.length > 0 ? customOrigin : custom;
     } else {
       this.currentBase = active.length > 0 ? active : Store.baseUrl();
     }
@@ -1102,6 +1133,9 @@ export struct SettingsPage {
                     message: '已清除自定义线路',
                     duration: 1600
                   });
+                }).catch((e: Error) => {
+                  this.customLine = Store.customLine();
+                  this.toast('清除自定义线路失败：' + e.message, 2000);
                 });
               })
             Text('保存')
@@ -1134,6 +1168,10 @@ export struct SettingsPage {
                     message: v.length > 0 ? '已优先使用自定义线路' : '已清除自定义线路',
                     duration: 1800
                   });
+                }).catch((e: Error) => {
+                  this.customLine = Store.customLine();
+                  this.refreshRouteStatus();
+                  this.toast('保存自定义线路失败：' + e.message, 2000);
                 });
               })
           }

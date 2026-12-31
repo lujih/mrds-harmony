@@ -377,6 +377,7 @@ const checks = [
       assert.ok(auto, '未定位 autoDiscover');
       assert.doesNotMatch(auto[0], /Store\.setCustomLine\(''\)/);
       assert.match(auto[0], /const hasCustom: boolean = Store\.customLine\(\)\.length > 0;/);
+      assert.match(auto[0], /if \(hasCustom\) \{[\s\S]*?SiteService\.resetActive\(\);\s*this\.refreshRouteStatus\(\);/);
       assert.match(auto[0], /finally \{\s*this\.discovering = false;\s*\}/);
     }],
   ['自定义线路优先：点自定义行不清配置，切其他线路需确认，保存时规范化域名并优先显示自定义线路', 'MrdsApp/entry/src/main/ets/pages/SettingsPage.ets',
@@ -390,14 +391,15 @@ const checks = [
       const rr = s.match(/private refreshRouteStatus\(\): void \{[\s\S]*?const st: RouteStatus = DomainResolver\.status\(\);/);
       assert.ok(rr, '未定位 refreshRouteStatus');
       assert.match(rr[0], /const custom: string = Store\.customLine\(\);/);
-      assert.match(rr[0], /this\.currentBase = custom;/);
+      assert.match(rr[0], /this\.currentBase = customOrigin\.length > 0 \? customOrigin : custom;/);
       assert.match(s, /const origin: string = v\.length > 0 \? HttpClient\.originOf\(v\) : '';/);
       assert.match(s, /message: '线路地址无效，请填写完整域名'/);
     }],
   ['SiteService 自定义线路成功时固定 activeBase 为自定义 origin，不被 canonical/lineOf/缓存旧 url 改写', 'MrdsApp/entry/src/main/ets/service/SiteService.ets',
     (s) => {
       assert.match(s, /const isCustomSeed: boolean = custom\.length > 0 && seed === custom;/);
-      assert.match(s, /if \(isCustomSeed\) \{[\s\S]*?const customOrigin: string = HttpClient\.originOf\(custom\);[\s\S]*?origin = customOrigin\.length > 0 \? customOrigin : custom;[\s\S]*?\} else \{[\s\S]*?HttpClient\.declaredOrigin\(r\.html\)/);
+      assert.match(s, /const rawCustom: string = Store\.customLine\(\);\s*const customOrigin: string = rawCustom\.length > 0 \? HttpClient\.originOf\(rawCustom\) : '';\s*const custom: string = customOrigin\.length > 0 \? customOrigin : rawCustom;/);
+      assert.match(s, /if \(isCustomSeed\) \{[\s\S]*?origin = custom;[\s\S]*?\} else \{[\s\S]*?HttpClient\.declaredOrigin\(r\.html\)/);
       assert.match(s, /if \(custom\.length > 0 && !retried\) \{\s*seeds\.push\(custom\);\s*\}/);
       assert.match(s, /seeds\.push\(Store\.baseUrl\(\)\);/);
     }],
@@ -407,8 +409,9 @@ const checks = [
       assert.ok(routes, '未定位 routes');
       assert.match(routes[0], /if \(!force && custom\.length > 0\) \{/);
       assert.match(routes[0], /const cache: string\[\] = await pending;/);
-      assert.match(routes[0], /const currentCustom: string = Store\.customLine\(\);/);
+      assert.match(routes[0], /const currentCustom: string = DomainResolver\.customRoute\(\);/);
       assert.match(routes[0], /return DomainResolver\.dedupe\(\[currentCustom\]\.concat\(cache\)\);/);
+      assert.match(s, /private static customRoute\(\): string \{[\s\S]*?HttpClient\.originOf\(raw\);/);
       assert.match(s, /if \(Store\.customLine\(\)\.length === 0 && DomainResolver\.labelOf\(Store\.baseUrl\(\)\)\.length === 0\) \{\s*Store\.setBase\(DomainResolver\.bestTarget\)/);
     }]
 ];

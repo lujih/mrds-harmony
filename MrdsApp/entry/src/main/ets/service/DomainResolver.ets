@@ -230,8 +230,18 @@ export class DomainResolver {
     }
   }
 
+  /** 自定义线路统一按 origin 使用，兼容旧版本保存的带 path/尾斜杠值。 */
+  private static customRoute(): string {
+    const raw: string = Store.customLine();
+    if (raw.length === 0) {
+      return '';
+    }
+    const origin: string = HttpClient.originOf(raw);
+    return origin.length > 0 ? origin : raw;
+  }
+
   static readyRoutes(): string[] {
-    const custom: string = Store.customLine();
+    const custom: string = DomainResolver.customRoute();
     if (custom.length > 0) {
       return DomainResolver.dedupe([custom].concat(DomainResolver.cache));
     }
@@ -254,7 +264,7 @@ export class DomainResolver {
         DomainResolver.invalidate();
       }
     }
-    const custom: string = Store.customLine();
+    const custom: string = DomainResolver.customRoute();
     if (!force && custom.length > 0) {
       return DomainResolver.dedupe([custom].concat(DomainResolver.cache));
     }
@@ -274,7 +284,7 @@ export class DomainResolver {
     const cache: string[] = await pending;
     // force 或需要解析时，resolve() 只刷新官方候选池（内部有 custom 守卫不会改 baseUrl）；
     // 返回前重新读取 custom，保证用户中途设置的优先线路仍排在最前。
-    const currentCustom: string = Store.customLine();
+    const currentCustom: string = DomainResolver.customRoute();
     if (currentCustom.length > 0) {
       return DomainResolver.dedupe([currentCustom].concat(cache));
     }
