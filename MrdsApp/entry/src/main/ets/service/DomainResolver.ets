@@ -230,8 +230,18 @@ export class DomainResolver {
     }
   }
 
+  /** 自定义线路统一按 origin 使用，兼容旧版本保存的带 path/尾斜杠值。 */
+  private static customRoute(): string {
+    const raw: string = Store.customLine();
+    if (raw.length === 0) {
+      return '';
+    }
+    const origin: string = HttpClient.originOf(raw);
+    return origin.length > 0 ? origin : raw;
+  }
+
   static readyRoutes(): string[] {
-    const custom: string = Store.customLine();
+    const custom: string = DomainResolver.customRoute();
     if (custom.length > 0) {
       return DomainResolver.dedupe([custom].concat(DomainResolver.cache));
     }
@@ -254,23 +264,31 @@ export class DomainResolver {
         DomainResolver.invalidate();
       }
     }
-    const custom: string = Store.customLine();
-    if (custom.length > 0) {
+    const custom: string = DomainResolver.customRoute();
+    if (!force && custom.length > 0) {
       return DomainResolver.dedupe([custom].concat(DomainResolver.cache));
     }
-    if (DomainResolver.cache.length > 0 &&
+    if (!force && DomainResolver.cache.length > 0 &&
       Date.now() - DomainResolver.savedAt < DomainResolver.TTL_MS) {
       return DomainResolver.cache;
     }
-    if (DomainResolver.resolving !== null) {
-      return DomainResolver.resolving;
+    let pending: Promise<string[]> | null = DomainResolver.resolving;
+    if (pending === null) {
+      pending = DomainResolver.resolve();
+      const started: Promise<string[]> = pending;
+      DomainResolver.resolving = started;
+      started.finally(() => {
+        DomainResolver.resolving = null;
+      });
     }
-    const task: Promise<string[]> = DomainResolver.resolve();
-    DomainResolver.resolving = task;
-    task.finally(() => {
-      DomainResolver.resolving = null;
-    });
-    return task;
+    const cache: string[] = await pending;
+    // force 或需要解析时，resolve() 只刷新官方候选池（内部有 custom 守卫不会改 baseUrl）；
+    // 返回前重新读取 custom，保证用户中途设置的优先线路仍排在最前。
+    const currentCustom: string = DomainResolver.customRoute();
+    if (currentCustom.length > 0) {
+      return DomainResolver.dedupe([currentCustom].concat(cache));
+    }
+    return cache;
   }
 
   /** 正常：快照候选池本地探测；失败：内置发布页应急解析。失败保留旧 cache。 */

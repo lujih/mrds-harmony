@@ -97,7 +97,9 @@ export class SiteService {
     allowCacheFallback: boolean = true, retried: boolean = false): Promise<string> {
     const session: number = SiteService.session;
     const seeds: string[] = [];
-    const custom: string = Store.customLine();
+    const rawCustom: string = Store.customLine();
+    const customOrigin: string = rawCustom.length > 0 ? HttpClient.originOf(rawCustom) : '';
+    const custom: string = customOrigin.length > 0 ? customOrigin : rawCustom;
     // 重试轮不再优先不可用的自定义线路
     if (custom.length > 0 && !retried) {
       seeds.push(custom);
@@ -129,6 +131,7 @@ export class SiteService {
       if (attempts > 10) {
         break;
       }
+      const isCustomSeed: boolean = custom.length > 0 && seed === custom;
       try {
         const ttl: number = path.startsWith('/archives/') ? 15 * 60 * 1000 : 5 * 60 * 1000;
         // 详情页内嵌带时效签名的视频地址，绝不能复用旧 HTML：缓存命中会让下载拿到过期 m3u8。
@@ -141,14 +144,20 @@ export class SiteService {
           last = '非内容页';
           continue;
         }
-        let origin: string = HttpClient.declaredOrigin(r.html);
-        if (origin.length === 0) {
-          origin = HttpClient.originOf(r.url);
-        }
-        // 走官方入口成功时记住入口本身：国内访问的落地域会轮换，钉住随机内容域反而更脆。
-        const official: string = DomainResolver.lineOf(seed);
-        if (official.length > 0) {
-          origin = official;
+        let origin: string = '';
+        if (isCustomSeed) {
+          // 自定义线路成功时固定记回它本身：canonical/og:url、跨域名缓存里的旧 url 不能把当前线路改回官方。
+          origin = custom;
+        } else {
+          origin = HttpClient.declaredOrigin(r.html);
+          if (origin.length === 0) {
+            origin = HttpClient.originOf(r.url);
+          }
+          // 走官方入口成功时记住入口本身：国内访问的落地域会轮换，钉住随机内容域反而更脆。
+          const official: string = DomainResolver.lineOf(seed);
+          if (official.length > 0) {
+            origin = official;
+          }
         }
         if (origin.length > 0) {
           if (session === SiteService.session && origin !== SiteService.activeBase) {
