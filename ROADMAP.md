@@ -1,6 +1,6 @@
 # MrdsApp 路线图
 
-> 基线：v1.9.2 / versionCode 1000039（隐私安全加固、Store 事务与线路修复、离线下载重构与行为测试补齐已发布）。
+> 基线：v1.9.3 / versionCode 1000040（在线播放韧性、启动隐私加固、权限精简与应用图标焕新已发布）。
 > 本文件只保留**当前未完成事项与验收口径**；已完成版本见 [CHANGELOG.md](CHANGELOG.md)，旧计划/审查统一在 [docs/archive/README.md](docs/archive/README.md)。
 
 ## P0：下一版本发布前
