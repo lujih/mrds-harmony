@@ -2,9 +2,15 @@
 
 > 从 1.7.0 起按版本记录净变化。仓库自 1.7.0 起全量开源（GPL-3.0），此前内部迭代历史不再随公开源码树分发。
 
-## [Unreleased]
+## [1.9.3] - 2027-01-02（在线播放韧性、启动隐私加固与图标焕新）
 
 - **在线视频播放韧性修复**：前台恢复（onForeground）时主动自愈 `windowVisible` 与隐私遮罩状态，避免部分设备未补发窗口 SHOWN/RESUMED 时短视频停留在不可播放态；在线播放失败（常见为 m3u8 时效签名过期）时重新从详情页解析最新视频地址并以新地址重试一次——短视频卡片与全屏播放器（PlayerPage）均覆盖，详情页传递帖子 URL 与视频序号，避免停留在只会重试旧地址的错误态。
+- **首启隐私授权与启动生命周期加固**：新增独立 `ConsentStore`（独立 `mrds_consent` 持久化、串行写队列、flush 失败回滚并失效缓存）与隐私门/启动状态机（`PrivacyPolicy`、`PrivacyGate`、`AppRuntime`、`StartupError`）；授权与年龄确认均在写盘成功后才推进状态，年龄确认失败给出重试提示并防重入；移除页面级旧隐私写盘路径，Store 数字兼容值改用 `legacyPrivacyAcceptedVersion`，不再与字符串政策版本冲突。窗口会话通过固定 `sessionId` 的 guard 注入线路、HTTP、图片、下载、离线与更新检查服务，窗口销毁或重建后旧异步流程不再加载页面、写就绪状态或提交结果；后台/前台切换与最近任务遮罩保持原有隐私行为。
+- **授权失效后的缓存与并发隔离**：`ImageLoader` 增加会话 guard 与窗口代次 `sessionEpoch`，读盘后、联网前及下载/解密后复核授权，旧窗口请求不会被新窗口复用或重试；`VideoDownloadService` 重启恢复改为独立快照，所有异步目录/密钥检查通过后才一次性提交管理器、任务与仅 Wi-Fi 设置，旧窗口恢复不再删除或覆盖新任务；`UpdateService` 的 RCP→HTTP 回退、线路探测与列表解析均在请求关键节点复核授权；`RouteConfig` 冷启动先读本地快照并在授权后再远程刷新。
+- **权限与系统能力精简**：清单移除 `GET_NETWORK_INFO`，仅保留 `INTERNET`、`VIBRATE`、`PRIVACY_WINDOW` 三项，README 与发布文档同步更新。
+- **应用图标焕新（Issue #10）**：`tools/gen_appicon.py` 改用 Pillow 自绘贝塞尔曲线，生成原创朱砂橙折带 M、暖白播放键与石墨底的 1024×1024 双图层（背景 RGB、前景 RGBA）及 256×256 `startIcon`；关于页身份面板与「我的」个人卡片统一复用新图标，不再在页面内绘制文字占位标识。
+- **行为测试与门禁**：新增隐私同意、启动编排、窗口生命周期、授权守卫/缓存代次、下载恢复隔离、更新检查回退、内存策略等 Node 行为测试，并扩充 entry-lifecycle、source/remediation contracts 与 release guards；合并后 `npm run check` 全 PASS，`devecocli check arkts` 0 error（72 文件）。
+- **v1.9.3 发布事实**：versionCode 1000040 / versionName 1.9.3；`npm run check` 全 PASS、`devecocli check arkts` 0 error（72 文件）；release 模式构建成功（manifest `debug=false, buildMode=release, apiReleaseType=Release`），由维护者调试证书签名；GitHub Release 唯一资产 `Mrds-HarmonyOS-1.9.3.hap`，1,346,770 bytes，SHA-256 `223600f112a93536ca17b92d11e1f1d146d6e79f307ceadeccaa7966c6acdb7d`。
 
 ## [1.9.2] - 2026-12-31（隐私安全加固、离线下载与自定义线路修复）
 

@@ -1,6 +1,6 @@
 # 文档索引
 
-> 公开 Releases 最新为 **v1.9.2 / versionCode 1000039**，包含隐私与窗口生命周期加固、Store 事务与线路修复、离线下载重构与行为测试补齐。发布事实以根 [CHANGELOG.md](../CHANGELOG.md) 与 [RELEASE.md](RELEASE.md) 为准。
+> 公开 Releases 最新为 **v1.9.3 / versionCode 1000040**，包含在线视频播放韧性修复、首启隐私授权与启动/缓存并发加固、权限精简与应用图标焕新。发布事实以根 [CHANGELOG.md](../CHANGELOG.md) 与 [RELEASE.md](RELEASE.md) 为准。
 >
 > 本页只列**现行文档**。1.8.x 及更早的版本记录、旧审查、历史计划与设计调研已统一移入 [archive/](archive/README.md)，只作历史证据，不作为当前实现或操作依据。
 
