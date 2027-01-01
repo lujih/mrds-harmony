@@ -112,10 +112,10 @@ check('客户端只接受 schema 2、动态刷新周期与候选池', () => {
 check('客户端从签名候选池本地并发探测并按延迟选最快', () => {
   assert.match(resolver, /export class RouteLine[\s\S]*?candidates: string\[\] = \[\];/);
   assert.match(resolver, /lastAttemptOk: boolean = false;[\s\S]*?attemptTarget: string = '';/);
-  assert.match(resolver, /private static async probePools\(pools: RoutePool\[\]\): Promise<RouteLine\[\]>/);
+  assert.match(resolver, /private static async probePools\(pools: RoutePool\[\], guard: \(\) => boolean\): Promise<RouteLine\[\]>/);
   assert.match(resolver, /verified\.sort\(\(a: TimedCandidate, b: TimedCandidate\): number => a\.latencyMs - b\.latencyMs\)/);
-  assert.match(resolver, /private static async emergencyResolve\(\): Promise<EmergencyResult>/);
-  assert.match(resolver, /RouteConfig\.routes\(\)/);
+  assert.match(resolver, /private static async emergencyResolve\(guard: \(\) => boolean\): Promise<EmergencyResult>/);
+  assert.match(resolver, /RouteConfig\.routes\(\), guard/);
   assert.doesNotMatch(resolver, /RouteConfig\.routes\(\)\.homeway|RouteConfig\.routes\(\)\.suffixes/);
 });
 

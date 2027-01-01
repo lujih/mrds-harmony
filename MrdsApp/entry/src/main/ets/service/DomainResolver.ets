@@ -75,6 +75,18 @@ export class RouteStatus {
  * - 任何失败都不清空上次成功候选，当前请求链仍可继续使用旧 cache；
  * - 用户自定义线路始终优先。
  */
+class DomainResolveOutcome {
+  routes: string[];
+  applied: boolean;
+  aborted: boolean;
+
+  constructor(routes: string[], applied: boolean, aborted: boolean) {
+    this.routes = routes;
+    this.applied = applied;
+    this.aborted = aborted;
+  }
+}
+
 export class DomainResolver {
   private static readonly HOME_WAY: string = 'https://army.rdsfxgry.cc/ybml.html';
   private static readonly CACHE_SCHEMA: number = 2;
@@ -88,7 +100,11 @@ export class DomainResolver {
   private static lines: RouteLine[] = [];
   private static cache: string[] = [];
   private static savedAt: number = 0;
-  private static resolving: Promise<string[]> | null = null;
+  private static resolving: Promise<DomainResolveOutcome> | null = null;
+  /** 并发解析代次：仅最后启动的一次可提交成功/失败状态，旧探测不得覆盖新结果。 */
+  private static resolveEpoch: number = 0;
+  /** 由业务运行时注入：解析等待、候选探测、应急解析、结果发布前统一检查。 */
+  private static sessionGuard: () => boolean = (): boolean => true;
   private static failures: number = 0;
   private static reachedReleasePage: boolean = false;
   private static verifiedTarget: boolean = false;
@@ -189,9 +205,52 @@ export class DomainResolver {
     return st;
   }
 
-  static async force(): Promise<string[]> {
+  static setSessionGuard(guard: () => boolean): void {
+    DomainResolver.sessionGuard = guard;
+  }
+
+  private static guardOf(isActive?: () => boolean): () => boolean {
+    if (isActive === undefined) {
+      return DomainResolver.sessionGuard;
+    }
+    return (): boolean => isActive() && DomainResolver.sessionGuard();
+  }
+
+  /** 返回 applied / failed / aborted；业务层据 aborted 保留待处理快照。 */
+  static async force(isActive?: () => boolean): Promise<string> {
+    const guard: () => boolean = DomainResolver.guardOf(isActive);
+    if (!guard()) {
+      return 'aborted';
+    }
     DomainResolver.invalidate();
-    return DomainResolver.routes(true);
+    const pending: Promise<DomainResolveOutcome> | null = DomainResolver.resolving;
+    if (pending !== null) {
+      const waitTask: Promise<DomainResolveOutcome> = pending;
+      try {
+        await waitTask;
+      } catch (e) {
+      }
+      if (!guard()) {
+        return 'aborted';
+      }
+      DomainResolver.invalidate();
+    }
+    const task: Promise<DomainResolveOutcome> = DomainResolver.resolve(guard);
+    DomainResolver.resolving = task;
+    task.finally(() => {
+      if (DomainResolver.resolving === task) {
+        DomainResolver.resolving = null;
+      }
+    });
+    try {
+      const outcome: DomainResolveOutcome = await task;
+      if (outcome.aborted || !guard()) {
+        return 'aborted';
+      }
+      return outcome.applied ? 'applied' : 'failed';
+    } catch (e) {
+      return guard() ? 'failed' : 'aborted';
+    }
   }
 
   static clearCache(): void {
@@ -253,13 +312,24 @@ export class DomainResolver {
     });
   }
 
-  static async routes(force: boolean = false, ignoreCustom: boolean = false): Promise<string[]> {
+  static async routes(force: boolean = false, ignoreCustom: boolean = false,
+    isActive?: () => boolean): Promise<string[]> {
+    const guard: () => boolean = DomainResolver.guardOf(isActive);
+    if (!guard()) {
+      return DomainResolver.cache.slice(0);
+    }
     if (force) {
       DomainResolver.invalidate();
-      if (DomainResolver.resolving !== null) {
+      const pending: Promise<DomainResolveOutcome> | null = DomainResolver.resolving;
+      if (pending !== null) {
+        const waitTask: Promise<DomainResolveOutcome> = pending;
+        // 强制同步必须等旧的后台解析结束，再用新远程配置重新解析，不能复用旧结果。
         try {
-          await DomainResolver.resolving;
+          await waitTask;
         } catch (e) {
+        }
+        if (!guard()) {
+          return DomainResolver.cache.slice(0);
         }
         DomainResolver.invalidate();
       }
@@ -272,43 +342,74 @@ export class DomainResolver {
       Date.now() - DomainResolver.savedAt < DomainResolver.TTL_MS) {
       return DomainResolver.cache;
     }
-    let pending: Promise<string[]> | null = DomainResolver.resolving;
-    if (pending === null) {
-      pending = DomainResolver.resolve();
-      const started: Promise<string[]> = pending;
-      DomainResolver.resolving = started;
-      started.finally(() => {
-        DomainResolver.resolving = null;
+    const inFlight: Promise<DomainResolveOutcome> | null = DomainResolver.resolving;
+    let routes: string[] = DomainResolver.cache.slice(0);
+    if (inFlight !== null) {
+      const waitTask: Promise<DomainResolveOutcome> = inFlight;
+      try {
+        const joined: DomainResolveOutcome = await waitTask;
+        routes = joined.routes;
+      } catch (e) {
+        routes = DomainResolver.cache.slice(0);
+      }
+    } else {
+      const task: Promise<DomainResolveOutcome> = DomainResolver.resolve(guard);
+      DomainResolver.resolving = task;
+      task.finally(() => {
+        if (DomainResolver.resolving === task) {
+          DomainResolver.resolving = null;
+        }
       });
+      try {
+        const outcome: DomainResolveOutcome = await task;
+        routes = outcome.routes;
+      } catch (e) {
+        routes = DomainResolver.cache.slice(0);
+      }
     }
-    const cache: string[] = await pending;
-    // force 或需要解析时，resolve() 只刷新官方候选池（内部有 custom 守卫不会改 baseUrl）；
-    // 返回前重新读取 custom，保证用户中途设置的优先线路仍排在最前。
+    if (!guard()) {
+      return DomainResolver.cache.slice(0);
+    }
+    // force 强制刷新官方候选池，但仍须保证用户中途设置的优先线路排在返回结果最前。
     const currentCustom: string = ignoreCustom ? '' : DomainResolver.customRoute();
     if (currentCustom.length > 0) {
-      return DomainResolver.dedupe([currentCustom].concat(cache));
+      return DomainResolver.dedupe([currentCustom].concat(routes));
     }
-    return cache;
+    return routes;
   }
 
   /** 正常：快照候选池本地探测；失败：内置发布页应急解析。失败保留旧 cache。 */
-  private static async resolve(): Promise<string[]> {
+  private static async resolve(guard: () => boolean): Promise<DomainResolveOutcome> {
+    if (!guard()) {
+      return new DomainResolveOutcome(DomainResolver.cache.slice(0), false, true);
+    }
+    const epoch: number = ++DomainResolver.resolveEpoch;
+    const current = (): boolean => epoch === DomainResolver.resolveEpoch;
     DomainResolver.lastAttemptOk = false;
     DomainResolver.attemptTarget = '';
     DomainResolver.lastError = '';
     DomainResolver.reachedReleasePage = false;
     const snapshot = RouteConfig.snapshot();
     let source: string = snapshot.source === '内置' ? 'builtin' : 'snapshot';
-    let lines: RouteLine[] = await DomainResolver.probePools(RouteConfig.routes());
+    let lines: RouteLine[] = await DomainResolver.probePools(RouteConfig.routes(), guard);
+    if (!guard() || !current()) {
+      return new DomainResolveOutcome(DomainResolver.cache.slice(0), false, true);
+    }
     let verified: boolean = DomainResolver.hasVerified(lines);
     if (!verified) {
-      const emergency: EmergencyResult = await DomainResolver.emergencyResolve();
+      const emergency: EmergencyResult = await DomainResolver.emergencyResolve(guard);
+      if (!guard() || !current()) {
+        return new DomainResolveOutcome(DomainResolver.cache.slice(0), false, true);
+      }
       DomainResolver.reachedReleasePage = emergency.reached;
       if (DomainResolver.hasVerified(emergency.lines)) {
         lines = emergency.lines;
         verified = true;
         source = 'emergency';
       }
+    }
+    if (!guard() || !current()) {
+      return new DomainResolveOutcome(DomainResolver.cache.slice(0), false, true);
     }
     if (verified) {
       const cache: string[] = DomainResolver.flatten(lines);
@@ -329,7 +430,10 @@ export class DomainResolver {
       }
       console.info('route candidates -> ' + cache.join(',') + ' source=' + source +
         ' target=' + DomainResolver.bestTarget);
-      return DomainResolver.cache;
+      return new DomainResolveOutcome(DomainResolver.cache, true, false);
+    }
+    if (!guard() || !current()) {
+      return new DomainResolveOutcome(DomainResolver.cache.slice(0), false, true);
     }
     DomainResolver.savedAt = 0;
     DomainResolver.lastAttemptOk = false;
@@ -338,7 +442,7 @@ export class DomainResolver {
       '线路清单候选均不可用，发布页也未验证出内容域' : '线路清单候选均不可用，内置发布页也暂不可访问';
     console.warn('route resolve failed: ' + DomainResolver.lastError + '; keep candidates=' +
       DomainResolver.cache.join(','));
-    return DomainResolver.cache;
+    return new DomainResolveOutcome(DomainResolver.cache, false, false);
   }
 
   private static hasVerified(lines: RouteLine[]): boolean {
@@ -363,22 +467,34 @@ export class DomainResolver {
     return out;
   }
 
-  private static async probePools(pools: RoutePool[]): Promise<RouteLine[]> {
+  private static async probePools(pools: RoutePool[], guard: () => boolean): Promise<RouteLine[]> {
+    if (!guard()) {
+      return [];
+    }
     const tasks: Promise<RouteLine>[] = [];
     for (let i = 0; i < pools.length; i++) {
-      tasks.push(DomainResolver.probePool(pools[i]));
+      if (!guard()) {
+        break;
+      }
+      tasks.push(DomainResolver.probePool(pools[i], guard));
     }
     return await Promise.all(tasks);
   }
 
   /** 并发探测目标与入口，按真实网络 RTT 排序；entry 仅作候选兜底。 */
-  private static async probePool(pool: RoutePool): Promise<RouteLine> {
+  private static async probePool(pool: RoutePool, guard: () => boolean): Promise<RouteLine> {
     const inputs: string[] = DomainResolver.dedupe(pool.targets.concat([pool.entry]));
     const pending: Promise<TimedCandidate | null>[] = [];
     for (let i = 0; i < inputs.length; i++) {
-      pending.push(DomainResolver.probeTimed(inputs[i]));
+      if (!guard()) {
+        break;
+      }
+      pending.push(DomainResolver.probeTimed(inputs[i], guard));
     }
     const measured: (TimedCandidate | null)[] = await Promise.all(pending);
+    if (!guard()) {
+      return new RouteLine(pool.role, pool.label, pool.entry, '', []);
+    }
     const seen: string[] = [];
     const verified: TimedCandidate[] = [];
     for (let i = 0; i < measured.length; i++) {
@@ -397,10 +513,16 @@ export class DomainResolver {
     return new RouteLine(pool.role, pool.label, pool.entry, origins.length > 0 ? origins[0] : '', origins);
   }
 
-  private static async probeTimed(origin: string): Promise<TimedCandidate | null> {
+  private static async probeTimed(origin: string, guard: () => boolean): Promise<TimedCandidate | null> {
+    if (!guard()) {
+      return null;
+    }
     const startedAt: number = Date.now();
     try {
-      const r = await HttpClient.fetchPageQuick(origin + '/', origin + '/');
+      const r = await HttpClient.fetchPageQuick(origin + '/', origin + '/', guard);
+      if (!guard()) {
+        return null;
+      }
       if (r.html.length > 0 && DomainResolver.isContent(r.html)) {
         const finalOrigin: string = HttpClient.originOf(r.url);
         const selected: string = finalOrigin.length > 0 ? finalOrigin : origin;
@@ -411,9 +533,15 @@ export class DomainResolver {
     return null;
   }
 
-  private static async emergencyResolve(): Promise<EmergencyResult> {
+  private static async emergencyResolve(guard: () => boolean): Promise<EmergencyResult> {
+    if (!guard()) {
+      return new EmergencyResult([], false);
+    }
     try {
-      const page = await HttpClient.fetchPageQuick(DomainResolver.HOME_WAY, '');
+      const page = await HttpClient.fetchPageQuick(DomainResolver.HOME_WAY, '', guard);
+      if (!guard()) {
+        return new EmergencyResult([], false);
+      }
       const parsed: RouteLine[] = DomainResolver.parseReleaseLines(page.html);
       let domestic: string = '';
       let overseas: string = '';
@@ -432,12 +560,15 @@ export class DomainResolver {
         overseas = SiteConfig.OVERSEAS_LINE;
       }
       const tasks: Promise<RouteLine>[] = [
-        DomainResolver.discoverEntry('domestic', '国内访问', domestic)
+        DomainResolver.discoverEntry('domestic', '国内访问', domestic, guard)
       ];
       if (DomainResolver.normalize(overseas) !== DomainResolver.normalize(domestic)) {
-        tasks.push(DomainResolver.discoverEntry('overseas', '海外访问', overseas));
+        tasks.push(DomainResolver.discoverEntry('overseas', '海外访问', overseas, guard));
       }
       const lines: RouteLine[] = await Promise.all(tasks);
+      if (!guard()) {
+        return new EmergencyResult([], false);
+      }
       return new EmergencyResult(lines, reached);
     } catch (e) {
       return new EmergencyResult([], false);
@@ -445,9 +576,15 @@ export class DomainResolver {
   }
 
   /** 应急模式：跟进入口页列出的候选域，并发验证并返回本地最快优先的完整候选。 */
-  private static async discoverEntry(role: string, label: string, entry: string): Promise<RouteLine> {
+  private static async discoverEntry(role: string, label: string, entry: string, guard: () => boolean): Promise<RouteLine> {
+    if (!guard()) {
+      return new RouteLine(role, label, entry, '', []);
+    }
     try {
-      const r = await HttpClient.fetchPageQuick(entry + '/', entry + '/');
+      const r = await HttpClient.fetchPageQuick(entry + '/', entry + '/', guard);
+      if (!guard()) {
+        return new RouteLine(role, label, entry, '', []);
+      }
       if (r.html.length > 0 && DomainResolver.isContent(r.html)) {
         const finalOrigin: string = HttpClient.originOf(r.url);
         const target: string = finalOrigin.length > 0 ? finalOrigin : entry;
@@ -471,9 +608,15 @@ export class DomainResolver {
       const candidates: string[] = preferred.concat(others).slice(0, DomainResolver.MAX_FOLLOW);
       const pending: Promise<TimedCandidate | null>[] = [];
       for (let i = 0; i < candidates.length; i++) {
-        pending.push(DomainResolver.probeTimed(candidates[i]));
+        if (!guard()) {
+          break;
+        }
+        pending.push(DomainResolver.probeTimed(candidates[i], guard));
       }
       const measured: (TimedCandidate | null)[] = await Promise.all(pending);
+      if (!guard()) {
+        return new RouteLine(role, label, entry, '', []);
+      }
       const seen: string[] = [];
       const verified: TimedCandidate[] = [];
       for (let i = 0; i < measured.length; i++) {
@@ -622,12 +765,17 @@ export class DomainResolver {
     return out;
   }
 
-  static async probeContent(origin: string, thorough: boolean = false): Promise<string> {
+  static async probeContent(origin: string, thorough: boolean = false,
+    isActive?: () => boolean): Promise<string> {
+    const guard: () => boolean = DomainResolver.guardOf(isActive);
+    if (!guard()) {
+      return '';
+    }
     try {
       const r = thorough ?
-        await HttpClient.fetchPageBudget(origin + '/', origin + '/', 12000) :
-        await HttpClient.fetchPageQuick(origin + '/', origin + '/');
-      if (r.html.length > 0 && DomainResolver.isContent(r.html)) {
+        await HttpClient.fetchPageBudget(origin + '/', origin + '/', 12000, {}, guard) :
+        await HttpClient.fetchPageQuick(origin + '/', origin + '/', guard);
+      if (guard() && r.html.length > 0 && DomainResolver.isContent(r.html)) {
         return origin;
       }
     } catch (e) {

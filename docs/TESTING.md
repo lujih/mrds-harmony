@@ -9,7 +9,7 @@ npm test                         # 全部 Node 回归与契约测试
 npm run check                    # UI 令牌门禁 + npm test
 bash scripts/ci.sh               # Node 守卫子集 + ArkTS + UI 门禁 + debug 构建（需 devecocli）
 cd MrdsApp
-devecocli check arkts            # 64 个 .ets 文件，当前 0 error
+devecocli check arkts            # 71 个 .ets 文件，当前 0 error
 devecocli build                  # debug HAP
 devecocli check lint --format json --output-path ..\tmp\lint.json --limit 20
 ```
@@ -24,8 +24,21 @@ devecocli check lint --format json --output-path ..\tmp\lint.json --limit 20
 | `tests/route-config.test.mjs` | 发布页种子、schema 2 候选池快照、ECDSA P-256 验签/篡改拒绝、序号保留规则、客户端候选池/本地延迟优选、Actions 契约 |
 | `tests/comments_contract.test.mjs` | 评论接口与页面评论逻辑契约 |
 | `tests/version_consistency.test.mjs` | `app.json5`、`SiteConfig`、`package.json`、`version.json` 与已发布摘要一致性 |
-| `tests/update-check.test.mjs` | 转译实际 `UpdateService.ets`，22 项更新检查行为测试 |
+| `tests/update-check.test.mjs` | 转译实际 `UpdateService.ets`，覆盖版本解析、RCP/HTTP 回退及授权失效后禁止继续回退 |
 | `tests/player-options.test.mjs` | 转译实际 `PlayerOptions.ets`，6 项播放参数/手势/倍速测试 |
+| `tests/memory-policy.test.mjs` | 转译实际 `MemoryPolicy.ets`，覆盖 API 24 前后 0~6 与未知内存级别的回收策略 |
+| `tests/consent-store.test.mjs` | 转译实际 `ConsentStore.ets`，覆盖政策版本、持久化失败后的缓存失效与重读、并发串行化 |
+| `tests/window-lifecycle.test.mjs` | 转译实际 `EntryAbility.ets`，故障注入取窗失败、启动中销毁、加载失败、监听注销与旧窗口回调隔离 |
+| `tests/app-runtime.test.mjs` | 转译实际 `AppRuntime.ets`，覆盖窗口会话中止、首次线路快照触发探测与延迟任务会话校验 |
+| `tests/store-init-guard.test.mjs` | 转译实际 `Store.ets`，验证窗口会话失效后不发布 `storeReady` |
+| `tests/image-cache-maintenance.test.mjs` | 转译实际 `ImageLoader.ets`，验证连续写入超限回收与扫描期间并发写入补扫 |
+| `tests/video-download-init.test.mjs` | 转译实际 `VideoDownloadService.ets`，验证管理器创建期间会话失效不注册监听且不发布就绪 |
+| `tests/domain-resolver-guard.test.mjs` | 转译实际 `DomainResolver.ets`，验证等待旧解析与应急发布页期间授权失效即中止后续网络请求 |
+| `tests/offline-auth-guard.test.mjs` | 转译实际 `OfflineService.ets`，验证离线队列授权失效后暂停且重新授权后从干净尝试恢复 |
+| `tests/http-auth-guard.test.mjs` | 转译实际 `HttpClient.ets`，验证候选探测重试、3xx 跳转与网关页在授权失效后不再发请求 |
+| `tests/site-service-guard.test.mjs` | 转译实际 `SiteService.ets`，验证线路回退循环中止、旧窗口 guard 不写入 `activeBase` |
+| `tests/image-auth-guard.test.mjs` | 转译实际 `ImageLoader.ets`，验证普通封面/离线保存读盘、重试期间授权失效即停止且 in-flight 按窗口隔离 |
+| `tests/video-restore-isolation.test.mjs` | 转译实际 `VideoDownloadService.ets`，验证旧窗口恢复完成任务或读取任务索引时不会删除/覆盖新窗口已保存任务 |
 | `tests/source_contracts.test.mjs` | ArkTS 源码结构守卫：播放器、网络/线路、Store、隐私、UI、路由配置职责边界等 |
 | `tests/remediation_contracts.test.mjs` | 2026-12-30 审查整改守卫：隐私同意门、Store 事务、下载策略回滚、窗口可见性、线路原子提交与日志脱敏 |
 | `tests/store-transactions.test.mjs` | 转译实际 `Store.ets` + mock Preferences：14 项 Store 行为测试（写盘失败回滚、失败后队列继续、并发串行、批量删除单事务、损坏记录过滤、代理/线路原子提交与偏好先持久化后发布） |
@@ -41,7 +54,7 @@ devecocli check lint --format json --output-path ..\tmp\lint.json --limit 20
 
 ## 2. ArkTS / 构建门禁
 
-- `devecocli check arkts`：当前 64 个 `.ets` 文件，最近结果 `0 error`；warning 不等同于通过证明，新增 warning 需单独审查。
+- `devecocli check arkts`：当前 71 个 `.ets` 文件，最近结果 `0 error`；warning 不等同于通过证明，新增 warning 需单独审查。
 - `devecocli build`：生成 `MrdsApp/entry/build/default/outputs/default/entry-default-signed.hap`；debug 包只用于真机验证，不进入 `dist/` 或 Release。
 - `bash scripts/ci.sh`：缺少 `devecocli` 直接失败，不静默跳过；不自动修改源码。
 - 正式发布仍须按 [RELEASE.md](RELEASE.md) 指定非 default release 签名配置、校验 HAP manifest/签名/摘要。

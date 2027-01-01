@@ -99,6 +99,7 @@ export struct FeedList {
   private page: number = 0;
   private rows: FeedRowsSource = new FeedRowsSource();
   private seq: number = 0;
+  private pageActive: boolean = true;
   /** 当前一轮列表已接纳的帖子 ID；跨页及页内重复都在合并前过滤，保证列表 key 唯一 */
   private seenIds: Set<string> = new Set<string>();
   /** 上一次生效的 mode|slug|keyword，用来把「首页频道胶囊」的连续切换去重（同一个组合只拉一次） */
@@ -106,10 +107,15 @@ export struct FeedList {
   scroller: Scroller = new Scroller();
 
   aboutToAppear(): void {
+    this.pageActive = true;
     this.bindScroller(this.scroller);
     this.applyWideLayout();
     this.lastKey = this.mode + '|' + this.slug + '|' + this.keyword;
     this.reload();
+  }
+
+  aboutToDisappear(): void {
+    this.pageActive = false;
   }
 
   private applyWideLayout(): void {
@@ -379,8 +385,12 @@ export struct FeedList {
         .accessibilityRole(AccessibilityRoleType.BUTTON)
         .onClick(() => {
           SiteService.resetSession();
-          DomainResolver.force().then(() => {
+          DomainResolver.force((): boolean => this.pageActive).then((status: string): void => {
+            if (!this.pageActive || status !== 'applied') {
+              return;
+            }
             this.fetchNext(this.seq, this.items.length === 0);
+          }).catch((): void => {
           });
         })
       Text('重试')

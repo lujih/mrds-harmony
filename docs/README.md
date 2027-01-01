@@ -15,6 +15,7 @@
 | [ROUTE-CONFIG.md](ROUTE-CONFIG.md) | 线路控制面：人工发布页种子、Actions 候选池发现/签名、route-data 分支、客户端本地延迟优选与应急降级 |
 | [TESTING.md](TESTING.md) | 当前测试入口、Node 回归、ArkTS 检查、真机验证与发布门禁 |
 | [RELEASE.md](RELEASE.md) | 版本真源、release 构建/签名、版本不可变规则与 GitHub Release 流程 |
+| [REMEDIATION-PLAN-2026-12-29.md](REMEDIATION-PLAN-2026-12-29.md) | 第 1 批入口层审查修复计划：发布决策、工作包、验收矩阵与上架准入 |
 | [ui-lint.md](ui-lint.md) | UI 令牌门禁与历史债基线说明 |
 | [DEV-PITFALLS.md](DEV-PITFALLS.md) | 开发踩坑与回归注意事项 |
 | [PERF-OPTIMIZATION-PLAN-2026-12-27.md](PERF-OPTIMIZATION-PLAN-2026-12-27.md) | 性能优化计划：M0 已收口，M1 待启动；M2/M3 启动前需补基线缺口 |

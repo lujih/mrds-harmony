@@ -72,6 +72,7 @@ check('现行文档只保留当前口径，历史文档位于分类归档', () =
     'PERF-OPTIMIZATION-PLAN-2026-12-27.md',
     'README.md',
     'RELEASE.md',
+    'REMEDIATION-PLAN-2026-12-29.md',
     'ROUTE-CONFIG.md',
     'SHORT-VIDEO-FLOW.md',
     'TESTING.md',

@@ -37,6 +37,22 @@ interface DownloadSettings {
   wifiOnly: boolean;
 }
 
+/** 单轮初始化的恢复结果：在会话与代次确认前不修改全局任务数组。 */
+class DownloadRestoreResult {
+  tasks: VideoDownload[];
+  changed: boolean;
+  finishTargets: VideoDownload[];
+  refreshKeys: VideoDownload[];
+
+  constructor(tasks: VideoDownload[], changed: boolean,
+    finishTargets: VideoDownload[], refreshKeys: VideoDownload[]) {
+    this.tasks = tasks;
+    this.changed = changed;
+    this.finishTargets = finishTargets;
+    this.refreshKeys = refreshKeys;
+  }
+}
+
 /** 任务索引落盘用的纯数据快照；字段与 VideoDownload 一一对应。 */
 interface MrdsDownloadPersistRow {
   itemId: string;
@@ -93,8 +109,26 @@ export class VideoDownloadService {
   private static lastPublishAt: number = 0;
   private static progressCallback: ((taskId: string, progress: number) => void) | null = null;
   private static statusCallback: ((taskId: string, state: media.AVDownloadTaskState) => void) | null = null;
+  private static authorizationGuard: () => boolean = (): boolean => true;
+  private static initTokenSeq: number = 0;
+  private static activeInitToken: number = 0;
 
-  static async init(ctx: common.UIAbilityContext): Promise<void> {
+  static setAuthorizationGuard(guard: () => boolean): void {
+    VideoDownloadService.authorizationGuard = guard;
+  }
+
+  private static isAuthorized(): boolean {
+    return VideoDownloadService.authorizationGuard();
+  }
+
+  static async init(ctx: common.UIAbilityContext, isActive: () => boolean = (): boolean => true): Promise<boolean> {
+    if (!isActive()) {
+      return false;
+    }
+    // 注入初始化会话校验；运行时可在新窗口开始时覆盖为当前窗口的动态 guard。
+    VideoDownloadService.authorizationGuard = isActive;
+    const token: number = ++VideoDownloadService.initTokenSeq;
+    VideoDownloadService.activeInitToken = token;
     VideoDownloadService.rootDir = ctx.filesDir + '/videos';
     try {
       if (!fs.accessSync(VideoDownloadService.rootDir)) {
@@ -103,8 +137,15 @@ export class VideoDownloadService {
     } catch (e) {
       console.warn('[VDL] create dir failed');
     }
-    await VideoDownloadService.loadSettings();
-    await VideoDownloadService.load();
+    const loadedWifiOnly: boolean | null = await VideoDownloadService.loadSettings(isActive, token);
+    if (loadedWifiOnly === null || !isActive() || token !== VideoDownloadService.activeInitToken) {
+      return false;
+    }
+    VideoDownloadService.wifiOnly = loadedWifiOnly;
+    const loadedTasks: VideoDownload[] | null = await VideoDownloadService.load(isActive, token);
+    if (loadedTasks === null || !isActive() || token !== VideoDownloadService.activeInitToken) {
+      return false;
+    }
     VideoDownloadService.supported = deviceInfo.sdkApiVersion >= 26;
     if (!VideoDownloadService.supported) {
       // API20~25：不触碰 API26 media.createAVDownloaderManager。
@@ -113,33 +154,120 @@ export class VideoDownloadService {
       VideoDownloadService.lastActionMessage = '离线视频需要 HarmonyOS 7，当前系统可使用图文离线缓存';
       console.info('[VDL] AVDownloader unavailable below API 26; video offline disabled');
       VideoDownloadService.publish();
-      return;
+      return true;
     }
+    let mgr: media.AVDownloaderManager | null = null;
+    let progressCallback: ((taskId: string, progress: number) => void) | null = null;
+    let statusCallback: ((taskId: string, state: media.AVDownloadTaskState) => void) | null = null;
+    let progressRegistered: boolean = false;
+    let statusRegistered: boolean = false;
     try {
-      const mgr: media.AVDownloaderManager = await media.createAVDownloaderManager();
-      VideoDownloadService.manager = mgr;
+      mgr = await media.createAVDownloaderManager();
+      if (!isActive() || token !== VideoDownloadService.activeInitToken) {
+        return false;
+      }
       mgr.setRequestTimeout(30000);
       mgr.allowsCellularAccess(!VideoDownloadService.wifiOnly);
-      VideoDownloadService.progressCallback = (taskId: string, progress: number): void => {
-        VideoDownloadService.onProgress(taskId, progress);
-      };
-      VideoDownloadService.statusCallback = (taskId: string, state: media.AVDownloadTaskState): void => {
-        VideoDownloadService.onState(taskId, state);
-      };
-      mgr.onProgressChange(VideoDownloadService.progressCallback);
-      mgr.onStatusChange(VideoDownloadService.statusCallback);
+      const progressHandler: (taskId: string, progress: number) => void =
+        (taskId: string, progress: number): void => {
+          if (VideoDownloadService.manager === mgr) {
+            VideoDownloadService.onProgress(taskId, progress);
+          }
+        };
+      const statusHandler: (taskId: string, state: media.AVDownloadTaskState) => void =
+        (taskId: string, state: media.AVDownloadTaskState): void => {
+          if (VideoDownloadService.manager === mgr) {
+            VideoDownloadService.onState(taskId, state);
+          }
+        };
+      progressCallback = progressHandler;
+      statusCallback = statusHandler;
+      mgr.onProgressChange(progressHandler);
+      progressRegistered = true;
+      mgr.onStatusChange(statusHandler);
+      statusRegistered = true;
+      if (!isActive() || token !== VideoDownloadService.activeInitToken) {
+        mgr.offStatusChange(statusHandler);
+        mgr.offProgressChange(progressHandler);
+        progressRegistered = false;
+        statusRegistered = false;
+        return false;
+      }
+      const restored: DownloadRestoreResult | null =
+        await VideoDownloadService.recover(loadedTasks, mgr, isActive, token);
+      if (restored === null || !isActive() || token !== VideoDownloadService.activeInitToken) {
+        try {
+          mgr.offStatusChange(statusHandler);
+        } catch (e2) {
+        }
+        try {
+          mgr.offProgressChange(progressHandler);
+        } catch (e3) {
+        }
+        return false;
+      }
+      // 所有异步读取/校验均通过后才一次性提交本轮任务快照与管理器。
+      VideoDownloadService.manager = mgr;
+      VideoDownloadService.progressCallback = progressHandler;
+      VideoDownloadService.statusCallback = statusHandler;
+      VideoDownloadService.tasks = restored.tasks;
       VideoDownloadService.ready = true;
-      await VideoDownloadService.recover();
+      if (restored.changed) {
+        VideoDownloadService.persist();
+      }
       console.info('[VDL] manager ready wifiOnly=' + String(VideoDownloadService.wifiOnly));
       VideoDownloadService.publish();
+      for (let i = 0; i < restored.finishTargets.length; i++) {
+        VideoDownloadService.startFinish(restored.finishTargets[i]);
+      }
+      for (let i = 0; i < restored.refreshKeys.length; i++) {
+        VideoDownloadService.refreshLegacyKey(restored.refreshKeys[i], token, isActive);
+      }
       VideoDownloadService.pump();
+      return true;
     } catch (e) {
-      VideoDownloadService.ready = false;
-      VideoDownloadService.manager = null;
-      VideoDownloadService.lastActionMessage = '离线下载服务暂时不可用，请稍后重试';
-      console.warn('[VDL] init failed: ' + JSON.stringify(e));
-      VideoDownloadService.publish();
+      if (mgr !== null) {
+        try {
+          if (statusRegistered && statusCallback !== null) {
+            mgr.offStatusChange(statusCallback);
+          }
+        } catch (e2) {
+        }
+        try {
+          if (progressRegistered && progressCallback !== null) {
+            mgr.offProgressChange(progressCallback);
+          }
+        } catch (e3) {
+        }
+      }
+      const currentAttempt: boolean = token === VideoDownloadService.activeInitToken;
+      const ownsManager: boolean = VideoDownloadService.manager === null ||
+        (mgr !== null && VideoDownloadService.manager === mgr);
+      if (currentAttempt && ownsManager) {
+        VideoDownloadService.ready = false;
+        VideoDownloadService.manager = null;
+        VideoDownloadService.progressCallback = null;
+        VideoDownloadService.statusCallback = null;
+      }
+      if (!isActive() || !currentAttempt) {
+        return false;
+      }
+      if (ownsManager) {
+        VideoDownloadService.lastActionMessage = '离线下载服务暂时不可用，请稍后重试';
+        console.warn('[VDL] init failed: ' + JSON.stringify(e));
+        VideoDownloadService.publish();
+      }
+      return false;
     }
+  }
+
+  /** 重新授权或回前台后恢复串行队列调度；原有管理器与任务状态保持不变。 */
+  static resumeQueue(): void {
+    if (!VideoDownloadService.ready || VideoDownloadService.manager === null ||
+      !VideoDownloadService.isAuthorized()) {
+      return;
+    }
+    VideoDownloadService.pump();
   }
 
   static isReady(): boolean {
@@ -326,7 +454,8 @@ export class VideoDownloadService {
 
   /** 串行队列：仅当没有 running 任务时提交队首等待任务。 */
   private static pump(): void {
-    if (VideoDownloadService.batchPaused || !VideoDownloadService.isReady() || VideoDownloadService.manager === null) {
+    if (VideoDownloadService.batchPaused || !VideoDownloadService.isReady() ||
+      VideoDownloadService.manager === null || !VideoDownloadService.isAuthorized()) {
       return;
     }
     let running: number = 0;
@@ -931,11 +1060,17 @@ export class VideoDownloadService {
     }
   }
 
-  private static async recover(): Promise<void> {
-    const mgr: media.AVDownloaderManager | null = VideoDownloadService.manager;
+  private static async recover(tasks: VideoDownload[], mgr: media.AVDownloaderManager | null,
+    isActive: () => boolean, token: number): Promise<DownloadRestoreResult | null> {
+    const valid = (): boolean => isActive() && token === VideoDownloadService.activeInitToken;
     let changed: boolean = false;
-    for (let i = VideoDownloadService.tasks.length - 1; i >= 0; i--) {
-      const t: VideoDownload = VideoDownloadService.tasks[i];
+    const finishTargets: VideoDownload[] = [];
+    const refreshKeys: VideoDownload[] = [];
+    for (let i = tasks.length - 1; i >= 0; i--) {
+      const t: VideoDownload = tasks[i];
+      if (!valid()) {
+        return null;
+      }
       if (t.status === 'completed') {
         // 系统 taskId 每个管理器实例从1递增；已完成条目只保留持久目录，绝不保留旧 taskId 与新任务冲突。
         if (t.taskId.length > 0 || t.cache.length > 0) {
@@ -947,14 +1082,28 @@ export class VideoDownloadService {
         let existingSize: number = 0;
         try {
           if (t.dir.length > 0 && await VideoDownloadService.existsAsync(t.dir)) {
+            if (!valid()) {
+              return null;
+            }
             const stat: fs.Stat = await fs.stat(t.dir);
-            existingSize = stat.isDirectory() ? await VideoDownloadService.dirSizeAsync(t.dir) : 0;
+            if (!valid()) {
+              return null;
+            }
+            if (stat.isDirectory()) {
+              existingSize = await VideoDownloadService.dirSizeAsync(t.dir);
+              if (!valid()) {
+                return null;
+              }
+            }
           }
           ok = existingSize > 0;
         } catch (e) {
         }
+        if (!valid()) {
+          return null;
+        }
         if (!ok) {
-          VideoDownloadService.tasks.splice(i, 1);
+          tasks.splice(i, 1);
           changed = true;
         } else if (t.size !== existingSize) {
           // 旧版只记了目录未记大小，统一以磁盘实测回填。
@@ -963,22 +1112,19 @@ export class VideoDownloadService {
           changed = true;
         }
         t.keyReady = await VideoDownloadService.keyReadyAsync(t);
+        if (!valid()) {
+          return null;
+        }
         if (!t.keyReady) {
-          // 旧版离线库没有缓存密钥：联网时补一次，失败不影响已有分片。
-          VideoDownloadService.cacheKey(t.dir).then((ready: boolean): void => {
-            if (ready) {
-              t.keyReady = true;
-              VideoDownloadService.publish();
-            }
-          }).catch((): void => {
-          });
+          // 旧版离线库没有缓存密钥：提交本轮快照后再补拉，避免旧窗口恢复触发发布。
+          refreshKeys.push(t);
         }
         continue;
       }
       if (t.status === 'failed') {
         if (t.url.length === 0) {
           // 旧原型没有持久化 URL，无法重试；迁移时移除，避免永久占位。
-          VideoDownloadService.tasks.splice(i, 1);
+          tasks.splice(i, 1);
           changed = true;
           continue;
         }
@@ -991,7 +1137,7 @@ export class VideoDownloadService {
           const state: string = VideoDownloadService.stateName(mgr.getTaskStatus(t.taskId));
           if (state === 'completed') {
             t.progress = 1;
-            VideoDownloadService.startFinish(t);
+            finishTargets.push(t);
             continue;
           } else if (state === 'running' || state === 'paused' || state === 'queued' || state === 'init') {
             t.status = state === 'paused' ? 'paused' : 'running';
@@ -1016,9 +1162,26 @@ export class VideoDownloadService {
       }
       changed = true;
     }
-    if (changed) {
-      VideoDownloadService.persist();
+    if (!valid()) {
+      return null;
     }
+    return new DownloadRestoreResult(tasks, changed, finishTargets, refreshKeys);
+  }
+
+  /** 旧版已完成任务缺密钥时异步补拉；仅在本轮初始化仍为当前会话且任务仍在队列时发布。 */
+  private static refreshLegacyKey(t: VideoDownload, token: number,
+    isActive: () => boolean): void {
+    VideoDownloadService.cacheKey(t.dir).then((ready: boolean): void => {
+      if (!ready || !isActive() || token !== VideoDownloadService.activeInitToken) {
+        return;
+      }
+      if (VideoDownloadService.tasks.indexOf(t) < 0) {
+        return;
+      }
+      t.keyReady = true;
+      VideoDownloadService.publish();
+    }).catch((): void => {
+    });
   }
 
   private static byTask(taskId: string): VideoDownload | null {
@@ -1350,15 +1513,19 @@ export class VideoDownloadService {
     return VideoDownloadService.rootDir + '/settings.json';
   }
 
-  private static async load(): Promise<void> {
+  private static async load(isActive: () => boolean,
+    token: number): Promise<VideoDownload[] | null> {
     try {
       if (!(await VideoDownloadService.existsAsync(VideoDownloadService.tasksPath()))) {
-        return;
+        return isActive() && token === VideoDownloadService.activeInitToken ? [] : null;
       }
       const raw: string = await fs.readText(VideoDownloadService.tasksPath());
+      if (!isActive() || token !== VideoDownloadService.activeInitToken) {
+        return null;
+      }
       const arr: VideoDownload[] = JSON.parse(raw) as VideoDownload[];
       if (arr === undefined || arr === null) {
-        return;
+        return [];
       }
       const clean: VideoDownload[] = [];
       for (let i = 0; i < arr.length; i++) {
@@ -1394,9 +1561,9 @@ export class VideoDownloadService {
         t.updatedAt = Number.isFinite(src.updatedAt) ? src.updatedAt : t.createdAt;
         clean.push(t);
       }
-      VideoDownloadService.tasks = clean;
+      return clean;
     } catch (e) {
-      VideoDownloadService.tasks = [];
+      return isActive() && token === VideoDownloadService.activeInitToken ? [] : null;
     }
   }
 
@@ -1442,15 +1609,20 @@ export class VideoDownloadService {
     return JSON.stringify(rows);
   }
 
-  private static async loadSettings(): Promise<void> {
+  private static async loadSettings(isActive: () => boolean,
+    token: number): Promise<boolean | null> {
     try {
       if (await VideoDownloadService.existsAsync(VideoDownloadService.settingsPath())) {
-        const cfg: DownloadSettings = JSON.parse(await fs.readText(VideoDownloadService.settingsPath())) as DownloadSettings;
-        VideoDownloadService.wifiOnly = cfg === undefined || cfg === null || cfg.wifiOnly === undefined ?
-          true : cfg.wifiOnly;
+        const raw: string = await fs.readText(VideoDownloadService.settingsPath());
+        if (!isActive() || token !== VideoDownloadService.activeInitToken) {
+          return null;
+        }
+        const cfg: DownloadSettings = JSON.parse(raw) as DownloadSettings;
+        return cfg === undefined || cfg === null || cfg.wifiOnly === undefined ? true : cfg.wifiOnly;
       }
+      return isActive() && token === VideoDownloadService.activeInitToken ? true : null;
     } catch (e) {
-      VideoDownloadService.wifiOnly = true;
+      return isActive() && token === VideoDownloadService.activeInitToken ? true : null;
     }
   }
 

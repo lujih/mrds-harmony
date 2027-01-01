@@ -112,9 +112,8 @@ npm test
 ## 隐私与权限
 
 - 无账号体系，无第三方统计或埋点。收藏、历史、搜索词、线路/代理设置、续播进度与下载内容只保存在本机应用沙箱。
-- 清单权限四项：
+- 清单权限三项：
   - `ohos.permission.INTERNET`：访问站点、图床、视频流与 GitHub 更新检查；
-  - `ohos.permission.GET_NETWORK_INFO`：下载器判断当前网络类型（仅 Wi-Fi 下载）；
   - `ohos.permission.VIBRATE`：收藏/复制时的 12ms 轻触感；
   - `ohos.permission.PRIVACY_WINDOW`：仅在直接上滑进入多任务或切到后台时临时开启系统隐私保护，避免最近任务卡片显示页面内容；回到前台立即关闭，不阻断前台截屏、录屏。
 - 不申请通讯录、相册、位置、麦克风、摄像头等权限；应用备份关闭（`allowToBackupRestore=false`）。

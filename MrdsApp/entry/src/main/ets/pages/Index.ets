@@ -6,14 +6,17 @@ import { SiteConfig } from '../common/SiteConfig';
 import { Nav } from '../service/Nav';
 import { ListParams } from '../model/Nav';
 import { Store } from '../service/Store';
-import { AppRuntime } from '../service/AppRuntime';
 import { MaterialPolicy } from '../common/MaterialPolicy';
 import { PrivacyMask } from '../common/PrivacyMask';
+import { PRIVACY_POLICY_VERSION } from '../common/PrivacyPolicy';
+import { AppRuntime } from '../service/AppRuntime';
+import { ConsentStore } from '../service/ConsentStore';
 import { HomeTab } from '../view/HomeTab';
 import { CategoryTab } from '../view/CategoryTab';
 import { SearchTab } from '../view/SearchTab';
 import { MineTab } from '../view/MineTab';
 import { ShortVideoTab } from '../view/ShortVideoTab';
+import { PrivacyGate } from '../view/PrivacyGate';
 
 /**
  * 首页容器：HdsNavigation 作为路由根视图，内容区是五个 HdsTabs 页签（短视频流入口居中）；
@@ -37,31 +40,134 @@ struct Index {
   @State currentIndex: number = 0;
   /** HdsNavigation 根内容是否可见：被详情等路由覆盖时为 false，避免页签内视频在后台出声 */
   @State navBarVisible: boolean = true;
+  @StorageProp('privacyAccepted') @Watch('onPrivacyAcceptedChanged') privacyAccepted: boolean = false;
   @StorageProp('ageAccepted') ageAccepted: boolean = false;
-  @StorageProp('privacyAcceptedVersion') privacyVersion: number = 0;
   @StorageProp('bottomAvoid') bottomAvoid: number = 0;
+  @State privacyBusy: boolean = false;
+  @State privacyError: string = '';
+  @State businessReady: boolean = false;
+  @State businessStarting: boolean = false;
+  @State businessError: string = '';
+  @State ageSaving: boolean = false;
+  @State ageError: string = '';
+  private pageActive: boolean = false;
+  private runtimeStartRequested: boolean = false;
+  private bootSeq: number = 0;
   private tabs: HdsTabsController = new HdsTabsController();
   private pageStack: NavPathStack = new NavPathStack();
   private hdsFloatingSupported: boolean = MaterialPolicy.isHdsFloatingMaterialSupported();
 
   aboutToAppear(): void {
+    this.pageActive = true;
+    this.runtimeStartRequested = false;
     Nav.bind(this.pageStack);
     MaterialPolicy.logStatus();
     // 短视频流通过 AppStorage 感知「当前主 Tab」与「根内容是否被路由覆盖」：
     // 跨 @Builder / TabContent 也可靠触发暂停/恢复。
     AppStorage.setOrCreate<number>('mainTabIndex', this.currentIndex);
     AppStorage.setOrCreate<boolean>('mainNavBarVisible', true);
-    if (this.privacyVersion >= SiteConfig.PRIVACY_VERSION && this.ageAccepted) {
-      this.startBusiness();
+    this.resumeBusinessIfAuthorized();
+  }
+
+  aboutToDisappear(): void {
+    this.pageActive = false;
+    this.bootSeq++;
+  }
+
+  /** 授权状态可能在页面重建后才由旧页面的异步写盘完成，新页面也必须启动业务。 */
+  onPrivacyAcceptedChanged(): void {
+    this.resumeBusinessIfAuthorized();
+  }
+
+  private resumeBusinessIfAuthorized(): void {
+    if (!this.pageActive || !this.privacyAccepted || !ConsentStore.isAccepted()) {
+      return;
+    }
+    if (AppRuntime.isReady()) {
+      this.businessReady = true;
+      this.businessError = '';
+    }
+    // 即使已就绪也始终经过 AppRuntime，补偿被取消的延迟任务并处理待探测线路快照。
+    this.startBusiness();
+  }
+
+  private async acceptPrivacy(): Promise<void> {
+    if (this.privacyBusy) {
+      return;
+    }
+    this.privacyBusy = true;
+    this.privacyError = '';
+    try {
+      const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
+      const ok: boolean = await ConsentStore.accept(ctx, PRIVACY_POLICY_VERSION);
+      if (!ok) {
+        this.privacyError = '保存选择失败，请重试。';
+        return;
+      }
+      await this.startBusiness();
+    } catch (e) {
+      this.privacyError = '保存选择失败，请重试。';
+    } finally {
+      this.privacyBusy = false;
     }
   }
 
-  private startBusiness(): void {
+  private exitApp(): void {
     try {
       const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
-      AppRuntime.startBusiness(ctx).catch(() => {
-      });
+      ctx.terminateSelf();
     } catch (e) {
+    }
+  }
+
+  private async confirmAge(): Promise<void> {
+    if (this.ageSaving) {
+      return;
+    }
+    this.ageSaving = true;
+    this.ageError = '';
+    try {
+      await Store.setAgeAccepted();
+    } catch (e) {
+      if (this.pageActive) {
+        this.ageError = '年龄确认保存失败，请检查存储空间后重试。';
+      }
+      return;
+    } finally {
+      this.ageSaving = false;
+    }
+  }
+
+  private async startBusiness(): Promise<void> {
+    if (!this.pageActive || !ConsentStore.isAccepted() || this.businessStarting || this.runtimeStartRequested) {
+      return;
+    }
+    this.runtimeStartRequested = true;
+    this.businessStarting = true;
+    this.businessError = '';
+    this.bootSeq++;
+    const seq: number = this.bootSeq;
+    try {
+      const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
+      const ok: boolean = await AppRuntime.startAfterConsent(ctx);
+      if (!this.pageActive || seq !== this.bootSeq) {
+        return;
+      }
+      if (ok) {
+        this.businessReady = true;
+      } else {
+        this.runtimeStartRequested = false;
+        this.businessError = '应用初始化失败，请重试。';
+      }
+    } catch (e) {
+      if (this.pageActive && seq === this.bootSeq) {
+        this.runtimeStartRequested = false;
+        this.businessError = '应用初始化失败，请重试。';
+      }
+    } finally {
+      if (this.pageActive && seq === this.bootSeq) {
+        this.businessStarting = false;
+      }
     }
   }
 
@@ -117,6 +223,36 @@ struct Index {
     .tabBar(this.tabBarStyle('我的', $r('sys.symbol.person')))
   }
 
+
+  build() {
+    Stack() {
+      if (!this.privacyAccepted) {
+        PrivacyGate({
+          privacyBusy: this.privacyBusy,
+          privacyError: this.privacyError,
+          onAccept: () => {
+            this.acceptPrivacy();
+          },
+          onDecline: () => {
+            this.exitApp();
+          }
+        })
+      } else if (!this.businessReady) {
+        this.startupState()
+      } else if (!this.ageAccepted) {
+        this.ageGate()
+      } else {
+        this.mainContent()
+      }
+
+      // 最后入栈：窗口隐藏前盖住所有路由内容，避免最近任务快照泄露页面信息。
+      PrivacyMask()
+    }
+    .width('100%')
+    .height('100%')
+    .backgroundColor(C.ground)
+    .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
+  }
 
   @Builder
   mainContent() {
@@ -183,23 +319,56 @@ struct Index {
       })
   }
 
-  build() {
-    Stack() {
-      if (this.privacyVersion < SiteConfig.PRIVACY_VERSION) {
-        this.privacyGate()
-      } else if (!this.ageAccepted) {
-        this.ageGate()
+  @Builder
+  startupState() {
+    Column({ space: 14 }) {
+      Text('每日大赛')
+        .fontSize(C.fsMasthead)
+        .fontWeight(FontWeight.Bold)
+        .fontColor(C.paper)
+      if (this.businessError.length > 0) {
+        Text(this.businessError)
+          .fontSize(C.fsBody)
+          .fontColor(C.paperSoft)
+          .textAlign(TextAlign.Center)
+        Text('重试')
+          .fontSize(C.fsBody)
+          .fontWeight(FontWeight.Bold)
+          .fontColor(C.onFlame)
+          .textAlign(TextAlign.Center)
+          .constraintSize({ minHeight: 48 })
+          .width('calc(100% - 48vp)')
+          .constraintSize({ maxWidth: 280, minHeight: 52 })
+          .padding({ top: 12, bottom: 12 })
+          .backgroundColor(C.flame)
+          .borderRadius(C.pill)
+          .margin({ top: 10 })
+          .accessibilityRole(AccessibilityRoleType.BUTTON)
+          .accessibilityText('重试初始化')
+          .onClick(() => {
+            this.startBusiness();
+          })
+        Text('退出应用')
+          .fontSize(C.fsSub)
+          .fontColor(C.muted)
+          .constraintSize({ minHeight: 48 })
+          .padding({ left: 18, right: 18, top: 12, bottom: 12 })
+          .accessibilityRole(AccessibilityRoleType.BUTTON)
+          .accessibilityText('退出应用')
+          .onClick(() => {
+            this.exitApp();
+          })
       } else {
-        this.mainContent()
+        Text('正在准备内容…')
+          .fontSize(C.fsBody)
+          .fontColor(C.muted)
       }
-
-      // 最后入栈：窗口隐藏前盖住所有路由内容，避免最近任务快照泄露页面信息。
-      PrivacyMask()
     }
     .width('100%')
     .height('100%')
-    .backgroundColor(C.ground)
-    .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
+    .justifyContent(FlexAlign.Center)
+    .alignItems(HorizontalAlign.Center)
+    .padding({ left: 24, right: 24 })
   }
 
   /**
@@ -227,7 +396,7 @@ struct Index {
       .labelStyle({ selectedColor: C.flame, unselectedColor: C.muted });
   }
 
-  /** 年龄确认前的隐私摘要：不要求先进入应用才能了解数据处理方式。 */
+  /** 年龄确认页的隐私提醒；完整政策已在隐私门中展示并取得同意。 */
   private showAgePrivacySummary(): void {
     try {
       this.getUIContext().getPromptAction().showDialog({
@@ -236,7 +405,7 @@ struct Index {
           '本机保存：收藏、历史、搜索记录、播放进度、离线视频与线路/代理设置。\n\n' +
           '你主动搜索时，搜索词会发送给第三方内容站点；你主动发表评论时，昵称与评论正文会提交给内容站点。' +
           '收藏、历史与本地搜索记录不会回传给第三方。\n\n' +
-          '仅使用浏览与离线下载所需的能力：网络访问、网络状态判断（仅 Wi-Fi 下载）、轻触振动、隐私窗口保护；' +
+          '仅使用浏览与离线下载所需的能力：网络访问、轻触振动、隐私窗口保护；' +
           '不申请通讯录、位置、麦克风等权限。\n\n' +
           '图文与视频来自「每日大赛」站点，客户端仅提供浏览；内容面向 18 周岁以上成年人。\n\n' +
           '进入后可在「我的 → 关于 → 隐私与合规」查看完整离线说明；应用维护者隐私联系渠道：' +
@@ -247,85 +416,6 @@ struct Index {
       });
     } catch (e) {
     }
-  }
-
-  @Builder
-  privacyGate() {
-    Stack() {
-      Column().width('100%').height('100%').backgroundColor(C.bg)
-      Column({ space: 12 }) {
-        Text('隐私与个人信息保护')
-          .fontSize(C.fsTitle)
-          .fontWeight(FontWeight.Bold)
-          .fontColor(C.paper)
-        Scroll() {
-          Text('每日大赛客户端隐私政策（版本 1）\n\n' +
-            '一、同意前不联网\n' +
-            '在你点击“同意并继续”前，应用只读取本机隐私同意状态，不初始化内容页面、不刷新规则或线路、不访问内容站点，也不加载图片、视频或发送评论。拒绝后应用退出。\n\n' +
-            '二、应用处理的数据\n' +
-            '1. 本机保存：收藏、浏览历史、搜索记录、线路与代理设置、播放进度、离线文件、诊断计数。这些数据保存在应用沙箱，不上传到应用维护者服务器，也不参与系统备份。\n' +
-            '2. 你主动搜索时，搜索词会随搜索请求发送给第三方内容站点；你主动发表评论时，页面使用的昵称和评论正文会提交给内容站点，其他用户可以看见。\n' +
-            '3. 收藏、历史与本地搜索记录仅用于本机展示，不会由应用回传第三方。\n\n' +
-            '三、第三方请求与接收方\n' +
-            '浏览、搜索、评论、图床与视频播放会向「每日大赛」站点及其图床、视频 CDN 发起网络请求；对方会收到 IP 地址、User-Agent、访问路径、搜索词或评论内容等完成请求所必需的信息。应用不集成广告、统计或第三方登录 SDK，不读取 OAID 等设备标识。\n\n' +
-            '四、权限\n' +
-            '使用网络访问、网络状态判断（仅 Wi-Fi 下载）、轻触振动、隐私窗口保护；不申请通讯录、位置、麦克风或摄像头。\n\n' +
-            '五、保存、撤回与删除\n' +
-            '本地数据保存在应用沙箱，可通过设置清除历史、搜索、缓存，或卸载应用删除全部本地数据。你可停止使用并撤回同意；已发送到第三方站点的搜索请求或评论无法由客户端保证删除，请联系内容站点处理。\n\n' +
-            '六、未成年人\n' +
-            '本应用仅面向 18 周岁以上成年人。\n\n' +
-            '七、运营者与投诉渠道\n' +
-            '本应用为开源客户端，维护者通过项目 Issue 渠道接收隐私咨询与投诉：' +
-            SiteConfig.PRIVACY_CONTACT_URL + '\n内容侵权投诉还可通过内容站点公布的联系方式提交。')
-            .fontSize(C.fsBodySm)
-            .lineHeight(25)
-            .fontColor(C.paperSoft)
-            .width('100%')
-        }
-        .layoutWeight(1)
-        .width('100%')
-        .scrollBar(BarState.Auto)
-
-        Text('同意并继续')
-          .fontSize(C.fsBody)
-          .fontWeight(FontWeight.Bold)
-          .fontColor(C.onFlame)
-          .width('100%')
-          .constraintSize({ minHeight: 52 })
-          .textAlign(TextAlign.Center)
-          .padding({ top: 12, bottom: 12 })
-          .backgroundColor(C.flame)
-          .borderRadius(C.pill)
-          .accessibilityRole(AccessibilityRoleType.BUTTON)
-          .accessibilityText('同意隐私政策并继续')
-          .onClick(() => {
-            Store.acceptPrivacy(SiteConfig.PRIVACY_VERSION).then((): void => {
-              if (this.ageAccepted) {
-                this.startBusiness();
-              }
-            }).catch(() => {
-            });
-          })
-
-        Text('不同意并退出')
-          .fontSize(C.fsSub)
-          .fontColor(C.muted)
-          .constraintSize({ minHeight: 48 })
-          .padding({ left: 18, right: 18, top: 12, bottom: 12 })
-          .accessibilityRole(AccessibilityRoleType.BUTTON)
-          .accessibilityText('不同意隐私政策并退出应用')
-          .onClick(() => {
-            const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
-            ctx.terminateSelf();
-          })
-      }
-      .width('100%')
-      .height('100%')
-      .padding({ left: 24, right: 24, top: 48, bottom: 28 })
-      .alignItems(HorizontalAlign.Center)
-    }
-    .width('100%')
-    .height('100%')
   }
 
   @Builder
@@ -373,7 +463,7 @@ struct Index {
           .textAlign(TextAlign.Center)
           .padding({ left: 24, right: 24 })
 
-        Text('我已满 18 周岁，继续进入')
+        Text(this.ageSaving ? '正在保存…' : '我已满 18 周岁，继续进入')
           .fontSize(C.fsBody)
           .fontWeight(FontWeight.Bold)
           .letterSpacing(0.2)
@@ -387,14 +477,21 @@ struct Index {
           .backgroundColor(C.flame)
           .borderRadius(C.pill)
           .margin({ top: 34 })
+          .enabled(!this.ageSaving)
           .accessibilityRole(AccessibilityRoleType.BUTTON)
-          .accessibilityText('我已满 18 周岁，继续进入')
+          .accessibilityText(this.ageSaving ? '正在保存年龄确认' : '我已满 18 周岁，继续进入')
           .onClick(() => {
-            Store.setAgeAccepted().then((): void => {
-              this.startBusiness();
-            }).catch(() => {
-            });
+            this.confirmAge();
           })
+
+        if (this.ageError.length > 0) {
+          Text(this.ageError)
+            .fontSize(C.fsSub)
+            .fontColor(C.flame)
+            .textAlign(TextAlign.Center)
+            .padding({ left: 24, right: 24, top: 12 })
+            .accessibilityText(this.ageError)
+        }
 
         Text('查看隐私与合规摘要')
           .fontSize(C.fsSub)

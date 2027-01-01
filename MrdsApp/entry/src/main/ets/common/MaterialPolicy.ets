@@ -1,5 +1,6 @@
 import { uiMaterial } from '@kit.ArkUI';
 import { deviceInfo } from '@kit.BasicServicesKit';
+import { ApiCapabilities } from './ApiCapabilities';
 
 /**
  * ArkUI 沉浸光感（HarmonyOS 7 / API 26）能力策略。
@@ -18,7 +19,7 @@ export class MaterialPolicy {
       return MaterialPolicy.supportCached;
     }
     // API 20~25 旧设备：先按系统版本隔离，绝不调用不存在的 API 26 uiMaterial 符号。
-    if (deviceInfo.sdkApiVersion < 26) {
+    if (!ApiCapabilities.isApi26Available()) {
       MaterialPolicy.supportCached = false;
       return false;
     }

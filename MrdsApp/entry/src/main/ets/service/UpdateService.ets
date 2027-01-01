@@ -56,6 +56,23 @@ interface UpdateResponse {
  */
 export class UpdateService {
   private static rateLimitUntil: number = 0;
+  private static sessionGuard: () => boolean = (): boolean => true;
+
+  static setSessionGuard(guard: () => boolean): void {
+    UpdateService.sessionGuard = guard;
+  }
+
+  private static resolveGuard(isActive?: () => boolean): () => boolean {
+    const session: () => boolean = UpdateService.sessionGuard;
+    if (isActive === undefined) {
+      return session;
+    }
+    return (): boolean => session() && isActive();
+  }
+
+  private static aborted(): Error {
+    return new Error('更新检查已取消');
+  }
 
   private static headers(): Record<string, string> {
     return {
@@ -197,14 +214,23 @@ export class UpdateService {
   }
 
   /** 远端通信能力：会话内不跟随重定向（只接受 API 的 200），无系统代理时直连。 */
-  private static async viaRcp(): Promise<UpdateResponse> {
+  private static async viaRcp(isActive: () => boolean): Promise<UpdateResponse> {
+    if (!isActive()) {
+      throw UpdateService.aborted();
+    }
     try {
     const session = rcp.createSession({ requestConfiguration: {
       proxy: 'no-proxy',
       transfer: { timeout: { connectMs: 8000, transferMs: 10000 }, autoRedirect: false }
     } });
     try {
+      if (!isActive()) {
+        throw UpdateService.aborted();
+      }
       const response = await session.fetch(new rcp.Request(RELEASE_API, 'GET', UpdateService.headers()));
+      if (!isActive()) {
+        throw UpdateService.aborted();
+      }
       return {
         status: response.statusCode,
         body: response.toString() ?? '',
@@ -220,7 +246,10 @@ session.close();
   }
 
   /** 独立 HTTP 兜底：默认显式关闭系统代理；启用自定义代理时只使用该代理。 */
-  private static async viaHttp(proxy: UpdateProxy): Promise<UpdateResponse> {
+  private static async viaHttp(proxy: UpdateProxy, isActive: () => boolean): Promise<UpdateResponse> {
+    if (!isActive()) {
+      throw UpdateService.aborted();
+    }
     const request: http.HttpRequest = http.createHttp();
     try {
       const options: http.HttpRequestOptions = {
@@ -240,7 +269,13 @@ session.close();
         };
         options.usingProxy = custom;
       }
+      if (!isActive()) {
+        throw UpdateService.aborted();
+      }
       const response: http.HttpResponse = await request.request(RELEASE_API, options);
+      if (!isActive()) {
+        throw UpdateService.aborted();
+      }
     return {
       status: response.responseCode,
       body: typeof response.result === 'string' ? response.result as string : '',
@@ -255,7 +290,11 @@ session.close();
   }
 
   /** 访问 GitHub Releases API；网络错误附带归一化错误码，限流期间不发新请求。 */
-  static async latest(proxy?: UpdateProxy): Promise<ReleaseInfo> {
+  static async latest(proxy?: UpdateProxy, isActive?: () => boolean): Promise<ReleaseInfo> {
+    const guard: () => boolean = UpdateService.resolveGuard(isActive);
+    if (!guard()) {
+      throw UpdateService.aborted();
+    }
     const useProxy: UpdateProxy = proxy ?? new UpdateProxy();
     if (Date.now() < UpdateService.rateLimitUntil) {
       throw new Error('GitHub 请求过于频繁，请稍后再检查更新');
@@ -264,22 +303,37 @@ session.close();
     let lastCode: number = 0;
     if (!useProxy.enabled) {
       try {
-        response = await UpdateService.viaRcp();
+        response = await UpdateService.viaRcp(guard);
       } catch (err) {
+        if (!guard()) {
+          throw UpdateService.aborted();
+        }
         lastCode = Number((err as BusinessError).code) || 0;
         console.warn('[UpdateService] rcp connection failed, code=' + lastCode.toString());
       }
       if (response !== undefined) {
+        if (!guard()) {
+          throw UpdateService.aborted();
+        }
         return UpdateService.parse(response);
       }
     }
+    if (!guard()) {
+      throw UpdateService.aborted();
+    }
     try {
-      response = await UpdateService.viaHttp(useProxy);
+      response = await UpdateService.viaHttp(useProxy, guard);
     } catch (err) {
+      if (!guard()) {
+        throw UpdateService.aborted();
+      }
       lastCode = Number((err as BusinessError).code) || 0;
       console.warn('[UpdateService] http connection failed, code=' + lastCode.toString());
     }
     if (response !== undefined) {
+      if (!guard()) {
+        throw UpdateService.aborted();
+      }
       return UpdateService.parse(response);
     }
     if (lastCode === 2300028 || lastCode === 1007900028) {
@@ -301,11 +355,11 @@ session.close();
   }
 
   /** 返回供页面直接使用的检查结果；网络/解析/限流错误不向 UI 抛出未处理异常。 */
-  static async check(proxy?: UpdateProxy): Promise<UpdateResult> {
+  static async check(proxy?: UpdateProxy, isActive?: () => boolean): Promise<UpdateResult> {
     const result: UpdateResult = new UpdateResult();
     result.currentName = UpdateService.currentName();
     try {
-      const info: ReleaseInfo = await UpdateService.latest(proxy);
+      const info: ReleaseInfo = await UpdateService.latest(proxy, isActive);
       result.versionName = info.versionName;
       result.notes = info.notes;
       result.url = info.url;

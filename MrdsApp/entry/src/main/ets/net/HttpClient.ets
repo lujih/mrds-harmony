@@ -26,6 +26,14 @@ export class Fetched {
   }
 }
 
+/** 会话授权失效或页面销毁导致请求链中止；调用方不得把它当作普通网络失败继续回退。 */
+export class HttpAbortedError extends Error {
+  constructor() {
+    super('request aborted');
+    this.name = 'HttpAbortedError';
+  }
+}
+
 /**
  * 站点网络层。
  * 站点使用「域名轮换 + 网关跳转」防风控：
@@ -46,21 +54,43 @@ export class HttpClient {
   private static readonly CHALLENGE_MAX_NONCE: number = 2000000;
   private static cookies: Map<string, string> = new Map<string, string>();
   private static cookieExpires: Map<string, number> = new Map<string, number>();
+  private static sessionGuard: () => boolean = (): boolean => true;
+
+  static setSessionGuard(guard: () => boolean): void {
+    HttpClient.sessionGuard = guard;
+  }
+
+  private static guardOf(isActive?: () => boolean): () => boolean {
+    if (isActive === undefined) {
+      return HttpClient.sessionGuard;
+    }
+    return (): boolean => isActive() && HttpClient.sessionGuard();
+  }
+
+  private static isAborted(e: Error): boolean {
+    return e !== null && e !== undefined && e.name === 'HttpAbortedError';
+  }
 
   static async fetchPage(url: string, referer: string = '',
-    extraHeaders: Record<string, string> = {}): Promise<Fetched> {
-    return HttpClient.fetchInternal(url, referer, 10000, 18000, extraHeaders);
+    extraHeaders: Record<string, string> = {}, isActive?: () => boolean): Promise<Fetched> {
+    return HttpClient.fetchInternal(url, referer, 10000, 18000, extraHeaders, 0, isActive);
   }
 
   /** 快速探测版本：短超时，用于线路/域名发现 */
-  static async fetchPageQuick(url: string, referer: string = ''): Promise<Fetched> {
+  static async fetchPageQuick(url: string, referer: string = '',
+    isActive?: () => boolean): Promise<Fetched> {
     // 必须带总预算：无预算时每次快速探测遇到超时会内部重试两轮，变成 14s+ 的假“快速”。
-    return HttpClient.fetchInternal(url, referer, 5000, 7000, {}, 8000);
+    return HttpClient.fetchInternal(url, referer, 5000, 7000, {}, 8000, isActive);
   }
 
   private static async fetchInternal(url: string, referer: string,
     connectTimeout: number, readTimeout: number,
-    extraHeaders: Record<string, string>, budgetMs: number = 0): Promise<Fetched> {
+    extraHeaders: Record<string, string>, budgetMs: number = 0,
+    isActive?: () => boolean): Promise<Fetched> {
+    const guard: () => boolean = HttpClient.guardOf(isActive);
+    if (!guard()) {
+      throw new HttpAbortedError();
+    }
     let current: string = url;
     let ref: string = referer;
     let lastError: string = '网络请求失败';
@@ -68,13 +98,19 @@ export class HttpClient {
     const budget: RequestBudget | null = budgetMs > 0 ? new RequestBudget(budgetMs) : null;
     try {
       for (let hop = 0; hop < 8; hop++) {
+        if (!guard()) {
+          throw new HttpAbortedError();
+        }
         const hopStartedAt: number = Date.now();
         if (budget !== null && budget.isExpired()) {
           throw new Error('budget timeout');
         }
         try {
           const resp: http.HttpResponse =
-            await HttpClient.once(current, ref, connectTimeout, readTimeout, extraHeaders, budget);
+            await HttpClient.once(current, ref, connectTimeout, readTimeout, extraHeaders, budget, guard);
+          if (!guard()) {
+            throw new HttpAbortedError();
+          }
           if (budget !== null && budget.isExpired()) {
             throw new Error('budget timeout');
           }
@@ -125,6 +161,9 @@ export class HttpClient {
           return new Fetched(current, body, 200, HttpClient.headerOf(resp, 'etag'),
             HttpClient.headerOf(resp, 'last-modified'), false);
         } catch (e) {
+          if (HttpClient.isAborted(e as Error) || !guard()) {
+            throw new HttpAbortedError();
+          }
           if (budget !== null && budget.isExpired()) {
             throw new Error('budget timeout');
           }
@@ -150,6 +189,9 @@ export class HttpClient {
             continue;
           }
           await HttpClient.sleep(150 + hop * 220);
+          if (!guard()) {
+            throw new HttpAbortedError();
+          }
         }
       }
       throw new Error(lastError);
@@ -168,23 +210,34 @@ export class HttpClient {
    */
   /** 带预算的请求：用于首屏第一轮，避免被墙域名拖满默认超时 */
   static async fetchPageBudget(url: string, referer: string, budgetMs: number,
-    extraHeaders: Record<string, string> = {}): Promise<Fetched> {
+    extraHeaders: Record<string, string> = {}, isActive?: () => boolean): Promise<Fetched> {
     if (budgetMs <= 0) {
-      return await HttpClient.fetchPage(url, referer, extraHeaders);
+      return await HttpClient.fetchPage(url, referer, extraHeaders, isActive);
     }
     // 总预算由 RequestBudget 计时：到期 destroy 当前请求、标记过期并中止后续跳转/重试。
     return await HttpClient.fetchInternal(url, referer, budgetMs, budgetMs + 1000,
-      extraHeaders, budgetMs);
+      extraHeaders, budgetMs, isActive);
   }
 
   static async getPageCached(url: string, referer: string, cacheKey: string,
     maxAgeMs: number, accept: (html: string) => boolean,
-    allowFallback: boolean = true, budgetMs: number = 0): Promise<Fetched> {
+    allowFallback: boolean = true, budgetMs: number = 0,
+    isActive?: () => boolean): Promise<Fetched> {
+    const guard: () => boolean = HttpClient.guardOf(isActive);
+    if (!guard()) {
+      throw new HttpAbortedError();
+    }
     const cached: CachedPage | null = await HttpCache.read(cacheKey);
+    if (!guard()) {
+      throw new HttpAbortedError();
+    }
     const age: number = cached !== null ? Date.now() - cached.savedAt : -1;
     const hasValidator: boolean = cached !== null &&
       (cached.etag.length > 0 || cached.lastModified.length > 0);
     if (cached !== null && !hasValidator && age < maxAgeMs) {
+      if (!guard()) {
+        throw new HttpAbortedError();
+      }
       return new Fetched(cached.url.length > 0 ? cached.url : url, cached.body, 200,
         cached.etag, cached.lastModified, false);
     }
@@ -198,18 +251,30 @@ export class HttpClient {
       }
     }
     try {
+      if (!guard()) {
+        throw new HttpAbortedError();
+      }
       const r: Fetched = budgetMs > 0 ?
-        await HttpClient.fetchPageBudget(url, referer, budgetMs, headers) :
-        await HttpClient.fetchPage(url, referer, headers);
+        await HttpClient.fetchPageBudget(url, referer, budgetMs, headers, guard) :
+        await HttpClient.fetchPage(url, referer, headers, guard);
+      if (!guard()) {
+        throw new HttpAbortedError();
+      }
       if (r.notModified && cached !== null) {
         return new Fetched(cached.url.length > 0 ? cached.url : url, cached.body, 200,
           cached.etag, cached.lastModified, false);
       }
       if (r.html.length > 0 && accept(r.html)) {
         await HttpCache.write(cacheKey, r.html, r.etag, r.lastModified, r.url);
+        if (!guard()) {
+          throw new HttpAbortedError();
+        }
       }
       return r;
     } catch (e) {
+      if (HttpClient.isAborted(e as Error) || !guard()) {
+        throw new HttpAbortedError();
+      }
       if (cached !== null && allowFallback) {
         console.info('http cache fallback: stale cache reused');
         return new Fetched(cached.url.length > 0 ? cached.url : url, cached.body, 200,
@@ -245,7 +310,12 @@ export class HttpClient {
   }
 
   /** 二进制资源（如 HLS 密钥）：返回原始字节，供离线播放使用。 */
-  static async fetchBytes(url: string, referer: string = ''): Promise<ArrayBuffer> {
+  static async fetchBytes(url: string, referer: string = '',
+    isActive?: () => boolean): Promise<ArrayBuffer> {
+    const guard: () => boolean = HttpClient.guardOf(isActive);
+    if (!guard()) {
+      throw new HttpAbortedError();
+    }
     const request = http.createHttp();
     try {
       const header: Record<string, string> = { 'User-Agent': HttpClient.UA };
@@ -263,7 +333,13 @@ export class HttpClient {
         addressFamily: http.AddressFamily.ONLY_V4
       };
       HttpClient.applyProxy(options);
+      if (!guard()) {
+        throw new HttpAbortedError();
+      }
       const resp: http.HttpResponse = await request.request(url, options);
+      if (!guard()) {
+        throw new HttpAbortedError();
+      }
       const code: number = resp.responseCode;
       if (code < 200 || code >= 300) {
         throw new Error('HTTP ' + code.toString());
@@ -280,7 +356,12 @@ export class HttpClient {
   private static async once(url: string, referer: string,
     connectTimeout: number = 15000, readTimeout: number = 25000,
     extraHeaders: Record<string, string> = {},
-    budget: RequestBudget | null = null): Promise<http.HttpResponse> {
+    budget: RequestBudget | null = null,
+    isActive?: () => boolean): Promise<http.HttpResponse> {
+    const guard: () => boolean = HttpClient.guardOf(isActive);
+    if (!guard()) {
+      throw new HttpAbortedError();
+    }
     const request = http.createHttp();
     const header: Record<string, string> = {
       'User-Agent': HttpClient.UA,
@@ -329,6 +410,9 @@ export class HttpClient {
       }
     }
     try {
+      if (!guard()) {
+        throw new HttpAbortedError();
+      }
       const task: Promise<http.HttpResponse> = request.request(url, options);
       if (budget !== null) {
         return await budget.race(task);
@@ -344,7 +428,12 @@ export class HttpClient {
     }
   }
 
-  private static async postFormBody(url: string, body: string, referer: string): Promise<string> {
+  private static async postFormBody(url: string, body: string, referer: string,
+    isActive?: () => boolean): Promise<string> {
+    const guard: () => boolean = HttpClient.guardOf(isActive);
+    if (!guard()) {
+      throw new HttpAbortedError();
+    }
     const req = http.createHttp();
     try {
       const options: http.HttpRequestOptions = {
@@ -360,7 +449,13 @@ export class HttpClient {
         usingCache: false
       };
       HttpClient.applyProxy(options);
+      if (!guard()) {
+        throw new HttpAbortedError();
+      }
       const resp: http.HttpResponse = await req.request(url, options);
+      if (!guard()) {
+        throw new HttpAbortedError();
+      }
       const code: number = resp.responseCode;
       if (code < 200 || code >= 300) {
         throw new Error('HTTP ' + code.toString());

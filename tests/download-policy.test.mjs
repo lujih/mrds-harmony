@@ -289,7 +289,7 @@ test('load restores a well-formed task row with its status, progress and keyRead
     speedBps: 0, error: '', keyReady: true, createdAt: 10, updatedAt: 20, sampleBytes: 2048, sampleAt: 15
   };
   files.store.set('vdlroot/tasks.json', JSON.stringify([row]));
-  await Service.load();
+  Service.tasks = await Service.load(() => true, 0);
   assert.equal(Service.tasks.length, 1);
   const t = Service.tasks[0];
   assert.equal(t.status, 'completed');
@@ -310,7 +310,7 @@ test('rows written with V2 proxy keys are healed from their persisted directory 
   };
   const emptyRow = { itemId: 'legacy-2', url: 'https://cdn.example/other.m3u8', dir: '' };
   files.store.set('vdlroot/tasks.json', JSON.stringify([proxyRow, emptyRow]));
-  await Service.load();
+  Service.tasks = await Service.load(() => true, 0);
   assert.equal(Service.tasks.length, 2);
   const healed = Service.tasks[0];
   assert.equal(healed.itemId, 'legacy-1');

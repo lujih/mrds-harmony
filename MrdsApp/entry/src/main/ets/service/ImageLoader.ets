@@ -10,8 +10,8 @@ import { Diag } from './Diag';
 
 const MRDS_IMAGE_MAX_DOWNLOAD_BYTES: number = 16 * 1024 * 1024;
 const MRDS_IMAGE_MAX_DISK_BYTES: number = 128 * 1024 * 1024;
-/** 高水位触发清理后降到该低水位再停，避免用量在 128MB 附近时每次写入都触发一次全目录扫描。 */
 const MRDS_IMAGE_LOW_DISK_BYTES: number = 112 * 1024 * 1024;
+const MRDS_IMAGE_MAINTENANCE_DELAY_MS: number = 1000;
 
 interface MrdsImageDiskEntry {
   path: string;
@@ -34,17 +34,30 @@ export class ImageLoader {
   private static ratios: Map<string, number> = new Map<string, number>();
   private static lru: string[] = [];
   private static diskDir: string = '';
-  /** 磁盘缓存字节估算：-1 表示尚未校准（需要一次扫描）；写入成功累加，清理/校准后按实测回填。 */
-  private static diskBytes: number = -1;
-  /** 单飞清理运行标记：同一时刻只允许一个全目录扫描/淘汰流程。 */
-  private static diskSweep: Promise<void> | null = null;
-  /** 清理进行期间又有写入需要复查时记录的最新写入路径；为空表示没有待复查。 */
-  private static diskSweepPending: string = '';
   private static tmpSeq: number = 0;
+  private static diskBytes: number = 0;
+  private static diskKnown: boolean = false;
+  private static diskMaintenanceRunning: boolean = false;
+  private static diskMaintenanceTimer: number = -1;
+  private static diskMaintenanceRequested: boolean = false;
+  /** 单飞清理 Promise：同一时刻只允许一个全目录扫描/淘汰流程。 */
+  private static diskSweep: Promise<void> | null = null;
+  /** 清理进行期间又有写入需要复查时记录的最新写入路径；空串表示无待复查。 */
+  private static diskSweepPending: string = '';
+  private static diskMutationSeq: number = 0;
+  private static diskPathMutationSeq: Map<string, number> = new Map<string, number>();
+  private static diskPathMutationBytes: Map<string, number> = new Map<string, number>();
+  private static diskMutationPaths: string[] = [];
+  private static diskProtectedPaths: Map<string, number> = new Map<string, number>();
+  private static diskPathTails: Map<string, Promise<void>> = new Map<string, Promise<void>>();
   private static inflight: Map<string, Promise<image.PixelMap | undefined>> =
     new Map<string, Promise<image.PixelMap | undefined>>();
   /** M0 观测用：按 URL 统计正在进行的原始下载，不参与请求合并。 */
   private static activeDownloads: Map<string, number> = new Map<string, number>();
+  /** 当前窗口的授权 guard；入口发起时捕获其函数引用，旧窗口请求不会被新窗口授权“复活”。 */
+  private static sessionGuard: () => boolean = (): boolean => true;
+  /** 窗口会话代次：用于隔离 in-flight 复用，旧窗口任务不得被新窗口加入或结束。 */
+  private static sessionEpoch: number = 0;
 
   private static readonly KEY: Uint8Array = SiteConfig.IMAGE_KEY;
   private static readonly IV: Uint8Array = SiteConfig.IMAGE_IV;
@@ -57,10 +70,37 @@ export class ImageLoader {
       }
       ImageLoader.diskDir = dir;
       ImageLoader.diskBytes = -1;
+      ImageLoader.diskKnown = false;
       ImageLoader.scheduleDiskSweep('');
     } catch (e) {
       console.warn('ImageLoader disk cache off: ' + JSON.stringify(e));
     }
+  }
+
+  static setSessionGuard(guard: () => boolean): void {
+    ImageLoader.sessionGuard = guard;
+    ImageLoader.sessionEpoch++;
+    ImageLoader.inflight.clear();
+  }
+
+  private static resolveGuard(isActive?: () => boolean): () => boolean {
+    const session: () => boolean = ImageLoader.sessionGuard;
+    if (isActive === undefined) {
+      return session;
+    }
+    return (): boolean => session() && isActive();
+  }
+
+  /** 首帧后延迟扫描原缓存；由业务启动完成后的非阻塞调用触发。 */
+  static scheduleStartupMaintenance(): void {
+    if (ImageLoader.diskDir.length === 0 || ImageLoader.diskMaintenanceRunning ||
+      ImageLoader.diskMaintenanceTimer >= 0 || ImageLoader.diskKnown) {
+      return;
+    }
+    ImageLoader.diskMaintenanceTimer = setTimeout((): void => {
+      ImageLoader.diskMaintenanceTimer = -1;
+      ImageLoader.runDiskMaintenance();
+    }, MRDS_IMAGE_MAINTENANCE_DELAY_MS);
   }
 
   static ratioOf(url: string): number {
@@ -108,28 +148,38 @@ export class ImageLoader {
     return hit;
   }
 
-  static async load(url: string, targetWidth: number): Promise<image.PixelMap | undefined> {
+  static async load(url: string, targetWidth: number,
+    isActive?: () => boolean): Promise<image.PixelMap | undefined> {
+    const guard: () => boolean = ImageLoader.resolveGuard(isActive);
+    if (!guard()) {
+      return undefined;
+    }
     const key: string = ImageLoader.keyOf(url, targetWidth);
+    const runningKey: string = ImageLoader.sessionEpoch.toString() + '|' + key;
     const hit: image.PixelMap | undefined = ImageLoader.cached(url, targetWidth);
     if (hit !== undefined) {
       return hit;
     }
-    const running: Promise<image.PixelMap | undefined> | undefined = ImageLoader.inflight.get(key);
+    const running: Promise<image.PixelMap | undefined> | undefined = ImageLoader.inflight.get(runningKey);
     if (running !== undefined) {
       Diag.imageInflightJoin();
       return running;
     }
-    const task: Promise<image.PixelMap | undefined> = ImageLoader.loadInternal(url, targetWidth);
-    ImageLoader.inflight.set(key, task);
+    const task: Promise<image.PixelMap | undefined> = ImageLoader.loadInternal(url, targetWidth, key, guard);
+    ImageLoader.inflight.set(runningKey, task);
     try {
       return await task;
     } finally {
-      ImageLoader.inflight.delete(key);
+      ImageLoader.inflight.delete(runningKey);
     }
   }
 
   /** 离线缓存用：只下载/解密/落盘，不解码 */
-  static async preload(url: string): Promise<boolean> {
+  static async preload(url: string, isActive?: () => boolean): Promise<boolean> {
+    const guard: () => boolean = ImageLoader.resolveGuard(isActive);
+    if (!guard()) {
+      return false;
+    }
     if (url.length === 0) {
       return false;
     }
@@ -137,19 +187,25 @@ export class ImageLoader {
     let ok: boolean = false;
     try {
       const cached: ArrayBuffer | undefined = await ImageLoader.readDisk(url);
+      if (!guard()) {
+        return false;
+      }
       if (cached !== undefined && ImageLoader.isImage(cached)) {
         ok = true;
         return true;
       }
-      const raw: ArrayBuffer | undefined = await ImageLoader.download(url);
-      if (raw === undefined) {
+      const raw: ArrayBuffer | undefined = await ImageLoader.download(url, guard);
+      if (raw === undefined || !guard()) {
         return false;
       }
       const plain: ArrayBuffer | undefined = await ImageLoader.normalize(raw);
-      if (plain === undefined) {
+      if (plain === undefined || !guard()) {
         return false;
       }
       await ImageLoader.writeDisk(url, plain);
+      if (!guard()) {
+        return false;
+      }
       ok = true;
       return true;
     } catch (e) {
@@ -160,23 +216,40 @@ export class ImageLoader {
   }
 
   /** 离线缓存：把解密后的原图写到指定文件（原子写） */
-  static async saveTo(url: string, destPath: string): Promise<boolean> {
+  static async saveTo(url: string, destPath: string,
+    isActive?: () => boolean): Promise<boolean> {
+    const guard: () => boolean = ImageLoader.resolveGuard(isActive);
+    if (!guard()) {
+      return false;
+    }
     try {
       let buf: ArrayBuffer | undefined = await ImageLoader.readDisk(url);
+      if (!guard()) {
+        return false;
+      }
       if (buf !== undefined && !ImageLoader.isImage(buf)) {
         buf = undefined;
       }
       if (buf === undefined) {
-        const raw: ArrayBuffer | undefined = await ImageLoader.download(url);
-        if (raw === undefined) {
+        if (!guard()) {
+          return false;
+        }
+        const raw: ArrayBuffer | undefined = await ImageLoader.download(url, guard);
+        if (raw === undefined || !guard()) {
           return false;
         }
         const plain: ArrayBuffer | undefined = await ImageLoader.normalize(raw);
-        if (plain === undefined) {
+        if (plain === undefined || !guard()) {
           return false;
         }
         buf = plain;
         await ImageLoader.writeDisk(url, plain);
+        if (!guard()) {
+          return false;
+        }
+      }
+      if (!guard()) {
+        return false;
       }
       return await ImageLoader.writeFileAtomic(destPath, buf);
     } catch (e) {
@@ -203,29 +276,41 @@ export class ImageLoader {
     }
   }
 
-  private static async loadInternal(url: string, targetWidth: number): Promise<image.PixelMap | undefined> {
-    const key: string = ImageLoader.keyOf(url, targetWidth);
+  private static async loadInternal(url: string, targetWidth: number, key: string,
+    guard: () => boolean): Promise<image.PixelMap | undefined> {
     const startedAt: number = Date.now();
     let ok: boolean = false;
     try {
       let buffer: ArrayBuffer | undefined = await ImageLoader.readDisk(url);
+      if (!guard()) {
+        return undefined;
+      }
       if (buffer !== undefined && !ImageLoader.isImage(buffer)) {
         buffer = undefined;
       }
       if (buffer === undefined) {
+        if (!guard()) {
+          return undefined;
+        }
         Diag.imageNetworkLoad();
-        const raw: ArrayBuffer | undefined = await ImageLoader.download(url);
-        if (raw === undefined) {
+        const raw: ArrayBuffer | undefined = await ImageLoader.download(url, guard);
+        if (raw === undefined || !guard()) {
           return undefined;
         }
         const plain: ArrayBuffer | undefined = await ImageLoader.normalize(raw);
-        if (plain === undefined) {
+        if (plain === undefined || !guard()) {
           return undefined;
         }
         buffer = plain;
         await ImageLoader.writeDisk(url, plain);
+        if (!guard()) {
+          return undefined;
+        }
       } else {
         Diag.imageDiskHit();
+      }
+      if (!guard()) {
+        return undefined;
       }
       const pm: image.PixelMap | undefined = await ImageLoader.decode(buffer, key, url, targetWidth);
       ok = pm !== undefined;
@@ -316,14 +401,22 @@ export class ImageLoader {
     }
   }
 
-  private static async download(url: string): Promise<ArrayBuffer | undefined> {
+  private static async download(url: string,
+    isActive?: () => boolean): Promise<ArrayBuffer | undefined> {
     const startedAt: number = Date.now();
+    const guard: () => boolean = isActive !== undefined ? isActive : ImageLoader.sessionGuard;
+    if (!guard()) {
+      return undefined;
+    }
     const active: number = ImageLoader.activeDownloads.get(url) ?? 0;
     const duplicate: boolean = active > 0;
     ImageLoader.activeDownloads.set(url, active + 1);
     let ok: boolean = false;
     try {
       for (let attempt = 0; attempt < 3; attempt++) {
+        if (!guard()) {
+          return undefined;
+        }
         const req: http.HttpRequest = http.createHttp();
         try {
           const header: Record<string, string> = {
@@ -351,6 +444,9 @@ export class ImageLoader {
             opts.usingProxy = proxy;
           }
           const res: http.HttpResponse = await req.request(url, opts);
+          if (!guard()) {
+            return undefined;
+          }
           if (res.responseCode >= 200 && res.responseCode < 300 && res.result instanceof ArrayBuffer) {
             const buf: ArrayBuffer = res.result as ArrayBuffer;
             if (buf.byteLength > MRDS_IMAGE_MAX_DOWNLOAD_BYTES) {
@@ -362,6 +458,9 @@ export class ImageLoader {
             }
           }
         } catch (e) {
+          if (!guard()) {
+            return undefined;
+          }
           const err: BusinessError = e as BusinessError;
           console.info('image retry ' + attempt + ' code=' + (err.code ?? -1).toString());
         } finally {
@@ -369,6 +468,9 @@ export class ImageLoader {
         }
         if (attempt < 2) {
           await ImageLoader.sleep(150 + attempt * 250);
+          if (!guard()) {
+            return undefined;
+          }
         }
       }
       return undefined;
@@ -501,6 +603,7 @@ export class ImageLoader {
   }
 
   private static async readImageFile(path: string, maxBytes?: number): Promise<ArrayBuffer | undefined> {
+    ImageLoader.protectDiskPath(path);
     try {
       const file: fs.File = await fs.open(path, fs.OpenMode.READ_ONLY);
       try {
@@ -527,6 +630,8 @@ export class ImageLoader {
       }
     } catch (e) {
       return undefined;
+    } finally {
+      ImageLoader.releaseDiskPath(path);
     }
   }
 
@@ -599,18 +704,32 @@ export class ImageLoader {
       return;
     }
     const target: string = ImageLoader.diskPath(url);
-    if (!(await ImageLoader.writeFileAtomic(target, buf))) {
+    let written: boolean = false;
+    await ImageLoader.enqueueDiskPath(target, async (): Promise<void> => {
+      ImageLoader.protectDiskPath(target);
+      try {
+        written = await ImageLoader.writeFileAtomic(target, buf);
+        if (written) {
+          ImageLoader.noteDiskWrite(target, buf.byteLength);
+        }
+      } finally {
+        ImageLoader.releaseDiskPath(target);
+      }
+    });
+    if (!written) {
       console.warn('disk write fail: ' + target);
       return;
     }
-    ImageLoader.noteDiskWrite(target, buf.byteLength);
   }
 
-  /**
-   * 写盘成功后只更新内存估算，不再每次写都同步扫描整个缓存目录：
-   * 估算未知时触发一次校准；估算超过高水位时才触发后台清理，不阻塞写入调用方。
-   */
+  /** 写盘成功后只更新内存估算；估算未知或超过高水位时调度异步校准。 */
   private static noteDiskWrite(protectedPath: string, bytes: number): void {
+    ImageLoader.diskMutationSeq++;
+    if (!ImageLoader.diskPathMutationSeq.has(protectedPath)) {
+      ImageLoader.diskMutationPaths.push(protectedPath);
+    }
+    ImageLoader.diskPathMutationSeq.set(protectedPath, ImageLoader.diskMutationSeq);
+    ImageLoader.diskPathMutationBytes.set(protectedPath, bytes);
     if (ImageLoader.diskBytes < 0) {
       ImageLoader.scheduleDiskSweep(protectedPath);
       return;
@@ -619,6 +738,39 @@ export class ImageLoader {
     if (ImageLoader.diskBytes > MRDS_IMAGE_MAX_DISK_BYTES) {
       ImageLoader.scheduleDiskSweep(protectedPath);
     }
+  }
+
+  /** 同一路径的写入替换与维护删除串行化，避免扫描删除覆盖刚写入的新图。 */
+  private static enqueueDiskPath(path: string, task: () => Promise<void>): Promise<void> {
+    const previous: Promise<void> = ImageLoader.diskPathTails.get(path) ?? Promise.resolve();
+    const run: Promise<void> = previous.then(task, task);
+    const tail: Promise<void> = run.catch((): void => {
+    });
+    ImageLoader.diskPathTails.set(path, tail);
+    tail.then((): void => {
+      if (ImageLoader.diskPathTails.get(path) === tail) {
+        ImageLoader.diskPathTails.delete(path);
+      }
+    });
+    return run;
+  }
+
+  private static protectDiskPath(path: string): void {
+    const count: number = ImageLoader.diskProtectedPaths.get(path) ?? 0;
+    ImageLoader.diskProtectedPaths.set(path, count + 1);
+  }
+
+  private static releaseDiskPath(path: string): void {
+    const count: number = ImageLoader.diskProtectedPaths.get(path) ?? 0;
+    if (count <= 1) {
+      ImageLoader.diskProtectedPaths.delete(path);
+    } else {
+      ImageLoader.diskProtectedPaths.set(path, count - 1);
+    }
+  }
+
+  private static scheduleDiskMaintenance(): void {
+    ImageLoader.scheduleDiskSweep('');
   }
 
   /** 单飞调度：清理期间到达的写入合并为结束后的一次复查，并保留最新写入路径用于保护。 */
@@ -633,29 +785,47 @@ export class ImageLoader {
       return;
     }
     ImageLoader.diskSweepPending = '';
-    const run: Promise<void> = ImageLoader.runDiskSweep(protectedPath).catch((): void => {
-    }).then((): void => {
-      ImageLoader.diskSweep = null;
-      const next: string = ImageLoader.diskSweepPending;
-      ImageLoader.diskSweepPending = '';
-      if (next.length > 0) {
-        ImageLoader.scheduleDiskSweep(next);
-      }
-    });
-    ImageLoader.diskSweep = run;
+    ImageLoader.startDiskSweep(protectedPath);
   }
 
-  /**
-   * 实测目录总量并回填估算；只统计正式 .img 文件（跳过写入中的 tmp）。
-   * 超过高水位时按 mtime 从旧到新淘汰到低水位；当前/待复查写入路径不淘汰。
-   */
+  private static startDiskSweep(protectedPath: string): Promise<void> {
+    const sweep: Promise<void> = ImageLoader.runDiskSweep(protectedPath);
+    let tracked: Promise<void> = Promise.resolve();
+    tracked = sweep.catch((): void => {
+    }).then((): void => {
+      if (ImageLoader.diskSweep === tracked) {
+        ImageLoader.diskSweep = null;
+        const next: string = ImageLoader.diskSweepPending;
+        ImageLoader.diskSweepPending = '';
+        if (next.length > 0) {
+          ImageLoader.scheduleDiskSweep(next);
+        }
+      }
+    });
+    ImageLoader.diskSweep = tracked;
+    return tracked;
+  }
+
+  /** 兼容原维护入口：若已有清理在跑则复用，否则立即启动一次校准。 */
+  private static runDiskMaintenance(): Promise<void> {
+    if (ImageLoader.diskSweep !== null) {
+      return ImageLoader.diskSweep;
+    }
+    ImageLoader.diskSweepPending = '';
+    return ImageLoader.startDiskSweep('');
+  }
+
   private static async runDiskSweep(protectedPath: string): Promise<void> {
-    if (ImageLoader.diskDir.length === 0) {
+    if (ImageLoader.diskDir.length === 0 || ImageLoader.diskMaintenanceRunning) {
       return;
     }
+    ImageLoader.diskMaintenanceRunning = true;
+    ImageLoader.diskMaintenanceRequested = false;
+    const scanStartSeq: number = ImageLoader.diskMutationSeq;
     try {
       const names: string[] = await fs.listFile(ImageLoader.diskDir);
       const entries: MrdsImageDiskEntry[] = [];
+      const scannedSizes: Map<string, number> = new Map<string, number>();
       let total: number = 0;
       for (let i = 0; i < names.length; i++) {
         const name: string = names[i];
@@ -668,14 +838,15 @@ export class ImageLoader {
           if (!stat.isFile()) {
             continue;
           }
-          const entry: MrdsImageDiskEntry = { path: path, size: stat.size, mtime: stat.mtime };
-          entries.push(entry);
+          entries.push({ path: path, size: stat.size, mtime: stat.mtime });
+          scannedSizes.set(path, stat.size);
           total += stat.size;
         } catch (e) {
         }
       }
-      ImageLoader.diskBytes = total;
-      if (total <= MRDS_IMAGE_MAX_DISK_BYTES) {
+      const initialMerged: number = ImageLoader.mergeScannedTotal(total, scannedSizes, scanStartSeq);
+      if (initialMerged <= MRDS_IMAGE_MAX_DISK_BYTES) {
+        ImageLoader.finishDiskMaintenance(initialMerged);
         return;
       }
       entries.sort((a: MrdsImageDiskEntry, b: MrdsImageDiskEntry): number => {
@@ -690,20 +861,81 @@ export class ImageLoader {
         }
         return 0;
       });
-      const pending: string = ImageLoader.diskSweepPending;
-      for (let i = 0; i < entries.length && total > MRDS_IMAGE_LOW_DISK_BYTES; i++) {
+      for (let i = 0; i < entries.length; i++) {
+        const merged: number = ImageLoader.mergeScannedTotal(total, scannedSizes, scanStartSeq);
+        if (merged <= MRDS_IMAGE_LOW_DISK_BYTES) {
+          break;
+        }
         const entry: MrdsImageDiskEntry = entries[i];
-        if (entry.path === protectedPath || (pending.length > 0 && entry.path === pending)) {
+        if (entry.path === protectedPath ||
+          (ImageLoader.diskSweepPending.length > 0 && entry.path === ImageLoader.diskSweepPending)) {
           continue;
         }
-        try {
-          await fs.unlink(entry.path);
+        if ((ImageLoader.diskProtectedPaths.get(entry.path) ?? 0) > 0) {
+          continue;
+        }
+        if ((ImageLoader.diskPathMutationSeq.get(entry.path) ?? 0) > scanStartSeq) {
+          // 该路径在扫描期间被新图替换：由按路径合并统一用最新大小覆盖扫描值。
+          continue;
+        }
+        let removed: boolean = false;
+        await ImageLoader.enqueueDiskPath(entry.path, async (): Promise<void> => {
+          if ((ImageLoader.diskPathMutationSeq.get(entry.path) ?? 0) > scanStartSeq) {
+            return;
+          }
+          try {
+            await fs.unlink(entry.path);
+            removed = true;
+          } catch (e) {
+          }
+        });
+        if (removed) {
           total -= entry.size;
-        } catch (e) {
+          scannedSizes.delete(entry.path);
         }
       }
-      ImageLoader.diskBytes = total;
+      const finalTotal: number = ImageLoader.mergeScannedTotal(total, scannedSizes, scanStartSeq);
+      ImageLoader.finishDiskMaintenance(finalTotal);
     } catch (e) {
+      ImageLoader.diskKnown = false;
+    } finally {
+      ImageLoader.diskMaintenanceRunning = false;
     }
   }
+
+  /**
+   * 按路径合并扫描结果与扫描期间的覆盖写入：
+   * - 扫描值可能来自写入前/写入后的任意版本，先扣除该路径的扫描大小；
+   * - 再记入该路径最后一次成功写入的大小，同路径多次写入不会重复累计。
+   */
+  private static mergeScannedTotal(rawTotal: number, scannedSizes: Map<string, number>,
+    scanStartSeq: number): number {
+    let total: number = rawTotal;
+    for (let i = 0; i < ImageLoader.diskMutationPaths.length; i++) {
+      const path: string = ImageLoader.diskMutationPaths[i];
+      if ((ImageLoader.diskPathMutationSeq.get(path) ?? 0) <= scanStartSeq) {
+        continue;
+      }
+      const scanned: number = scannedSizes.get(path) ?? 0;
+      const latest: number = ImageLoader.diskPathMutationBytes.get(path) ?? 0;
+      total = total - scanned + latest;
+    }
+    return Math.max(0, total);
+  }
+
+  /** 一次维护完成后清空本轮已并入账本的路径变更记录，避免 Map 随写入批次增长。 */
+  private static finishDiskMaintenance(total: number): void {
+    ImageLoader.diskBytes = total;
+    if (total > MRDS_IMAGE_MAX_DISK_BYTES) {
+      ImageLoader.diskKnown = false;
+      ImageLoader.diskMaintenanceRequested = true;
+    } else {
+      ImageLoader.diskKnown = true;
+      ImageLoader.diskMaintenanceRequested = false;
+    }
+    ImageLoader.diskPathMutationSeq.clear();
+    ImageLoader.diskPathMutationBytes.clear();
+    ImageLoader.diskMutationPaths = [];
+  }
+
 }
