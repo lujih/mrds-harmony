@@ -71,13 +71,19 @@ export struct SettingsPage {
   @State batchCacheDone: number = 0;
   @State batchCacheTotal: number = 0;
   private batchCacheCancel: boolean = false;
+  private pageActive: boolean = true;
 
   aboutToAppear(): void {
+    this.pageActive = true;
     this.downloadRev = AppStorage.get<number>('downloadRev') ?? 0;
     const rawCustom: string = Store.customLine();
     const customOrigin: string = rawCustom.length > 0 ? HttpClient.originOf(rawCustom) : '';
     this.customLine = customOrigin.length > 0 ? customOrigin : rawCustom;
     this.refreshRouteStatus();
+  }
+
+  aboutToDisappear(): void {
+    this.pageActive = false;
   }
 
   /** 展示当前实际生效线路：优先 activeBase，其次用户保存的 baseUrl */
@@ -644,11 +650,20 @@ export struct SettingsPage {
   private reprobeRoute(): void {
     SiteService.resetSession();
     this.routeLatency = '解析中…';
-    DomainResolver.force().then(() => {
+    DomainResolver.force((): boolean => this.pageActive).then((status: string): void => {
+      if (!this.pageActive) {
+        return;
+      }
       this.refreshRouteStatus();
-      this.probeAll();
+      if (status === 'applied') {
+        this.probeAll();
+      } else if (status !== 'aborted') {
+        this.routeLatency = '解析失败';
+      }
     }).catch((): void => {
-      this.routeLatency = '解析失败';
+      if (this.pageActive) {
+        this.routeLatency = '解析失败';
+      }
     });
   }
 

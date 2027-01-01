@@ -47,7 +47,7 @@ check('in-app update: public GitHub Releases via dedicated service', () => {
   assert.match(update, /https:\/\/api\.github\.com\/repos\/lujih\/mrds-harmony\/releases\/latest/);
   assert.match(update, /https:\/\/github\.com\/lujih\/mrds-harmony\/releases\/tag\//);
   assert.match(update, /RemoteCommunicationKit/);
-  assert.match(read('MrdsApp/entry/src/main/ets/pages/AboutPage.ets'), /UpdateService\.check\(proxy\)/);
+  assert.match(read('MrdsApp/entry/src/main/ets/pages/AboutPage.ets'), /UpdateService\.check\(proxy, \(\): boolean => !this\.disposed\)/);
   assert.ok(!siteConfig.includes('CHANNEL_UPDATE_URL'));
 });
 

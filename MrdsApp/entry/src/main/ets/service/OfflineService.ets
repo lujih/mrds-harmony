@@ -47,6 +47,16 @@ export class OfflineService {
   private static tokenSeq: number = 0;
   private static cancelledTokens: number[] = [];
   private static readonly MAX_ATTEMPTS: number = 3;
+  /** 由业务运行时注入：每次开始新图片或重试前检查当前窗口授权。 */
+  private static authorizationGuard: () => boolean = (): boolean => true;
+
+  static setAuthorizationGuard(guard: () => boolean): void {
+    OfflineService.authorizationGuard = guard;
+  }
+
+  private static isAuthorized(): boolean {
+    return OfflineService.authorizationGuard();
+  }
 
   static async init(ctx: common.UIAbilityContext): Promise<void> {
     try {
@@ -63,11 +73,22 @@ export class OfflineService {
         }
       }
       OfflineService.publish();
-      if (OfflineService.queue.length > 0) {
-        OfflineService.run();
-      }
     } catch (e) {
       console.warn('OfflineService init failed: ' + JSON.stringify(e));
+    }
+  }
+
+  /** 首帧后恢复上次未完成的离线队列；网络任务不进入启动关键路径。 */
+  static resumePending(): void {
+    if (OfflineService.dir.length === 0 || OfflineService.queue.length === 0 ||
+      !OfflineService.isAuthorized()) {
+      return;
+    }
+    for (let i = 0; i < OfflineService.queue.length; i++) {
+      if (OfflineService.queue[i].status === 'queued') {
+        OfflineService.run();
+        return;
+      }
     }
   }
 
@@ -141,6 +162,9 @@ export class OfflineService {
     OfflineService.running = true;
     try {
       while (true) {
+        if (!OfflineService.isAuthorized()) {
+          break;
+        }
         let index: number = -1;
         for (let i = 0; i < OfflineService.queue.length; i++) {
           if (OfflineService.queue[i].status === 'queued') {
@@ -167,6 +191,10 @@ export class OfflineService {
         OfflineService.publish();
         OfflineService.persist();
         const ok: boolean = await OfflineService.cacheJob(job);
+        if (!OfflineService.isAuthorized()) {
+          OfflineService.pauseForAuthorization(job);
+          break;
+        }
         if (OfflineService.isCancelled(job) || !OfflineService.containsJob(job)) {
           // 已取消/被 clear/remove：只清理该代次，不碰同 id 新入队的任务。
           job.status = 'cancelled';
@@ -183,6 +211,9 @@ export class OfflineService {
           OfflineService.publish();
           OfflineService.persist();
           await OfflineService.sleep(2000 * Math.max(1, job.attempts));
+          if (!OfflineService.isAuthorized()) {
+            break;
+          }
           if (OfflineService.isCancelled(job) || !OfflineService.containsJob(job)) {
             job.status = 'cancelled';
             job.done = 0;
@@ -221,6 +252,9 @@ export class OfflineService {
   private static async cacheJob(job: OfflineJob): Promise<boolean> {
     const dir: string = OfflineService.dir + '/' + job.item.id;
     const imgDir: string = dir + '/img';
+    if (!OfflineService.isAuthorized()) {
+      return OfflineService.pauseForAuthorization(job);
+    }
     if (!OfflineService.isActive(job)) {
       job.status = 'cancelled';
       job.done = 0;
@@ -230,6 +264,9 @@ export class OfflineService {
     try {
       // 每次尝试从干净目录开始，避免上次的半成品被误认为完成。
       OfflineService.cleanupJobDir(job);
+      if (!OfflineService.isAuthorized()) {
+        return OfflineService.pauseForAuthorization(job);
+      }
       if (!OfflineService.isActive(job)) {
         job.status = 'cancelled';
         job.done = 0;
@@ -247,6 +284,9 @@ export class OfflineService {
       const map: OfflineImage[] = [];
       let failedCount: number = 0;
       for (let i = 0; i < images.length; i++) {
+        if (!OfflineService.isAuthorized()) {
+          return OfflineService.pauseForAuthorization(job);
+        }
         if (!OfflineService.isActive(job)) {
           job.status = 'cancelled';
           job.done = 0;
@@ -256,9 +296,12 @@ export class OfflineService {
         const file: string = imgDir + '/' + i.toString() + '.img';
         let saved: boolean = false;
         try {
-          saved = await ImageLoader.saveTo(images[i], file);
+          saved = await ImageLoader.saveTo(images[i], file, (): boolean => OfflineService.isAuthorized());
         } catch (e) {
           saved = false;
+        }
+        if (!OfflineService.isAuthorized()) {
+          return OfflineService.pauseForAuthorization(job);
         }
         // 解压/下载 await 返回后再次检查取消，及时清理本张刚落盘的半成品。
         if (!OfflineService.isActive(job)) {
@@ -277,6 +320,9 @@ export class OfflineService {
         if (i % 3 === 0) {
           OfflineService.persist();
         }
+      }
+      if (!OfflineService.isAuthorized()) {
+        return OfflineService.pauseForAuthorization(job);
       }
       if (!OfflineService.isActive(job)) {
         job.status = 'cancelled';
@@ -340,6 +386,17 @@ export class OfflineService {
 
   private static isActive(job: OfflineJob): boolean {
     return !OfflineService.isCancelled(job) && OfflineService.containsJob(job);
+  }
+
+  /** 授权失效只暂停并保留队列，下一次有效授权后由 resumePending() 继续。 */
+  private static pauseForAuthorization(job: OfflineJob): boolean {
+    if (OfflineService.isActive(job)) {
+      job.status = 'queued';
+      job.done = 0;
+      OfflineService.publish();
+      OfflineService.persist();
+    }
+    return false;
   }
 
   private static removeJobByToken(job: OfflineJob): void {

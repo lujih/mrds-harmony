@@ -199,6 +199,20 @@ test('init filters corrupt records, defaults missing fields and restores consent
   assert.equal(AppStorage.get('storeReady'), true);
 });
 
+test('legacy business version never overwrites ConsentStore string privacy version', async () => {
+  for (const seed of [{ privacyAcceptedVersion: 0 }, { privacyAcceptedVersion: 1 }]) {
+    const { Store, AppStorage } = loadStore({ seed });
+    AppStorage.setOrCreate('privacyAcceptedVersion', '2026-12-29.1');
+    assert.equal(await Store.init({}), true);
+    assert.equal(AppStorage.get('privacyAcceptedVersion'), '2026-12-29.1');
+    assert.equal(typeof AppStorage.get('privacyAcceptedVersion'), 'string');
+    assert.equal(Store.privacyAcceptedVersion(), seed.privacyAcceptedVersion);
+    assert.equal(AppStorage.get('legacyPrivacyAcceptedVersion'), seed.privacyAcceptedVersion);
+    await Store.acceptPrivacy(seed.privacyAcceptedVersion);
+    assert.equal(AppStorage.get('privacyAcceptedVersion'), '2026-12-29.1');
+  }
+});
+
 test('malformed persisted JSON falls back to empty collections without throwing', async () => {
   const { Store, AppStorage } = loadStore({
     seed: { favorites: '{bad', history: '{"not":"array"}', later: 'null', searches: '42' }
@@ -211,16 +225,16 @@ test('malformed persisted JSON falls back to empty collections without throwing'
   assert.equal(AppStorage.get('storeReady'), true);
 });
 
-test('preferences open failure still publishes storeReady with safe defaults', async () => {
+test('preferences open failure returns false without publishing storeReady or overwriting data', async () => {
   const { Store, AppStorage, logs } = loadStore({
     getPreferences: async () => {
       throw new Error('open failed');
     }
   });
-  await Store.init({});
-  assert.equal(AppStorage.get('storeReady'), true);
-  assert.equal(AppStorage.get('baseUrl'), DEFAULT_BASE);
-  assert.equal(AppStorage.get('ageAccepted'), false);
+  assert.equal(await Store.init({}), false);
+  assert.equal(AppStorage.get('storeReady'), undefined);
+  assert.equal(AppStorage.get('baseUrl'), undefined);
+  assert.equal(AppStorage.get('ageAccepted'), undefined);
   assert.equal(Store.privacyAcceptedVersion(), 0);
   assert.equal(logs.some((line) => line.includes('Store.init failed')), true);
 });

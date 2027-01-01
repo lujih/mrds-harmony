@@ -103,7 +103,7 @@ export struct AboutPage {
     proxy.enabled = Store.proxyEnabled();
     proxy.host = Store.proxyHost();
     proxy.port = Store.proxyPort();
-    const result: UpdateResult = await UpdateService.check(proxy);
+    const result: UpdateResult = await UpdateService.check(proxy, (): boolean => !this.disposed);
     if (this.disposed) {
       return;
     }

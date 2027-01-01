@@ -119,8 +119,6 @@ export class RouteConfig {
     } catch (e) {
       console.warn('RouteConfig init failed: ' + JSON.stringify(e));
     }
-    RouteConfig.refresh(false).catch(() => {
-    });
   }
 
   static routes(): RoutePool[] {

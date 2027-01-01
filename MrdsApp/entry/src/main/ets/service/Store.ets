@@ -1,6 +1,5 @@
 import { preferences } from '@kit.ArkData';
 import { common } from '@kit.AbilityKit';
-import { BusinessError } from '@kit.BasicServicesKit';
 import { FavoriteRecord, HistoryRecord, PostItem } from '../model/Models';
 import { SiteConfig } from '../common/SiteConfig';
 
@@ -23,65 +22,71 @@ export class Store {
   /** 续播点内存真源：退出播放页后详情页可立即读取到最新毫秒值，不等待磁盘落盘。 */
   private static resumes: Map<string, number> = new Map<string, number>();
 
-  static async init(context: common.UIAbilityContext): Promise<void> {
+  static async init(context: common.UIAbilityContext, isActive: () => boolean = (): boolean => true): Promise<boolean> {
+    let success: boolean = false;
     try {
       const opts: preferences.Options = { name: 'mrds_store' };
-      Store.pref = await preferences.getPreferences(context, opts);
-      let base: string = Store.pref.getSync('baseUrl', Store.DEFAULT_BASE) as string;
+      const pref: preferences.Preferences = await preferences.getPreferences(context, opts);
+      if (!isActive()) {
+        return false;
+      }
+      let base: string = pref.getSync('baseUrl', Store.DEFAULT_BASE) as string;
       // 旧版本保存的是轮换域名（actual.* / adviser.*），升级后迁移到官方入口
       if (base.indexOf('actual.') >= 0 || base.indexOf('adviser.') >= 0 || base.indexOf('iehbwxbzq') >= 0) {
         base = Store.DEFAULT_BASE;
-        await Store.pref.put('baseUrl', base);
-        await Store.pref.flush();
+        await pref.put('baseUrl', base);
+        await pref.flush();
+        if (!isActive()) {
+          return false;
+        }
       }
-      const blur: boolean = Store.pref.getSync('blurCover', false) as boolean;
-      const autoPlay: boolean = Store.pref.getSync('autoPlay', false) as boolean;
-      const accepted: boolean = Store.pref.getSync('ageAccepted', false) as boolean;
-      const privacyVersion: number = Store.pref.getSync('privacyAcceptedVersion', 0) as number;
-      const proxyOn: boolean = Store.pref.getSync('proxyEnabled', false) as boolean;
-      const proxyHost: string = Store.pref.getSync('proxyHost', '127.0.0.1') as string;
-      const proxyPort: number = Store.pref.getSync('proxyPort', 7890) as number;
-      const privacyProtect: boolean = Store.pref.getSync('privacyProtectEnabled', true) as boolean;
-      const playerGuideSeen: boolean = Store.pref.getSync('playerGuideSeen', false) as boolean;
+      const blur: boolean = pref.getSync('blurCover', false) as boolean;
+      const autoPlay: boolean = pref.getSync('autoPlay', false) as boolean;
+      const accepted: boolean = pref.getSync('ageAccepted', false) as boolean;
+      const privacyVersion: number = pref.getSync('privacyAcceptedVersion', 0) as number;
+      const proxyOn: boolean = pref.getSync('proxyEnabled', false) as boolean;
+      const proxyHost: string = pref.getSync('proxyHost', '127.0.0.1') as string;
+      const proxyPort: number = pref.getSync('proxyPort', 7890) as number;
+      const privacyProtect: boolean = pref.getSync('privacyProtectEnabled', true) as boolean;
+      const playerGuideSeen: boolean = pref.getSync('playerGuideSeen', false) as boolean;
+      const favs: FavoriteRecord[] = Store.decodeFavs(pref.getSync('favorites', '[]') as string);
+      const hist: HistoryRecord[] = Store.decodeHist(pref.getSync('history', '[]') as string);
+      const later: FavoriteRecord[] = Store.decodeFavs(pref.getSync('later', '[]') as string);
+      const searches: string[] = Store.decodeStrings(pref.getSync('searches', '[]') as string);
+      const customBase: string = pref.getSync('customBase', '') as string;
+      if (!isActive()) {
+        return false;
+      }
+      // 完整读取成功后才统一替换内存与发布状态，失败不得清空已有收藏/历史。
+      Store.pref = pref;
+      Store.favs = favs;
+      Store.hist = hist;
+      Store.later = later;
+      Store.searches = searches;
+      Store.customBase = customBase;
+      Store.resumes.clear();
       AppStorage.setOrCreate<string>('baseUrl', base.length > 0 ? base : Store.DEFAULT_BASE);
       AppStorage.setOrCreate<boolean>('blurCover', blur);
       AppStorage.setOrCreate<boolean>('autoPlay', autoPlay);
       AppStorage.setOrCreate<boolean>('ageAccepted', accepted);
-      AppStorage.setOrCreate<number>('privacyAcceptedVersion', privacyVersion);
+      // 旧业务偏好中的数字版本仅作兼容读取，不占用 ConsentStore 的当前政策版本键。
+      AppStorage.setOrCreate<number>('legacyPrivacyAcceptedVersion', privacyVersion);
       AppStorage.setOrCreate<boolean>('proxyEnabled', proxyOn);
       AppStorage.setOrCreate<string>('proxyHost', proxyHost);
       AppStorage.setOrCreate<number>('proxyPort', proxyPort);
       AppStorage.setOrCreate<boolean>('privacyProtectEnabled', privacyProtect);
       AppStorage.setOrCreate<boolean>('playerGuideSeen', playerGuideSeen);
-      Store.favs = Store.decodeFavs(Store.pref.getSync('favorites', '[]') as string);
-      Store.hist = Store.decodeHist(Store.pref.getSync('history', '[]') as string);
-      Store.later = Store.decodeFavs(Store.pref.getSync('later', '[]') as string);
-      Store.searches = Store.decodeStrings(Store.pref.getSync('searches', '[]') as string);
-      Store.customBase = Store.pref.getSync('customBase', '') as string;
-      Store.resumes.clear();
+      success = true;
+      return true;
     } catch (e) {
-      const err = e as BusinessError;
-      console.error('Store.init failed: ' + err.message);
-      AppStorage.setOrCreate<string>('baseUrl', Store.DEFAULT_BASE);
-      AppStorage.setOrCreate<boolean>('blurCover', false);
-      AppStorage.setOrCreate<boolean>('autoPlay', false);
-      AppStorage.setOrCreate<boolean>('ageAccepted', false);
-      AppStorage.setOrCreate<number>('privacyAcceptedVersion', 0);
-      AppStorage.setOrCreate<boolean>('proxyEnabled', false);
-      AppStorage.setOrCreate<string>('proxyHost', '127.0.0.1');
-      AppStorage.setOrCreate<number>('proxyPort', 7890);
-      AppStorage.setOrCreate<boolean>('privacyProtectEnabled', true);
-      AppStorage.setOrCreate<boolean>('playerGuideSeen', false);
-      Store.favs = [];
-      Store.hist = [];
-      Store.later = [];
-      Store.searches = [];
-      Store.customBase = '';
-      Store.resumes.clear();
+      console.error('Store.init failed');
+      return false;
     } finally {
-      Store.rev++;
-      AppStorage.setOrCreate<number>('storeRev', Store.rev);
-      AppStorage.setOrCreate<boolean>('storeReady', true);
+      if (success && isActive()) {
+        Store.rev++;
+        AppStorage.setOrCreate<number>('storeRev', Store.rev);
+        AppStorage.setOrCreate<boolean>('storeReady', true);
+      }
     }
   }
 
@@ -176,12 +181,12 @@ export class Store {
   }
 
   static privacyAcceptedVersion(): number {
-    return AppStorage.get<number>('privacyAcceptedVersion') ?? 0;
+    return AppStorage.get<number>('legacyPrivacyAcceptedVersion') ?? 0;
   }
 
   static async acceptPrivacy(version: number): Promise<void> {
     await Store.persistValue('privacyAcceptedVersion', version);
-    AppStorage.setOrCreate<number>('privacyAcceptedVersion', version);
+    AppStorage.setOrCreate<number>('legacyPrivacyAcceptedVersion', version);
   }
 
   // ---------- 收藏 ----------

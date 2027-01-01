@@ -1,4 +1,4 @@
-import { Fetched, HttpClient } from '../net/HttpClient';
+import { Fetched, HttpClient, HttpAbortedError } from '../net/HttpClient';
 import { DomainResolver } from './DomainResolver';
 import { DetailRules, ParserConfig } from './ParserConfig';
 import { HtmlUtil } from '../common/HtmlUtil';
@@ -68,6 +68,18 @@ export class SiteService {
   private static activeBase: string = '';
   /** 会话代次：切换线路后，旧请求的完成回调不得再把 activeBase 钉回旧 origin。 */
   private static session: number = 0;
+  private static sessionGuard: () => boolean = (): boolean => true;
+
+  static setSessionGuard(guard: () => boolean): void {
+    SiteService.sessionGuard = guard;
+  }
+
+  private static guardOf(isActive?: () => boolean): () => boolean {
+    if (isActive === undefined) {
+      return SiteService.sessionGuard;
+    }
+    return (): boolean => isActive() && SiteService.sessionGuard();
+  }
 
   /** 切换线路/手动同步后清空会话内的 activeBase 与线路缓存 */
   static resetActive(): void {
@@ -94,7 +106,12 @@ export class SiteService {
    * 由 HttpClient 处理 3xx 与「加载中」网关页，成功后锁定真实 origin。
    */
   private static async request(path: string, requireContent: boolean = true,
-    allowCacheFallback: boolean = true, retried: boolean = false): Promise<string> {
+    allowCacheFallback: boolean = true, retried: boolean = false,
+    isActive?: () => boolean): Promise<string> {
+    const guard: () => boolean = SiteService.guardOf(isActive);
+    if (!guard()) {
+      throw new HttpAbortedError();
+    }
     const session: number = SiteService.session;
     const seeds: string[] = [];
     const rawCustom: string = Store.customLine();
@@ -122,6 +139,9 @@ export class SiteService {
     let last: string = '线路不可用';
     let attempts: number = 0;
     for (let i = 0; i < seeds.length; i++) {
+      if (!guard()) {
+        throw new HttpAbortedError();
+      }
       const seed: string = seeds[i];
       if (tried.indexOf(seed) >= 0) {
         continue;
@@ -136,10 +156,13 @@ export class SiteService {
         const ttl: number = path.startsWith('/archives/') ? 15 * 60 * 1000 : 5 * 60 * 1000;
         // 详情页内嵌带时效签名的视频地址，绝不能复用旧 HTML：缓存命中会让下载拿到过期 m3u8。
         const r: Fetched = path.startsWith('/archives/') ?
-          await HttpClient.fetchPage(seed + path, seed + '/') :
+          await HttpClient.fetchPage(seed + path, seed + '/', {}, guard) :
           await HttpClient.getPageCached(seed + path, seed + '/', path, ttl,
             (html: string) => !requireContent || DomainResolver.isContent(html), allowCacheFallback,
-            retried ? 0 : 4000);
+            retried ? 0 : 4000, guard);
+        if (!guard()) {
+          throw new HttpAbortedError();
+        }
         if (requireContent && !SiteService.looksLikeContent(r.html)) {
           last = '非内容页';
           continue;
@@ -160,6 +183,9 @@ export class SiteService {
           }
         }
         if (origin.length > 0) {
+          if (!guard()) {
+            throw new HttpAbortedError();
+          }
           if (session === SiteService.session && origin !== SiteService.activeBase) {
             SiteService.activeBase = origin;
             console.info('active base -> ' + origin);
@@ -171,6 +197,9 @@ export class SiteService {
         }
         return r.html;
       } catch (e) {
+        if ((e as Error).name === 'HttpAbortedError' || !guard()) {
+          throw new HttpAbortedError();
+        }
         last = (e as Error).message;
         if (seed === SiteService.activeBase) {
           // 当前 base 已失效：清掉，后续请求不再先等它超时
@@ -180,14 +209,20 @@ export class SiteService {
       }
     }
     if (!retried) {
+      if (!guard()) {
+        throw new HttpAbortedError();
+      }
       // 首轮失败：等待后台解析结果，再重试一次
       const r0: number = Date.now();
-      const resolved: string[] = await DomainResolver.routes();
+      const resolved: string[] = await DomainResolver.routes(false, false, guard);
+      if (!guard()) {
+        throw new HttpAbortedError();
+      }
       if (path === '/') {
         console.info('first screen resolve wait ' + (Date.now() - r0).toString() + 'ms');
       }
       if (resolved.length > 0) {
-        return SiteService.request(path, requireContent, allowCacheFallback, true);
+        return SiteService.request(path, requireContent, allowCacheFallback, true, guard);
       }
     }
     throw new Error(last);
@@ -213,13 +248,14 @@ export class SiteService {
    * 逐个验证是否为真实内容页，返回可用 origin 列表。
    */
   static async discoverLatest(): Promise<string[]> {
+    const guard: () => boolean = SiteService.guardOf();
     const candidates: string[] = [];
     for (let i = 0; i < Store.OFFICIAL_LINES.length; i++) {
       candidates.push(Store.OFFICIAL_LINES[i]);
     }
     const tasks: Promise<string>[] = [];
     for (let i = 0; i < candidates.length && i < 12; i++) {
-      tasks.push(DomainResolver.probeContent(candidates[i]));
+      tasks.push(DomainResolver.probeContent(candidates[i], false, guard));
     }
     const results: string[] = await Promise.all(tasks);
     const working: string[] = [];

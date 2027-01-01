@@ -62,7 +62,14 @@ function loadModule(deps, warnings = []) {
   return context.exports;
 }
 
-function harness({ rcpQueue = [release()], httpQueue = [], versionName = '1.7.0', appVersion = '1.7.0' } = {}) {
+function harness({
+  rcpQueue = [release()],
+  httpQueue = [],
+  versionName = '1.7.0',
+  appVersion = '1.7.0',
+  rcpHook = null,
+  httpHook = null
+} = {}) {
   const calls = [];
   const sessions = [];
   const requests = [];
@@ -85,6 +92,9 @@ function harness({ rcpQueue = [release()], httpQueue = [], versionName = '1.7.0'
         closed: false,
         async fetch(req) {
           calls.push({ kind: 'rcp', req, config });
+          if (rcpHook) {
+            return await rcpHook(req);
+          }
           const r = next(rcpQueue);
           return { statusCode: r.status, headers: r.headers, toString: () => r.body };
         },
@@ -102,6 +112,9 @@ function harness({ rcpQueue = [release()], httpQueue = [], versionName = '1.7.0'
         closed: false,
         async request(url, options) {
           calls.push({ kind: 'http', url, options });
+          if (httpHook) {
+            return await httpHook(url, options);
+          }
           const r = next(httpQueue);
           return { responseCode: r.status, result: r.body, header: r.headers };
         },
@@ -128,6 +141,22 @@ function harness({ rcpQueue = [release()], httpQueue = [], versionName = '1.7.0'
   };
   const { UpdateService, UpdateProxy } = loadModule(deps, warnings);
   return { UpdateService, UpdateProxy, calls, sessions, requests, warnings };
+}
+
+function deferred() {
+  let resolve;
+  let reject;
+  const promise = new Promise((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+async function flush() {
+  for (let i = 0; i < 6; i++) {
+    await new Promise((resolve) => setImmediate(resolve));
+  }
 }
 
 for (const [next, current, expected] of [
@@ -311,4 +340,54 @@ test('null release notes become empty text; invalid local version yields error',
   assert.match(r.message, /无法读取当前版本/);
   const missing = harness({ versionName: null, appVersion: '1.7.0' });
   assert.equal(missing.UpdateService.currentName(), '1.7.0');
+});
+
+test('window authorization loss during RCP request does not start fallback HTTP', async () => {
+  const gate = deferred();
+  const h = harness({
+    rcpHook: async () => {
+      await gate.promise;
+      throw netError(1007900028);
+    }
+  });
+  let active = true;
+  h.UpdateService.setSessionGuard(() => active);
+  const pending = h.UpdateService.check();
+  assert.equal(h.calls.length, 1);
+  assert.equal(h.calls[0].kind, 'rcp');
+  active = false;
+  gate.resolve();
+  const result = await pending;
+  assert.equal(result.status, 'error');
+  assert.deepEqual(h.calls.map((entry) => entry.kind), ['rcp']);
+  assert.equal(h.requests.length, 0);
+  assert.equal(h.sessions[0].closed, true);
+});
+
+test('destroyed page guard prevents HTTP fallback even when session guard stays valid', async () => {
+  const gate = deferred();
+  const h = harness({
+    rcpHook: async () => {
+      await gate.promise;
+      throw netError(1007900028);
+    }
+  });
+  let pageAlive = true;
+  h.UpdateService.setSessionGuard(() => true);
+  const pending = h.UpdateService.check(undefined, () => pageAlive);
+  assert.equal(h.calls.length, 1);
+  pageAlive = false;
+  gate.resolve();
+  const result = await pending;
+  assert.equal(result.status, 'error');
+  assert.equal(h.calls.length, 1);
+  assert.equal(h.requests.length, 0);
+});
+
+test('valid authorization preserves RCP timeout fallback to HTTP', async () => {
+  const h = harness({ rcpQueue: [netError(1007900028)], httpQueue: [release()] });
+  h.UpdateService.setSessionGuard(() => true);
+  const result = await h.UpdateService.check(undefined, () => true);
+  assert.equal(result.status, 'new');
+  assert.deepEqual(h.calls.map((entry) => entry.kind), ['rcp', 'http']);
 });

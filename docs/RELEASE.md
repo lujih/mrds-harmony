@@ -1,6 +1,6 @@
 # 发布流程（GitHub Releases）
 
-> 公开仓库：<https://github.com/lujih/mrds-harmony>。目标基线：HarmonyOS 7 / API 26.0.0。正式签名材料只保存在受保护的本地/密钥管理系统，不进 Git、不进构建缓存/Release。
+> 公开仓库：<https://github.com/lujih/mrds-harmony>。目标基线：HarmonyOS 7 / API 26.0.0；最低兼容：HarmonyOS 6.0.0（API 20，`compatibleSdkVersion 6.0.0(20)`）。正式签名材料只保存在受保护的本地/密钥管理系统，不进 Git、不进构建缓存/Release。
 
 ## 1. 版本身份
 
@@ -97,7 +97,7 @@ SIGNING_CONFIG=<YOUR_RELEASE_CERT_CONFIG> bash scripts/release.sh
 - v1.8.6 manifest：`versionName=1.8.6, versionCode=1000031, debug=false, buildMode=release, minAPIVersion=60000020, targetAPIVersion=260000026, compileSdkVersion=26.0.1.120, apiReleaseType=Beta1`。
 - v1.8.5 manifest：`versionName=1.8.5, versionCode=1000030, debug=false, buildMode=release, minAPIVersion=targetAPIVersion=260000026, compileSdkVersion=26.0.1.120, apiReleaseType=Beta1`。
 - v1.8.4 manifest：`versionName=1.8.4, versionCode=1000029, debug=false, buildMode=release, minAPIVersion=targetAPIVersion=260000026, compileSdkVersion=26.0.1.120, apiReleaseType=Beta1`。
-- 权限：`ohos.permission.INTERNET`、`ohos.permission.GET_NETWORK_INFO`、`ohos.permission.VIBRATE`、`ohos.permission.PRIVACY_WINDOW`（仅在直接上滑进入多任务或切到后台期间临时开启系统隐私保护，回到前台立即关闭）。
+- 权限：`ohos.permission.INTERNET`、`ohos.permission.VIBRATE`、`ohos.permission.PRIVACY_WINDOW`（仅在直接上滑进入多任务或切到后台期间临时开启系统隐私保护，回到前台立即关闭）。
 - 签名配置：本地 `debugKey` 证书，验签成功；profile 为 debug 类型（仅已注册调试设备）。公开包不声称是正式应用市场签名。
 - 清理旧附件不改变 v1.7.0/v1.7.1 的归档 HAP 字节/摘要，也不移动旧 tag。
 

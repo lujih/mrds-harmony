@@ -54,10 +54,8 @@ const checks = [
     (s) => assert.match(s, /"type"\s*:\s*"entry"/) && assert.match(s, /"name"\s*:\s*"ohos\.arkui\.UIMaterial\.state"/) && assert.match(s, /"value"\s*:\s*"enable"/)],
   ['沉浸光感能力策略与设置页 Toggle 适配：支持设备 systemMaterial，不支持保留自定义品牌色开关；不在视频/GlassPanel上重复叠材质', 'MrdsApp/entry/src/main/ets/view/SettingsSwitchPill.ets',
     (s) => assert.match(s, /MaterialPolicy\.toggleMaterial\(\)/) && assert.match(s, /Toggle\(\{ type: ToggleType\.Switch, isOn: this\.isOn \}\)\s*\.systemMaterial\(this\.toggleMaterialObj\)\s*\.selectedColor\(C\.flame\)/) && assert.match(s, /\.hitTestBehavior\(HitTestMode\.None\)/) && fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/common/MaterialPolicy.ets', import.meta.url), 'utf8').includes('uiMaterial.isImmersiveMaterialSupported()') && fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/common/MaterialPolicy.ets', import.meta.url), 'utf8').includes('new uiMaterial.Material()') && assert.match(fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/pages/Index.ets', import.meta.url), 'utf8'), /MaterialPolicy\.logStatus\(\)/) && fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/pages/SettingsPage.ets', import.meta.url), 'utf8').includes('SettingsSwitchPill')],
-  ['向下兼容 HarmonyOS 6.0(API20)：保留 target26，HDS页签/材质/AVDownloader/亮度读取按sdkApiVersion降级', 'MrdsApp/build-profile.example.json5',
-    (s) => assert.match(s, /targetSdkVersion:\s*'26\.0\.0'/) && assert.match(s, /compatibleSdkVersion:\s*'6\.0\.0\(20\)'/) && fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/pages/Index.ets', import.meta.url), 'utf8').includes('MaterialPolicy.isHdsFloatingMaterialSupported()') && fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/pages/Index.ets', import.meta.url), 'utf8').includes('if (this.hdsFloatingSupported)') && fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/common/MaterialPolicy.ets', import.meta.url), 'utf8').includes('deviceInfo.sdkApiVersion < 26') && fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/common/MaterialPolicy.ets', import.meta.url), 'utf8').includes('deviceInfo.sdkApiVersion >= 23') && fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/service/VideoDownloadService.ets', import.meta.url), 'utf8').includes('deviceInfo.sdkApiVersion >= 26') && fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/pages/PlayerPage.ets', import.meta.url), 'utf8').includes('brightness legacy fallback: follow system until gesture')],
   ['离线下载中心：API26 AVDownloaderManager、默认仅WiFi、单任务串行队列、事件+轮询、持久复制、暂停/恢复/重试/删除、无对外导出', 'MrdsApp/entry/src/main/ets/service/VideoDownloadService.ets',
-    (s) => assert.match(s, /static readonly MAX_TASKS: number = 20/) && assert.match(s, /private static wifiOnly: boolean = true/) && assert.match(s, /mgr\.allowsCellularAccess\(!VideoDownloadService\.wifiOnly\)/) && assert.match(s, /mgr\.onProgressChange\(VideoDownloadService\.progressCallback\)/) && assert.match(s, /mgr\.onStatusChange\(VideoDownloadService\.statusCallback\)/) && assert.match(s, /private static pump\(\): void \{[\s\S]*?if \(running > 0 \|\| next === null\)/) && assert.match(s, /mgr\.pauseDownloadTask\(t\.taskId\)/) && assert.match(s, /mgr\.resumeDownloadTask\(t\.taskId\)/) && assert.match(s, /static retry\(itemId: string, freshUrl: string = '', videoIndex: number = 0\): boolean/) && assert.match(s, /await fs\.rename\(staging, target\)/) && assert.match(s, /mgr\.removeDownloadTask\(taskId\)/) && assert.match(s, /deviceInfo\.sdkApiVersion >= 26/) && !s.includes('static exportVideo(') && !s.includes('mergedPath(') && !s.includes('captureKey(')],
+    (s) => assert.match(s, /static readonly MAX_TASKS: number = 20/) && assert.match(s, /private static wifiOnly: boolean = true/) && assert.match(s, /mgr\.allowsCellularAccess\(!VideoDownloadService\.wifiOnly\)/) && assert.match(s, /mgr\.onProgressChange\(progressHandler\)/) && assert.match(s, /mgr\.onStatusChange\(statusHandler\)/) && assert.match(s, /mgr\.offProgressChange\(progressCallback\)/) && assert.match(s, /mgr\.offStatusChange\(statusCallback\)/) && assert.match(s, /private static pump\(\): void \{[\s\S]*?if \(running > 0 \|\| next === null\)/) && assert.match(s, /mgr\.pauseDownloadTask\(t\.taskId\)/) && assert.match(s, /mgr\.resumeDownloadTask\(t\.taskId\)/) && assert.match(s, /static retry\(itemId: string, freshUrl: string = '', videoIndex: number = 0\): boolean/) && assert.match(s, /await fs\.rename\(staging, target\)/) && assert.match(s, /mgr\.removeDownloadTask\(taskId\)/) && assert.match(s, /deviceInfo\.sdkApiVersion >= 26/) && !s.includes('static exportVideo(') && !s.includes('mergedPath(') && !s.includes('captureKey(')],
   ['下载产品入口：详情页状态感知操作、应用内离线播放、设置页WiFi开关/列表/暂停恢复清理；VideoDownload启用且无导出按钮', 'MrdsApp/entry/src/main/ets/pages/SettingsPage.ets',
     (s) => assert.match(s, /private downloadSub\(\): string/) && assert.match(s, /this\.plainRow\('离线视频管理'/) && assert.match(s, /Nav\.push\('offline-video'/) && assert.match(fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/pages/OfflineVideoPage.ets', import.meta.url), 'utf8'), /this\.switchRow\('仅 Wi-Fi 下载'/) && assert.match(fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/pages/OfflineVideoPage.ets', import.meta.url), 'utf8'), /private async onTaskAction\(task: VideoDownload\): Promise<void>/) && assert.match(fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/pages/OfflineVideoPage.ets', import.meta.url), 'utf8'), /this\.taskRow\(task\)/) && assert.match(fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/pages/OfflineVideoPage.ets', import.meta.url), 'utf8'), /VideoDownloadService\.clearCompleted\(\)/) && fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/common/SiteConfig.ets', import.meta.url), 'utf8').includes('DOWNLOAD_ENABLED: boolean = true') && fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/pages/DetailPage.ets', import.meta.url), 'utf8').includes('VideoDownloadService.statusLabel(task)') && !fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/pages/DetailPage.ets', import.meta.url), 'utf8').includes('exportVideo')],
   ['离线视频播放：本地 m3u8 由回环服务提供分片与缓存密钥，目录媒体源保留为兼容分支，旧设备明确回退', 'MrdsApp/entry/src/main/ets/player/PlayerEngine.ets',
@@ -92,8 +90,6 @@ const checks = [
     (s) => assert.match(s, /videoIndex: number = 0;/) && assert.match(s, /static taskOf\(itemId: string, videoIndex: number = 0\): VideoDownload \| null/) && assert.match(s, /static async enqueue\(itemId: string, url: string, title: string, videoIndex: number = 0,[\s\S]*?videoTotal: number = 1\)/) && assert.match(s, /private static dirNameOf\(t: VideoDownload\): string \{[\s\S]*?t\.videoIndex > 0 \? base \+ '-v'/) && assert.match(fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/pages/DetailPage.ets', import.meta.url), 'utf8'), /VideoDownloadService\.enqueue\(this\.itemId, url, this\.detail\.title\.length > 0 \? this\.detail\.title : this\.fallbackTitle,\s*this\.activeVideo,/) && assert.match(fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/pages/OfflineVideoPage.ets', import.meta.url), 'utf8'), /detail\.videoUrls\[task\.videoIndex\]/ )],
   ['HttpClient 处理 CloudFront 403 JS 挑战：本机求 SHA-256 nonce，mdv Cookie 按域缓存并重试', 'MrdsApp/entry/src/main/ets/net/HttpClient.ets',
     (s) => assert.match(s, /private static isChallenge\(html: string\): boolean/) && assert.match(s, /if \(HttpClient\.isChallenge\(body\)\) \{[\s\S]*?solveChallenge\(body, current\)[\s\S]*?continue;/) && assert.match(s, /private static cookieFor\(url: string\): string/) && assert.match(s, /header\['Cookie'\] = cookie;/) && assert.match(s, /cryptoFramework\.createMd\('SHA256'\)/) && assert.match(s, /for \(let n = 0; n < HttpClient\.CHALLENGE_MAX_NONCE; n\+\+\) \{[\s\S]*?const md: cryptoFramework\.Md = cryptoFramework\.createMd\('SHA256'\);[\s\S]*?md\.updateSync\(input\);[\s\S]*?md\.digestSync\(\);/) && assert.match(s, /HttpClient\.putCookie\(url, n\);/)],
-  ['EntryAbility 在 loadContent 前等待 Store 初始化', 'MrdsApp/entry/src/main/ets/entryability/EntryAbility.ets',
-    (s) => assert.ok(s.indexOf('await Promise.all') >= 0 && s.indexOf('await Promise.all') < s.indexOf("windowStage.loadContent"))],
   ['Store 使用串行写队列并发布 storeReady', 'MrdsApp/entry/src/main/ets/service/Store.ets',
     (s) => assert.match(s, /writeQueue/) && assert.match(s, /storeReady/)],
   ['NetImage 监听 src 变化并实现复用回调', 'MrdsApp/entry/src/main/ets/view/NetImage.ets',
@@ -102,8 +98,6 @@ const checks = [
     (s) => assert.match(s, /\.bindSheet\(\$\$this\.panelOpen, this\.playerSettingsSheet\(\), \{/) && assert.match(s, /preferType: this\.settingsAsSide\(\) \? SheetType\.SIDE : SheetType\.BOTTOM/) && assert.match(s, /height: this\.settingsAsSide\(\) \? SheetSize\.LARGE : SheetSize\.FIT_CONTENT/) && assert.match(s, /width: this\.settingsAsSide\(\) \? 300 : '100%'/) && assert.match(s, /maskColor: Color\.Transparent/) && assert.match(s, /enableOutsideInteractive: false/) && assert.match(fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/view/player/PlayerSettingsSheet.ets', import.meta.url), 'utf8'), /@Prop compact: boolean = false;/) && !s.includes('if (this.panelOpen) {\n          PlayerSettingsSheet({')],
   ['续播迷你条使用非对称 TransitionEffect：进场淡入上移、收起/关闭下滑淡出', 'MrdsApp/entry/src/main/ets/pages/DetailPage.ets',
     (s) => assert.match(s, /private miniBarTransition: TransitionEffect = TransitionEffect\.asymmetric\(/) && assert.match(s, /TransitionEffect\.OPACITY\.animation\(\{ duration: Motion\.duration\(C\.durEnter\), curve: Curve\.EaseOut \}\)[\s\S]*?TransitionEffect\.translate\(\{ y: 24 \}\)/) && assert.match(s, /TransitionEffect\.OPACITY\.animation\(\{ duration: Motion\.duration\(C\.durExit\), curve: Curve\.EaseIn \}\)[\s\S]*?TransitionEffect\.translate\(\{ y: 18 \}\)/) && assert.match(s, /\.hitTestBehavior\(HitTestMode\.Transparent\)\s*\.transition\(this\.miniBarTransition\)/)],
-  ['后台隐私保护：直接上滑进多任务 PAUSED 时启用（排除分屏/自由窗口），HIDDEN 兜底，SHOWN/RESUMED/前台立即关闭系统隐私模式', 'MrdsApp/entry/src/main/ets/entryability/EntryAbility.ets',
-    (s) => assert.match(s, /windowStage\.on\('windowStageLifecycleEvent'/) && assert.match(s, /event === window\.WindowStageLifecycleEventType\.PAUSED[\s\S]*?getWindowStatus\(\)[\s\S]*?status === window\.WindowStatusType\.FLOATING[\s\S]*?status === window\.WindowStatusType\.SPLIT_SCREEN/) && assert.match(s, /AppStorage\.setOrCreate<boolean>\('windowVisible', false\)/) && assert.match(s, /AppStorage\.setOrCreate<boolean>\('appForeground', false\)/) && assert.match(s, /await win\.setWindowPrivacyMode\(enabled\);/) && assert.match(s, /(?:windowStage|stage|this\.privacyStage)\.off\('windowStageLifecycleEvent', this\.stageLifecycleHandler\)/) && assert.match(fs.readFileSync(new URL('../MrdsApp/entry/src/main/module.json5', import.meta.url), 'utf8'), /ohos\.permission\.PRIVACY_WINDOW/) && assert.match(fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/common/PrivacyMask.ets', import.meta.url), 'utf8'), /@StorageProp\('showPrivacyMask'\) showPrivacyMask: boolean = false;/) && assert.match(fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/pages/Index.ets', import.meta.url), 'utf8'), /if \(this\.privacyVersion < SiteConfig\.PRIVACY_VERSION\) \{\s*this\.privacyGate\(\)\s*\}\s*else if \(!this\.ageAccepted\) \{\s*this\.ageGate\(\)\s*\}\s*else \{\s*this\.mainContent\(\)\s*\}/) && assert.match(fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/view/ShortVideoCard.ets', import.meta.url), 'utf8'), /this\.appForeground && this\.windowVisible/)],
   ['页面规则 v8 与线路配置解耦：线路种子与校验归 RouteConfig，ParserConfig 仅保留列表/详情/搜索选择器', 'MrdsApp/entry/src/main/ets/net/HttpClient.ets',
     (s) => {
       const p = JSON.parse(fs.readFileSync(new URL('../parser.json', import.meta.url), 'utf8'));
@@ -121,9 +115,9 @@ const checks = [
       assert.match(routeConfig, /schema:\s*2,[\s\S]*?sequence:\s*0,[\s\S]*?refreshAfterSec:\s*600/);
       assert.match(routeConfig, /private static isValidRoutePools\(routes: RoutePool\[\]\): boolean/);
       assert.match(routeConfig, /private static checkHttpsUrl\(raw: string\): boolean/);
-      assert.match(resolver, /private static async probeTimed\(origin: string\): Promise<TimedCandidate \| null>/);
+      assert.match(resolver, /private static async probeTimed\(origin: string, guard: \(\) => boolean\): Promise<TimedCandidate \| null>/);
       assert.match(resolver, /verified\.sort\(\(a: TimedCandidate, b: TimedCandidate\): number => a\.latencyMs - b\.latencyMs\)/);
-      assert.match(resolver, /private static async emergencyResolve\(\): Promise<EmergencyResult>/);
+      assert.match(resolver, /private static async emergencyResolve\(guard: \(\) => boolean\): Promise<EmergencyResult>/);
       assert.match(resolver, /HOME_WAY: string = 'https:\/\/army\.rdsfxgry\.cc\/ybml\.html'/);
       assert.match(site, /DOMESTIC_LINE: string = 'https:\/\/mrds116\.com'/);
       return assert.match(s, /CHALLENGE_MAX_RETRIES: number = 3;/) && assert.match(s, /challengeRetries >= HttpClient\.CHALLENGE_MAX_RETRIES/);
@@ -416,18 +410,321 @@ const checks = [
     }],
   ['DomainResolver force=true 时即使存在自定义线路也刷新官方候选，返回前仍将 custom 置顶', 'MrdsApp/entry/src/main/ets/service/DomainResolver.ets',
     (s) => {
-      const routes = s.match(/static async routes\(force: boolean = false, ignoreCustom: boolean = false\): Promise<string\[\]> \{[\s\S]*?return cache;\s*\}/);
+      const routes = s.match(/static async routes\(force: boolean = false, ignoreCustom: boolean = false,[\s\S]*?\/\*\* 正常：/);
       assert.ok(routes, '未定位 routes');
       assert.match(routes[0], /const custom: string = ignoreCustom \? '' : DomainResolver\.customRoute\(\);/);
       assert.match(routes[0], /if \(!force && custom\.length > 0\) \{/);
-      assert.match(routes[0], /const cache: string\[\] = await pending;/);
+      assert.match(routes[0], /if \(force\) \{[\s\S]*?DomainResolver\.invalidate\(\);/);
+      assert.match(routes[0], /const task: Promise<DomainResolveOutcome> = DomainResolver\.resolve\(guard\);/);
+      assert.match(routes[0], /const outcome: DomainResolveOutcome = await task;/);
       assert.match(routes[0], /const currentCustom: string = ignoreCustom \? '' : DomainResolver\.customRoute\(\);/);
-      assert.match(routes[0], /return DomainResolver\.dedupe\(\[currentCustom\]\.concat\(cache\)\);/);
+      assert.match(routes[0], /return DomainResolver\.dedupe\(\[currentCustom\]\.concat\(routes\)\);/);
+      assert.match(routes[0], /if \(!guard\(\)\) \{\s*return DomainResolver\.cache\.slice\(0\);\s*\}/);
       assert.match(s, /private static customRoute\(\): string \{[\s\S]*?HttpClient\.originOf\(raw\);/);
       assert.match(s, /if \(Store\.customLine\(\)\.length === 0 && DomainResolver\.labelOf\(Store\.baseUrl\(\)\)\.length === 0\) \{\s*Store\.setBase\(DomainResolver\.bestTarget\)/);
+    }],
+  ['向下兼容 HarmonyOS 6.0(API20)：保留 target26，材质/下载按API能力保护，HDS/亮度读取保留降级', 'MrdsApp/build-profile.json5',
+    (s) => {
+      const sdkField = (name) => {
+        const m = s.match(new RegExp(`${name}\\s*:\\s*(['"])([^'"]+)\\1`));
+        return m ? m[2] : '';
+      };
+      assert.equal(sdkField('targetSdkVersion'), '26.0.0');
+      assert.equal(sdkField('compatibleSdkVersion'), '6.0.0(20)');
+      assert.ok(fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/pages/Index.ets', import.meta.url), 'utf8').includes('MaterialPolicy.isHdsFloatingMaterialSupported()'));
+      assert.ok(fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/pages/Index.ets', import.meta.url), 'utf8').includes('if (this.hdsFloatingSupported)'));
+      assert.ok(fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/common/MaterialPolicy.ets', import.meta.url), 'utf8').includes('ApiCapabilities.isApi26Available()'));
+      assert.ok(fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/common/MaterialPolicy.ets', import.meta.url), 'utf8').includes('deviceInfo.sdkApiVersion >= 23'));
+      assert.ok(fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/service/VideoDownloadService.ets', import.meta.url), 'utf8').includes('deviceInfo.sdkApiVersion >= 26'));
+      assert.ok(fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/pages/PlayerPage.ets', import.meta.url), 'utf8').includes('brightness legacy fallback: follow system until gesture'));
+      return true;
+    }],
+  ['EntryAbility 只做最小预启动并加载页面；业务服务在隐私同意后由 AppRuntime 初始化', 'MrdsApp/entry/src/main/ets/entryability/EntryAbility.ets',
+    (s) => {
+      const runtime = fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/service/AppRuntime.ets', import.meta.url), 'utf8');
+      const consent = fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/service/ConsentStore.ets', import.meta.url), 'utf8');
+      assert.match(s, /await ConsentStore\.init\(this\.context\)/);
+      assert.match(s, /await windowStage\.loadContent\('pages\/Index'\)/);
+      assert.doesNotMatch(s, /ParserConfig\.init|RouteConfig\.init|VideoDownloadService\.init|OfflineService\.init|DomainResolver\.init/);
+      assert.match(runtime, /ConsentStore\.isAccepted\(\)/);
+      assert.match(runtime, /await Promise\.all\(\[/);
+      assert.match(runtime, /ImageLoader\.scheduleStartupMaintenance\(\)/);
+      assert.match(consent, /privacyAcceptedVersion/);
+      assert.match(consent, /AppStorage\.setOrCreate<boolean>\('privacyAccepted', accepted\)/);
+      assert.match(consent, /removePreferencesFromCache/);
+    }],
+  ['后台隐私保护：PAUSED/HIDDEN 开启、SHOWN/RESUMED/前台关闭，保存回调引用并成对注销', 'MrdsApp/entry/src/main/ets/entryability/EntryAbility.ets',
+    (s) => {
+      const index = fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/pages/Index.ets', import.meta.url), 'utf8');
+      assert.match(s, /stage\.on\('windowStageLifecycleEvent', handler\)/);
+      assert.match(s, /event === window\.WindowStageLifecycleEventType\.PAUSED[\s\S]*?getWindowStatus\(\)[\s\S]*?status !== window\.WindowStatusType\.FLOATING[\s\S]*?status !== window\.WindowStatusType\.SPLIT_SCREEN[\s\S]*?AppStorage\.setOrCreate<boolean>\('showPrivacyMask', true\);[\s\S]*?this\.setPrivacyModeSafely\(true, seq\);/) &&
+        assert.match(s, /event === window\.WindowStageLifecycleEventType\.HIDDEN[\s\S]*?AppStorage\.setOrCreate<boolean>\('showPrivacyMask', true\);[\s\S]*?this\.setPrivacyModeSafely\(true, seq\);/) &&
+        assert.match(s, /event === window\.WindowStageLifecycleEventType\.SHOWN \|\|[\s\S]*?WindowStageLifecycleEventType\.RESUMED[\s\S]*?AppStorage\.setOrCreate<boolean>\('showPrivacyMask', false\);[\s\S]*?this\.setPrivacyModeSafely\(false, seq\);/) &&
+        assert.match(s, /await win\.setWindowPrivacyMode\(enabled\);/) &&
+        assert.match(s, /onWindowStageWillDestroy\(windowStage: window\.WindowStage\)/) &&
+        assert.match(s, /stage\.off\('windowStageLifecycleEvent', stageHandler\)/) &&
+        assert.match(s, /win\.off\('avoidAreaChange', handler\)/) &&
+        assert.match(s, /this\.mainWindow = win;[\s\S]*?this\.setPrivacyModeSafely\(true, seq\);/);
+      assert.match(fs.readFileSync(new URL('../MrdsApp/entry/src/main/module.json5', import.meta.url), 'utf8'), /ohos\.permission\.PRIVACY_WINDOW/);
+      assert.match(fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/common/PrivacyMask.ets', import.meta.url), 'utf8'), /@StorageProp\('showPrivacyMask'\) showPrivacyMask: boolean = false;/);
+      assert.match(index, /if \(!this\.privacyAccepted\) \{[\s\S]*?PrivacyGate\([\s\S]*?\} else if \(!this\.businessReady\)[\s\S]*?\} else if \(!this\.ageAccepted\)/);
+    }],
+  ['图片缓存启动与每次写入不再同步扫描整个目录', 'MrdsApp/entry/src/main/ets/service/ImageLoader.ets',
+    (s) => assert.doesNotMatch(s, /listFileSync|statSync|enforceDiskLimit/) &&
+      assert.match(s, /static scheduleStartupMaintenance\(\): void/) &&
+      assert.match(s, /scheduleDiskMaintenance\(\): void/) &&
+      assert.match(s, /await fs\.listFile\(ImageLoader\.diskDir\)/) &&
+      assert.match(s, /await fs\.unlink\(entry\.path\)/)],
+  ['权限清单与隐私政策已移除 GET_NETWORK_INFO', 'MrdsApp/entry/src/main/module.json5',
+    (s) => {
+      const policy = fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/common/PrivacyPolicy.ets', import.meta.url), 'utf8');
+      assert.doesNotMatch(s, /GET_NETWORK_INFO/);
+      assert.doesNotMatch(policy, /GET_NETWORK_INFO/);
+      assert.match(s, /ohos\.permission\.INTERNET/);
+      assert.match(s, /ohos\.permission\.VIBRATE/);
+      assert.match(s, /ohos\.permission\.PRIVACY_WINDOW/);
+    }],
+  ['崩溃订阅处理 null 返回且入口不再注册', 'MrdsApp/entry/src/main/ets/service/AppRuntime.ets',
+    (s) => {
+      const ability = fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/entryability/EntryAbility.ets', import.meta.url), 'utf8');
+      assert.match(s, /hiAppEvent\.addWatcher\(watcher\)/);
+      assert.match(s, /if \(result === null\)/);
+      assert.match(s, /AppRuntime\.crashWatcher = watcher/);
+      assert.doesNotMatch(ability, /hiAppEvent/);
+    }],
+  ['启动日志不输出用户线路地址，旧公开 base 日志已移除', 'MrdsApp/entry/src/main/ets/entryability/EntryAbility.ets',
+    (s) => assert.doesNotMatch(s, /base=%\{public\}s/) &&
+      assert.doesNotMatch(s, /Store\.baseUrl\(\)/) &&
+      assert.match(s, /onWindowStageWillDestroy\(windowStage: window\.WindowStage\)/)],
+  ['隐私门展示共享完整政策并提供同意与拒绝', 'MrdsApp/entry/src/main/ets/view/PrivacyGate.ets',
+    (s) => {
+      const policy = fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/common/PrivacyPolicy.ets', import.meta.url), 'utf8');
+      assert.match(policy, /PRIVACY_POLICY_VERSION/);
+      assert.match(policy, /PRIVACY_POLICY_CHAPTERS/);
+      assert.match(s, /PRIVACY_POLICY_CHAPTERS/);
+      assert.match(s, /我已阅读并同意上述说明/);
+      assert.match(s, /不同意并退出/);
+      assert.doesNotMatch(s, /FeedList|HdsNavigation|ShortVideoTab/);
+    }],
+  ['Index 监听授权变化并在销毁后使旧异步失效', 'MrdsApp/entry/src/main/ets/pages/Index.ets',
+    (s) => {
+      assert.match(s, /@StorageProp\('privacyAccepted'\) @Watch\('onPrivacyAcceptedChanged'\)/);
+      assert.match(s, /aboutToDisappear\(\): void \{[\s\S]*?this\.pageActive = false;[\s\S]*?this\.bootSeq\+\+;/);
+      assert.match(s, /onPrivacyAcceptedChanged\(\): void \{\s*this\.resumeBusinessIfAuthorized\(\);/);
+      assert.match(s, /!this\.pageActive \|\| !ConsentStore\.isAccepted\(\)/);
+      assert.match(s, /if \(AppRuntime\.isReady\(\)\) \{\s*this\.businessReady = true;/);
+      const resume = s.slice(s.indexOf('private resumeBusinessIfAuthorized'), s.indexOf('private async acceptPrivacy'));
+      assert.match(resume, /this\.startBusiness\(\);/);
+      const startBusiness = s.slice(s.indexOf('private async startBusiness'), s.indexOf('private switchTo'));
+      assert.doesNotMatch(startBusiness, /if \(AppRuntime\.isReady\(\)\)/);
+      assert.match(startBusiness, /this\.runtimeStartRequested = true;/);
+    }],
+  ['AppRuntime 业务启动绑定窗口会话并处理首次线路快照变化', 'MrdsApp/entry/src/main/ets/service/AppRuntime.ets',
+    (s) => {
+      assert.match(s, /static beginWindowSession\(context: common\.UIAbilityContext\): number/);
+      assert.match(s, /static completeWindowConsent\(sessionId: number\): void/);
+      assert.match(s, /static endWindowSession\(sessionId: number\): void/);
+      assert.match(s, /sessionConsentReady = false/);
+      assert.match(s, /static onForeground\(\): void/);
+      assert.match(s, /AppRuntime\.refreshRoutesForSession\(sessionId\)/);
+      assert.match(s, /await Store\.init\(context, \(\): boolean => AppRuntime\.isSessionActive\(sessionId\)\)/);
+      assert.match(s, /const routeRefresh: Promise<RouteConfigRefreshResult> = RouteConfig\.refresh\(false\);/);
+      const afterResolverInit = s.slice(s.indexOf('await DomainResolver.init(context);'));
+      assert.ok(afterResolverInit.indexOf('consumeRouteRefresh(routeRefresh, sessionId)') >= 0);
+      assert.match(afterResolverInit, /DomainResolver\.force\(\)/);
+      assert.match(s, /sequence <= AppRuntime\.lastRouteProbeSequence/);
+      assert.match(s, /AppRuntime\.pendingRouteSequence = sequence/);
+      assert.match(s, /if \(!AppRuntime\.isSessionActive\(sessionId\)\) \{\s*return false;\s*\}[\s\S]*?AppRuntime\.ready = true;/);
+    }],
+  ['图片缓存保护限定单次读写路径，并发写入触发补扫', 'MrdsApp/entry/src/main/ets/service/ImageLoader.ets',
+    (s) => {
+      assert.match(s, /diskProtectedPaths: Map<string, number>/);
+      assert.doesNotMatch(s, /diskProtectedPaths\.add\(/);
+      assert.doesNotMatch(s, /diskProtectedPaths\.clear\(/);
+      assert.match(s, /diskMutationSeq\+\+/);
+      assert.match(s, /diskMaintenanceRequested = true/);
+      assert.match(s, /ImageLoader\.protectDiskPath\(path\)/);
+      assert.match(s, /ImageLoader\.releaseDiskPath\(path\)/);
+      assert.match(s, /ImageLoader\.protectDiskPath\(target\)/);
+      assert.match(s, /diskPathTails: Map<string, Promise<void>>/);
+      assert.match(s, /enqueueDiskPath\(entry\.path/);
+      assert.match(s, /mergeScannedTotal\(total, scannedSizes, scanStartSeq\)/);
+      assert.match(s, /finishDiskMaintenance\(finalTotal\)/);
+      assert.match(s, /diskPathMutationSeq: Map<string, number>/);
+      assert.match(s, /diskPathMutationBytes: Map<string, number>/);
+      assert.match(s, /diskPathMutationBytes\.set\(protectedPath, bytes\)/);
+      assert.match(s, /private static scheduleDiskSweep\(protectedPath: string\): void/);
+      assert.match(s, /private static async runDiskSweep\(protectedPath: string\): Promise<void>/);
+      assert.match(s, /diskPathMutationSeq\.clear\(\)/);
+    }],
+  ['VideoDownloadService.init 在管理器异步创建后再次校验会话', 'MrdsApp/entry/src/main/ets/service/VideoDownloadService.ets',
+    (s) => {
+      assert.match(s, /static async init\(ctx: common\.UIAbilityContext, isActive: \(\) => boolean/);
+      const afterCreate = s.slice(s.indexOf('await media.createAVDownloaderManager();'));
+      assert.match(afterCreate, /if \(!isActive\(\) \|\| token !== VideoDownloadService\.activeInitToken\)/);
+      assert.match(afterCreate, /VideoDownloadService\.manager = mgr/);
+      assert.match(afterCreate, /return true;/);
+    }],
+  ['线路解析在等待旧任务、探测和应急发布页前均校验会话', 'MrdsApp/entry/src/main/ets/service/DomainResolver.ets',
+    (s) => {
+      assert.match(s, /static setSessionGuard\(guard: \(\) => boolean\): void/);
+      assert.match(s, /static async force\(isActive\?: \(\) => boolean\): Promise<string>/);
+      assert.match(s, /DomainResolver\.probePools\(RouteConfig\.routes\(\), guard\)/);
+      assert.match(s, /DomainResolver\.emergencyResolve\(guard\)/);
+      assert.match(s, /probeTimed\(origin: string, guard: \(\) => boolean\)/);
+      assert.match(s, /discoverEntry\(role: string, label: string, entry: string, guard: \(\) => boolean\)/);
+      assert.match(s, /if \(!guard\(\)\) \{\s*return new DomainResolveOutcome\(DomainResolver\.cache\.slice\(0\), false, true\);/);
+      assert.match(s, /private static resolveEpoch: number = 0;/);
+      assert.match(s, /const epoch: number = \+\+DomainResolver\.resolveEpoch;/);
+    }],
+  ['离线队列在每张图片与重试前校验授权，失效时暂停而非取消', 'MrdsApp/entry/src/main/ets/service/OfflineService.ets',
+    (s) => {
+      assert.match(s, /static setAuthorizationGuard\(guard: \(\) => boolean\): void/);
+      assert.match(s, /if \(!OfflineService\.isAuthorized\(\)\)/);
+      assert.match(s, /pauseForAuthorization\(job\)/);
+      assert.match(s, /job\.status = 'queued';/);
+      assert.match(s, /ImageLoader\.saveTo\(images\[i\], file, \(\): boolean => OfflineService\.isAuthorized\(\)\)/);
+    }],
+  ['Store.init 返回成功状态，完整读取后才提交并发布', 'MrdsApp/entry/src/main/ets/service/Store.ets',
+    (s) => {
+      assert.match(s, /static async init\(context: common\.UIAbilityContext, isActive: \(\) => boolean = \(\): boolean => true\): Promise<boolean>/);
+      assert.match(s, /成功后才统一替换内存/);
+      assert.match(s, /success && isActive\(\)/);
+      assert.match(s, /console\.error\('Store\.init failed'\);\s*return false;/);
+    }],
+  ['AppRuntime 传播 Store 失败并处理线路 activeBase 与全局授权守卫', 'MrdsApp/entry/src/main/ets/service/AppRuntime.ets',
+    (s) => {
+      assert.match(s, /const storeOk: boolean = await Store\.init\(context, \(\): boolean => AppRuntime\.isSessionActive\(sessionId\)\);/);
+      assert.match(s, /if \(!storeOk \|\| !AppRuntime\.isSessionActive\(sessionId\)\)/);
+      assert.match(s, /const windowGuard: \(\) => boolean = \(\): boolean => AppRuntime\.isSessionAuthorized\(sessionId\);/);
+      assert.match(s, /DomainResolver\.setSessionGuard\(windowGuard\)/);
+      assert.match(s, /OfflineService\.setAuthorizationGuard\(windowGuard\)/);
+      assert.match(s, /HttpClient\.setSessionGuard\(windowGuard\)/);
+      assert.match(s, /SiteService\.setSessionGuard\(windowGuard\)/);
+      assert.match(s, /VideoDownloadService\.setAuthorizationGuard\(windowGuard\)/);
+      assert.match(s, /ImageLoader\.setSessionGuard\(windowGuard\)/);
+      assert.match(s, /UpdateService\.setSessionGuard\(windowGuard\)/);
+      assert.match(s, /DomainResolver\.force\(\(\): boolean => AppRuntime\.isSessionAuthorized\(sessionId\)\)/);
+      assert.match(s, /SiteService\.resetActive\(\)/);
+    }],
+  ['HttpClient 在重试、跳转、网关页与缓存发布前校验会话，授权失效抛出中止异常', 'MrdsApp/entry/src/main/ets/net/HttpClient.ets',
+    (s) => {
+      assert.match(s, /export class HttpAbortedError extends Error/);
+      assert.match(s, /static setSessionGuard\(guard: \(\) => boolean\): void/);
+      assert.match(s, /await HttpClient\.once\(current, ref, connectTimeout, readTimeout, extraHeaders, budget, guard\);\s*if \(!guard\(\)\) \{\s*throw new HttpAbortedError\(\);/);
+      assert.match(s, /if \(HttpClient\.isAborted\(e as Error\) \|\| !guard\(\)\) \{\s*throw new HttpAbortedError\(\);/);
+      assert.match(s, /await HttpClient\.sleep\(150 \+ hop \* 220\);\s*if \(!guard\(\)\) \{\s*throw new HttpAbortedError\(\);/);
+      assert.match(s, /await HttpClient\.fetchPageBudget\(url, referer, budgetMs, headers, guard\) :\s*await HttpClient\.fetchPage\(url, referer, headers, guard\)/);
+      assert.match(s, /await HttpCache\.write\(cacheKey, r\.html, r\.etag, r\.lastModified, r\.url\);\s*if \(!guard\(\)\) \{\s*throw new HttpAbortedError\(\);\s*\}/);
+    }],
+  ['SiteService 每次线路回退请求与 activeBase 发布前校验会话，失效立即中止', 'MrdsApp/entry/src/main/ets/service/SiteService.ets',
+    (s) => {
+      assert.match(s, /static setSessionGuard\(guard: \(\) => boolean\): void/);
+      assert.match(s, /for \(let i = 0; i < seeds\.length; i\+\+\) \{\s*if \(!guard\(\)\) \{\s*throw new HttpAbortedError\(\);/);
+      assert.match(s, /if \(!guard\(\)\) \{\s*throw new HttpAbortedError\(\);\s*\}\s*if \(session === SiteService\.session && origin !== SiteService\.activeBase\)/);
+      assert.match(s, /if \(\(e as Error\)\.name === 'HttpAbortedError' \|\| !guard\(\)\) \{\s*throw new HttpAbortedError\(\);/);
+      assert.match(s, /SiteService\.request\(path, requireContent, allowCacheFallback, true, guard\)/);
+    }],
+  ['设置页与信息流仅在 force applied 且页面仍然存活时继续业务请求', 'MrdsApp/entry/src/main/ets/pages/SettingsPage.ets',
+    (s) => {
+      const feed = fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/view/FeedList.ets', import.meta.url), 'utf8');
+      assert.match(s, /private pageActive: boolean = true;/);
+      assert.match(s, /aboutToDisappear\(\): void \{\s*this\.pageActive = false;\s*\}/);
+      assert.match(s, /DomainResolver\.force\(\(\): boolean => this\.pageActive\)\.then\(\(status: string\): void => \{[\s\S]*?if \(status === 'applied'\) \{\s*this\.probeAll\(\);/);
+      assert.match(feed, /private pageActive: boolean = true;/);
+      assert.match(feed, /aboutToDisappear\(\): void \{\s*this\.pageActive = false;\s*\}/);
+      assert.match(feed, /if \(!this\.pageActive \|\| status !== 'applied'\) \{\s*return;\s*\}\s*this\.fetchNext\(this\.seq, this\.items\.length === 0\);/);
+    }],
+  ['ImageLoader saveTo/download 在磁盘读取后与每次内部重试前校验授权', 'MrdsApp/entry/src/main/ets/service/ImageLoader.ets',
+    (s) => {
+      const save = s.slice(s.indexOf('static async saveTo'), s.indexOf('static async loadLocal'));
+      const download = s.slice(s.indexOf('private static async download('), s.indexOf('private static sleep('));
+      assert.match(save, /isActive\?: \(\) => boolean/);
+      assert.match(save, /const guard: \(\) => boolean = ImageLoader\.resolveGuard\(isActive\);/);
+      assert.match(save, /await ImageLoader\.readDisk\(url\);\s*if \(!guard\(\)\) \{\s*return false;\s*\}/);
+      assert.match(save, /await ImageLoader\.download\(url, guard\)/);
+      assert.match(download, /const guard: \(\) => boolean = isActive !== undefined \? isActive : ImageLoader\.sessionGuard;/);
+      assert.match(download, /for \(let attempt = 0; attempt < 3; attempt\+\+\) \{\s*if \(!guard\(\)\) \{\s*return undefined;\s*\}/);
+      assert.match(download, /await req\.request\(url, opts\);\s*if \(!guard\(\)\) \{\s*return undefined;\s*\}/);
+      assert.match(download, /await ImageLoader\.sleep\(150 \+ attempt \* 250\);\s*if \(!guard\(\)\) \{\s*return undefined;\s*\}/);
+    }],
+  ['VideoDownload 视频队列在每轮调度前校验授权并用初始化代次隔离旧管理器回滚', 'MrdsApp/entry/src/main/ets/service/VideoDownloadService.ets',
+    (s) => {
+      assert.match(s, /private static authorizationGuard: \(\) => boolean/);
+      assert.match(s, /static resumeQueue\(\): void/);
+      assert.match(s, /private static pump\(\): void \{\s*if \(VideoDownloadService\.batchPaused \|\| !VideoDownloadService\.isReady\(\) \|\|\s*VideoDownloadService\.manager === null \|\| !VideoDownloadService\.isAuthorized\(\)\)/);
+      assert.match(s, /token !== VideoDownloadService\.activeInitToken/);
+      assert.match(s, /const currentAttempt: boolean = token === VideoDownloadService\.activeInitToken;/);
+      assert.match(s, /const ownsManager: boolean = VideoDownloadService\.manager === null \|\|/);
+    }],
+  ['AppRuntime 待处理线路快照只在业务 ready 后串行消费且只保留最高序号', 'MrdsApp/entry/src/main/ets/service/AppRuntime.ets',
+    (s) => {
+      const flush = s.match(/private static flushPendingRouteProbe\(sessionId: number\): void \{[\s\S]*?\n  \}/);
+      assert.ok(flush, '未定位 flushPendingRouteProbe');
+      assert.match(flush[0], /if \(!AppRuntime\.ready \|\| AppRuntime\.inFlightRouteSequence !== 0\)/);
+      assert.match(s, /if \(!AppRuntime\.ready \|\| !AppRuntime\.isSessionAuthorized\(sessionId\) \|\|\s*AppRuntime\.inFlightRouteSequence !== 0\) \{\s*AppRuntime\.queuePendingRoute\(sequence\);/);
+      assert.match(s, /AppRuntime\.flushPendingRouteProbe\(AppRuntime\.activeSessionId\);\s*\}\)\.catch/);
+      assert.match(s, /HttpClient\.setSessionGuard\(/);
+      assert.match(s, /SiteService\.setSessionGuard\(/);
+      assert.match(s, /VideoDownloadService\.setAuthorizationGuard\(/);
+      assert.match(s, /VideoDownloadService\.resumeQueue\(\);/);
+    }],
+  ['普通图片加载统一会话授权，按窗口代次隔离 in-flight 并在读盘后复核', 'MrdsApp/entry/src/main/ets/service/ImageLoader.ets',
+    (s) => {
+      assert.match(s, /private static sessionGuard: \(\) => boolean = \(\): boolean => true;/);
+      assert.match(s, /private static sessionEpoch: number = 0;/);
+      assert.match(s, /static setSessionGuard\(guard: \(\) => boolean\): void \{[\s\S]*?ImageLoader\.inflight\.clear\(\);/);
+      assert.match(s, /static async load\(url: string, targetWidth: number,\s*isActive\?: \(\) => boolean\)/);
+      assert.match(s, /const runningKey: string = ImageLoader\.sessionEpoch\.toString\(\) \+ '\|' \+ key;/);
+      assert.match(s, /ImageLoader\.loadInternal\(url, targetWidth, key, guard\)/);
+      const internal = s.slice(s.indexOf('private static async loadInternal('), s.indexOf('private static async normalize('));
+      assert.match(internal, /await ImageLoader\.readDisk\(url\);\s*if \(!guard\(\)\) \{\s*return undefined;\s*\}/);
+      assert.match(internal, /await ImageLoader\.download\(url, guard\)/);
+    }],
+  ['视频任务加载与恢复使用独立快照，校验通过后才提交全局并持久化', 'MrdsApp/entry/src/main/ets/service/VideoDownloadService.ets',
+    (s) => {
+      assert.match(s, /class DownloadRestoreResult/);
+      assert.match(s, /private static async load\(isActive: \(\) => boolean,\s*token: number\): Promise<VideoDownload\[\] \| null>/);
+      assert.match(s, /const loadedTasks: VideoDownload\[\] \| null = await VideoDownloadService\.load\(isActive, token\);/);
+      assert.match(s, /const restored: DownloadRestoreResult \| null =\s*await VideoDownloadService\.recover\(loadedTasks, mgr, isActive, token\);/);
+      assert.match(s, /VideoDownloadService\.tasks = restored\.tasks;/);
+      const recover = s.slice(s.indexOf('private static async recover('), s.indexOf('private static refreshLegacyKey('));
+      assert.doesNotMatch(recover, /VideoDownloadService\.tasks\.splice|VideoDownloadService\.persist\(|startFinish\(/);
+      assert.match(recover, /if \(!valid\(\)\) \{\s*return null;\s*\}/);
+    }],
+  ['更新检查在 RCP 首次请求、HTTP 回退和实际发送前校验会话与页面 guard', 'MrdsApp/entry/src/main/ets/service/UpdateService.ets',
+    (s) => {
+      const about = fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/pages/AboutPage.ets', import.meta.url), 'utf8');
+      assert.match(s, /static setSessionGuard\(guard: \(\) => boolean\): void/);
+      assert.match(s, /static async latest\(proxy\?: UpdateProxy, isActive\?: \(\) => boolean\)/);
+      assert.match(s, /static async viaRcp\(isActive: \(\) => boolean\)/);
+      assert.match(s, /static async viaHttp\(proxy: UpdateProxy, isActive: \(\) => boolean\)/);
+      assert.match(s, /const response = await session\.fetch\(new rcp\.Request\(RELEASE_API, 'GET', UpdateService\.headers\(\)\)\);\s*if \(!isActive\(\)\)/);
+      assert.match(s, /const response: http\.HttpResponse = await request\.request\(RELEASE_API, options\);\s*if \(!isActive\(\)\)/);
+      assert.match(s, /viaRcp\(guard\)[\s\S]*?if \(!guard\(\)\) \{\s*throw UpdateService\.aborted\(\);\s*\}[\s\S]*?viaHttp\(useProxy, guard\)/);
+      assert.match(s, /static async check\(proxy\?: UpdateProxy, isActive\?: \(\) => boolean\)/);
+      assert.match(about, /UpdateService\.check\(proxy, \(\): boolean => !this\.disposed\)/);
+    }],
+  ['年龄确认写入失败被捕获并显示重试提示，保存期间禁止重复提交', 'MrdsApp/entry/src/main/ets/pages/Index.ets',
+    (s) => {
+      assert.match(s, /@State ageSaving: boolean = false;/);
+      assert.match(s, /@State ageError: string = '';/);
+      const confirm = s.match(/private async confirmAge\(\): Promise<void> \{[\s\S]*?\n  \}/);
+      assert.ok(confirm, '未定位 confirmAge');
+      assert.match(confirm[0], /if \(this\.ageSaving\) \{\s*return;\s*\}/);
+      assert.match(confirm[0], /try \{\s*await Store\.setAgeAccepted\(\);\s*\} catch \(e\) \{[\s\S]*?this\.ageError = /);
+      assert.match(confirm[0], /finally \{\s*this\.ageSaving = false;\s*\}/);
+      assert.match(s, /\.enabled\(!this\.ageSaving\)/);
+      assert.match(s, /onClick\(\(\) => \{\s*this\.confirmAge\(\);/);
+    }],
+  ['业务 Store 的旧数字版本与 ConsentStore 字符串政策版本分键存储', 'MrdsApp/entry/src/main/ets/service/Store.ets',
+    (s) => {
+      assert.match(s, /AppStorage\.setOrCreate<number>\('legacyPrivacyAcceptedVersion', privacyVersion\);/);
+      assert.doesNotMatch(s, /AppStorage\.setOrCreate<number>\('privacyAcceptedVersion'/);
+      assert.match(s, /static privacyAcceptedVersion\(\): number \{\s*return AppStorage\.get<number>\('legacyPrivacyAcceptedVersion'\) \?\? 0;/);
+      assert.match(s, /AppStorage\.setOrCreate<number>\('legacyPrivacyAcceptedVersion', version\);/);
     }]
 ];
-
 let failed = 0;
 for (const [name, file, check] of checks) {
   try {

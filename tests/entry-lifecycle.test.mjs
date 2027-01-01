@@ -191,7 +191,11 @@ function loadAbility(options = {}) {
     trim: [],
     logs: [],
     storeInitCalls: 0,
-    storeInitQueue: options.storeInitQueue ? [...options.storeInitQueue] : []
+    storeInitQueue: options.storeInitQueue ? [...options.storeInitQueue] : [],
+    beginCalls: 0,
+    consentCalls: 0,
+    endCalls: 0,
+    foregroundCalls: 0
   };
   class MockUIAbility {
     constructor() {
@@ -235,10 +239,6 @@ function loadAbility(options = {}) {
         markLaunchStart() {
         },
         init: async () => {
-          state.storeInitCalls++;
-          if (state.storeInitQueue.length > 0) {
-            await state.storeInitQueue.shift();
-          }
         },
         flush() {
         },
@@ -291,7 +291,59 @@ function loadAbility(options = {}) {
         }
       }
     },
-    '../service/AppRuntime': { AppRuntime: { isStarted: () => state.started } }
+    '../common/ApiCapabilities': {
+      ApiCapabilities: { isApi24Available: () => true }
+    },
+    '../common/MemoryPolicy': {
+      MemoryCacheAction: { TRIM_16MB: 'trim_16mb', TRIM_8MB: 'trim_8mb', RELEASE_ALL: 'release_all' },
+      MemoryPolicy: {
+        decide(level) {
+          if (level === 2) {
+            return 'release_all';
+          }
+          if (level === 5) {
+            return 'trim_8mb';
+          }
+          if (level === 6) {
+            return 'release_all';
+          }
+          return 'trim_16mb';
+        }
+      }
+    },
+    '../service/ConsentStore': {
+      ConsentStore: {
+        init: async () => {
+          state.storeInitCalls++;
+          if (state.storeInitQueue.length > 0) {
+            await state.storeInitQueue.shift();
+          }
+        }
+      }
+    },
+    '../service/AppRuntime': {
+      AppRuntime: {
+        isStarted: () => state.started,
+        beginWindowSession() {
+          state.beginCalls++;
+          return state.beginCalls;
+        },
+        completeWindowConsent() {
+          state.consentCalls++;
+        },
+        endWindowSession() {
+          state.endCalls++;
+        },
+        onForeground() {
+          state.foregroundCalls++;
+          if (!state.started) {
+            return;
+          }
+          state.refreshCalls++;
+          state.forceCalls++;
+        }
+      }
+    }
   };
   const context = {
     exports: {},
@@ -332,16 +384,18 @@ function createAbility(options = {}) {
   return { ...harness, ability, win, stage };
 }
 
-test('stage creation publishes foreground/window defaults and loads the page after store init', async () => {
+test('stage creation publishes foreground/window defaults and loads the page after consent store init', async () => {
   const { appStorage, stage, state } = createAbility();
   await flush();
   assert.equal(appStorage.get('appForeground'), true);
   assert.equal(appStorage.get('windowVisible'), true);
   assert.equal(appStorage.get('showPrivacyMask'), false);
-  assert.equal(appStorage.get('storeReady'), true);
+  assert.equal(appStorage.get('storeReady'), undefined);
   assert.deepEqual(Array.from(stage.loaded), ['pages/Index']);
   assert.equal(stage.listeners.has('windowStageLifecycleEvent'), true);
-  assert.equal(state.watchers.length, 1);
+  assert.equal(state.watchers.length, 0);
+  assert.equal(state.beginCalls, 1);
+  assert.equal(state.consentCalls, 1);
 });
 
 test('PAUSED full-screen hides playback and turns the privacy mask on', async () => {
@@ -532,7 +586,7 @@ test('an old stage finishing store init later cannot load into the window after 
 test('startup logs stay sanitized and never include the configured base URL', async () => {
   const { state } = createAbility();
   await flush();
-  assert.equal(state.logs.some((line) => line.includes('store ready')), true);
+  assert.equal(state.logs.some((line) => line.includes('onCreate')), true);
   assert.equal(state.logs.some((line) => line.includes('base.example') || line.includes('base=')), false);
 });
 
