@@ -297,20 +297,14 @@ export struct AboutPage {
     GlassPanel({ radius: 26 }) {
       Column() {
         Row({ space: 16 }) {
-          Stack({ alignContent: Alignment.Center }) {
-            Text('赛')
-              .fontSize(C.fsMasthead)
-              .fontWeight(800)
-              .letterSpacing(-1.1)
-              .fontColor(C.onFlame)
-              .maxLines(2)
-          }
-          .width(72)
-          .height(72)
-          .backgroundColor(C.flame)
-          .border({ width: 1, color: Light.specLine })
-          .borderRadius(22)
-          .shadow({ radius: 20, color: 'Light.flameShadow', offsetX: 0, offsetY: 7 })
+          Image($r('app.media.startIcon'))
+            .width(72)
+            .height(72)
+            .objectFit(ImageFit.Contain)
+            .border({ width: 1, color: Light.specLine })
+            .borderRadius(C.radiusXL)
+            .shadow({ radius: 20, color: Light.flameShadow, offsetX: 0, offsetY: 7 })
+            .accessibilityLevel('no')
 
           Column({ space: 4 }) {
             Text('每日大赛')

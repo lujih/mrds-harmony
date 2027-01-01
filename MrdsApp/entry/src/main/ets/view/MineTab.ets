@@ -325,21 +325,14 @@ export struct MineTab {
     GlassPanel({ radius: 26 }) {
       Column() {
         Row({ space: 14 }) {
-          // monogram squircle：朱砂实心 + 墨色字，带同色柔影，是这张卡的光源
-          Stack({ alignContent: Alignment.Center }) {
-            Text('赛')
-              .fontSize(C.fsDisplay)
-              .fontWeight(800)
-              .letterSpacing(-0.9)
-              .fontColor(C.onFlame)
-              .maxLines(1)
-          }
-          .width(60)
-          .height(60)
-          .backgroundColor(C.flame)
-          .border({ width: 1, color: Light.specLine })
-          .borderRadius(18)
-          .shadow({ radius: 18, color: Light.flameShadow, offsetX: 0, offsetY: 6 })
+          Image($r('app.media.startIcon'))
+            .width(60)
+            .height(60)
+            .objectFit(ImageFit.Contain)
+            .border({ width: 1, color: Light.specLine })
+            .borderRadius(C.radiusL)
+            .shadow({ radius: 18, color: Light.flameShadow, offsetX: 0, offsetY: 6 })
+            .accessibilityLevel('no')
 
           Column({ space: 4 }) {
             Text('每日大赛')
