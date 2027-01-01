@@ -8,6 +8,7 @@ import { CommentService } from '../service/CommentService';
 import { Feedback } from '../service/Feedback';
 import { Nav } from '../service/Nav';
 import { Store } from '../service/Store';
+import { SiteService } from '../service/SiteService';
 import { PlayerEngine, PlayerPhase } from '../player/PlayerEngine';
 import { NetImage } from './NetImage';
 import { SymIcon } from './SymIcon';
@@ -148,6 +149,10 @@ export struct ShortVideoCard {
   private surfaceController: ShortVideoSurfaceController = new ShortVideoSurfaceController();
   private disposed: boolean = false;
   private autoRetried: boolean = false;
+  /** 在线地址失效（常见为时效签名过期）后重新解析最新地址并重试一次的状态。 */
+  private urlRefreshing: boolean = false;
+  private urlRefreshed: boolean = false;
+  private activeVideoUrl: string = '';
   private heartTimer: number = -1;
   private heartSeq: number = 0;
   private commentSeq: number = 0;
@@ -187,8 +192,9 @@ export struct ShortVideoCard {
     // 注：HarmonyOS 7 上 FIT_CROP 对竖屏 surface 的横屏片源会裁成方形，不采用。
     this.engine.setScaleByIndex(0);
     this.engine.setVolume(this.muted ? 0 : 1);
+    this.activeVideoUrl = this.videoUrl;
     // 预加载：仅创建 AVPlayer 并进入 prepared，等待成为当前项后再起播
-    this.engine.start(this.videoUrl, 0, '', false);
+    this.engine.start(this.activeVideoUrl, 0, '', false);
   }
 
   aboutToDisappear(): void {
@@ -226,6 +232,7 @@ export struct ShortVideoCard {
       if (nextPhase === PlayerPhase.PLAYING) {
         this.started = true;
         this.autoRetried = false;
+        this.urlRefreshed = false;
       }
     }
     const pos: number = e.getPositionMs();
@@ -251,6 +258,9 @@ export struct ShortVideoCard {
       this.videoAspectH = vh;
     }
     if (phaseChanged) {
+      if (nextPhase === PlayerPhase.ERROR) {
+        this.refreshExpiredUrl();
+      }
       this.applyPlaybackState();
     }
   }
@@ -327,6 +337,34 @@ export struct ShortVideoCard {
     }
     this.errorMessage = '';
     e.retry();
+  }
+
+  /**
+   * 在线视频地址带时效签名，长时间预加载/停留后可能过期导致播放失败。
+   * 失败时重新从详情页解析一次最新地址：拿到不同地址则用新地址重试；最多自动尝试一次，避免死循环。
+   */
+  private refreshExpiredUrl(): void {
+    if (this.disposed || this.urlRefreshing || this.urlRefreshed || this.itemUrl.length === 0) {
+      return;
+    }
+    this.urlRefreshing = true;
+    this.urlRefreshed = true;
+    SiteService.loadVideoUrls(this.itemUrl).then((urls: string[]): void => {
+      this.urlRefreshing = false;
+      if (this.disposed || urls.length === 0) {
+        return;
+      }
+      const next: string = urls[0];
+      const e: PlayerEngine | null = this.engine;
+      if (next.length === 0 || e === null || next === this.activeVideoUrl) {
+        return;
+      }
+      this.activeVideoUrl = next;
+      this.errorMessage = '';
+      e.retryWithUrl(next);
+    }).catch((): void => {
+      this.urlRefreshing = false;
+    });
   }
 
   // ---------------------------------------------------------------------------

@@ -5,6 +5,7 @@ import { common } from '@kit.AbilityKit';
 import { deviceInfo } from '@kit.BasicServicesKit';
 import { PlayerParams } from '../model/Nav';
 import { Store } from '../service/Store';
+import { SiteService } from '../service/SiteService';
 import { C } from '../common/Theme';
 import { SymIcon } from '../view/SymIcon';
 import { PlayerEngine, PlayerPhase } from '../player/PlayerEngine';
@@ -120,6 +121,11 @@ export struct PlayerPage {
   private resumeId: string = '';
   private startMs: number = 0;
   private disposed: boolean = false;
+  /** 在线地址时效签名过期时，用于重新解析最新视频地址的帖子页 URL 与视频序号。 */
+  private pageUrl: string = '';
+  private videoIndex: number = 0;
+  private onlineUrlRefreshing: boolean = false;
+  private onlineUrlRefreshed: boolean = false;
 
   private win: window.Window | null = null;
   private windowReady: Promise<void> = Promise.resolve();
@@ -190,6 +196,8 @@ export struct PlayerPage {
       this.itemId = params.id ?? '';
       this.resumeId = params.resumeId !== undefined && params.resumeId.length > 0 ? params.resumeId : this.itemId;
       this.startMs = params.startMs ?? 0;
+      this.pageUrl = params.pageUrl ?? '';
+      this.videoIndex = params.videoIndex ?? 0;
     }
     this.surfaceController.surfaceCreated = (surfaceId: string): void => {
       this.engine?.attachSurface(surfaceId);
@@ -324,6 +332,7 @@ export struct PlayerPage {
       this.isScrubbing = false;
       this.sliderDragging = false;
       this.engine?.setScrubbing(false);
+      this.refreshOnlineUrlOnce();
       return;
     }
     if (next === PlayerPhase.ENDED) {
@@ -349,6 +358,7 @@ export struct PlayerPage {
       return;
     }
     if (next === PlayerPhase.PLAYING) {
+      this.onlineUrlRefreshed = false;
       this.scheduleHide();
     } else if (next === PlayerPhase.LOADING) {
       this.clearHideTimer();
@@ -809,6 +819,38 @@ export struct PlayerPage {
     }
     this.controlsVisible = true;
     this.engine.retry();
+  }
+
+  /**
+   * 在线播放失败（常见为 m3u8 时效签名过期）时，重新请求详情页取最新视频地址并以新地址重试一次。
+   * 离线播放或拿不到新地址时保持原来的错误态，不自动循环重试。
+   */
+  private refreshOnlineUrlOnce(): void {
+    if (this.disposed || this.videoDir.length > 0 || this.pageUrl.length === 0 ||
+      this.onlineUrlRefreshing || this.onlineUrlRefreshed) {
+      return;
+    }
+    this.onlineUrlRefreshing = true;
+    this.onlineUrlRefreshed = true;
+    SiteService.loadVideoUrls(this.pageUrl).then((urls: string[]): void => {
+      this.onlineUrlRefreshing = false;
+      if (this.disposed || urls.length === 0) {
+        return;
+      }
+      let next: string = urls[0];
+      if (this.videoIndex >= 0 && this.videoIndex < urls.length) {
+        next = urls[this.videoIndex];
+      }
+      const e: PlayerEngine | null = this.engine;
+      if (next.length === 0 || e === null || next === this.url) {
+        return;
+      }
+      this.url = next;
+      this.errorMessage = '';
+      e.retryWithUrl(next);
+    }).catch((): void => {
+      this.onlineUrlRefreshing = false;
+    });
   }
 
   private toggleLock(): void {

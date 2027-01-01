@@ -332,7 +332,7 @@ const checks = [
       assert.match(s, /return this\.mainTabIndex === 2 && this\.mainNavBarVisible;/)],
   ['短视频卡片：静默预加载、仅当前项循环播放、按片源比例自适应播放面', 'MrdsApp/entry/src/main/ets/view/ShortVideoCard.ets',
     (s) => assert.match(s, /this\.engine\.setLoop\(true\);/) &&
-      assert.match(s, /this\.engine\.start\(this\.videoUrl, 0, '', false\);/) &&
+      assert.match(s, /this\.engine\.start\(this\.activeVideoUrl, 0, '', false\);/) &&
       assert.match(s, /this\.index === this\.curIndex && this\.active/) &&
       assert.match(s, /private applyPlaybackState\(\): void/) &&
       assert.match(s, /this\.engine\.setScaleByIndex\(0\);/) &&

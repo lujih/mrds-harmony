@@ -296,6 +296,8 @@ export struct DetailPage {
     params.url = videoDir.length > 0 ? '' : online;
     params.title = this.detail.title.length > 0 ? this.detail.title : this.fallbackTitle;
     params.id = this.itemId;
+    params.pageUrl = this.url;
+    params.videoIndex = this.activeVideo;
     params.resumeId = this.resumeKeyOf(this.activeVideo);
     params.startMs = this.inlineStartMs();
     Nav.push('player', params);

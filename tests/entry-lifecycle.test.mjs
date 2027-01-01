@@ -415,9 +415,14 @@ test('onBackground/onForeground flip appForeground and only refresh routes after
   await flush();
   before.ability.onBackground();
   assert.equal(before.appStorage.get('appForeground'), false);
+  assert.equal(before.appStorage.get('windowVisible'), false);
+  // 模拟部分设备只回调 onForeground、未补发 window SHOWN/RESUMED 且残留遮罩：前台必须自愈可见性。
+  before.appStorage.setOrCreate('showPrivacyMask', true);
   before.ability.onForeground();
   await flush();
   assert.equal(before.appStorage.get('appForeground'), true);
+  assert.equal(before.appStorage.get('windowVisible'), true);
+  assert.equal(before.appStorage.get('showPrivacyMask'), false);
   assert.equal(before.state.refreshCalls, 0);
 
   const after = createAbility({ started: true });

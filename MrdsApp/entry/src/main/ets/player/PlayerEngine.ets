@@ -1221,6 +1221,16 @@ export class PlayerEngine {
     }
   }
 
+  /** 在线地址失效（如时效签名过期）时改用新地址重试，保留可恢复的播放位置。 */
+  retryWithUrl(url: string): void {
+    if (this.disposed || url.length === 0) {
+      return;
+    }
+    this.url = url;
+    this.videoDir = '';
+    this.retry();
+  }
+
   private recreatePlayer(old: media.AVPlayer): void {
     if (this.disposed || this.player !== old) {
       return;

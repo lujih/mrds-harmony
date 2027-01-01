@@ -19,6 +19,8 @@ const privacy = read('MrdsApp/entry/src/main/ets/pages/PrivacyPage.ets');
 const download = read('MrdsApp/entry/src/main/ets/service/VideoDownloadService.ets');
 const offline = read('MrdsApp/entry/src/main/ets/pages/OfflineVideoPage.ets');
 const card = read('MrdsApp/entry/src/main/ets/view/ShortVideoCard.ets');
+const engine = read('MrdsApp/entry/src/main/ets/player/PlayerEngine.ets');
+const navModel = read('MrdsApp/entry/src/main/ets/model/Nav.ets');
 const http = read('MrdsApp/entry/src/main/ets/net/HttpClient.ets');
 const image = read('MrdsApp/entry/src/main/ets/service/ImageLoader.ets');
 const player = read('MrdsApp/entry/src/main/ets/pages/PlayerPage.ets');
@@ -120,6 +122,16 @@ const disappearAt = player.indexOf('aboutToDisappear(): void {');
 const syncAt = player.indexOf('private syncFromEngine', disappearAt);
 assert.ok(disappearAt >= 0 && syncAt > disappearAt);
 assert.ok(!player.slice(disappearAt, syncAt).includes('panelOpen = false'));
+
+// 在线播放韧性：前台自愈窗口可见性；时效签名地址失败后重新解析最新视频地址并重试一次。
+assert.match(ability, /onBackground\(\): void \{[\s\S]*?AppStorage\.setOrCreate<boolean>\('windowVisible', false\)/);
+assert.match(ability, /onForeground\(\): void \{[\s\S]*?AppStorage\.setOrCreate<boolean>\('windowVisible', true\);[\s\S]*?AppStorage\.setOrCreate<boolean>\('showPrivacyMask', false\)/);
+assert.match(engine, /retryWithUrl\(url: string\): void \{[\s\S]*?this\.url = url;[\s\S]*?this\.retry\(\);/);
+assert.match(card, /private refreshExpiredUrl\(\): void \{[\s\S]*?SiteService\.loadVideoUrls\(this\.itemUrl\)[\s\S]*?e\.retryWithUrl\(next\);/);
+assert.match(card, /if \(nextPhase === PlayerPhase\.ERROR\) \{\s*this\.refreshExpiredUrl\(\);\s*\}/);
+assert.match(player, /private refreshOnlineUrlOnce\(\): void \{[\s\S]*?SiteService\.loadVideoUrls\(this\.pageUrl\)[\s\S]*?e\.retryWithUrl\(next\);/);
+assert.match(player, /if \(next === PlayerPhase\.ERROR\) \{[\s\S]*?this\.refreshOnlineUrlOnce\(\);/);
+assert.match(navModel, /pageUrl: string = '';[\s\S]*?videoIndex: number = 0;/);
 
 // 行为测试必须留在 npm test 门禁里，避免只新增文件却从未执行。
 const pkg = JSON.parse(read('package.json'));

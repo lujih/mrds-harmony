@@ -345,12 +345,16 @@ export default class EntryAbility extends UIAbility {
 
   onBackground(): void {
     AppStorage.setOrCreate<boolean>('appForeground', false);
+    AppStorage.setOrCreate<boolean>('windowVisible', false);
     Diag.flush();
     hilog.info(DOMAIN, TAG, 'onBackground, diag flushed');
   }
 
   onForeground(): void {
     AppStorage.setOrCreate<boolean>('appForeground', true);
+    // 自愈：部分设备返回前台只有 onForeground，未必补发 window SHOWN/RESUMED；前台必须恢复可见并解除遮罩。
+    AppStorage.setOrCreate<boolean>('windowVisible', true);
+    AppStorage.setOrCreate<boolean>('showPrivacyMask', false);
     this.setPrivacyModeSafely(false);
     hilog.info(DOMAIN, TAG, 'onForeground');
     if (!AppRuntime.isStarted()) {
