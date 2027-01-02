@@ -42,15 +42,21 @@ export struct AmbientGlow {
         .opacity(0.25)
         .position({ x: -190, y: -200 })
 
-      // 下半屏渐隐：把光晕收回地面色，长列表下半截不漂浮
+      // 下半屏渐隐：把光晕收回地面色，长列表下半截不漂浮。
+      // 渐隐层铺满整高并从顶部就以「地面色 0 透明」起止（而不是 40% 处才插入一层
+      // 透明黑），避免横屏平板等大高度下在 40% 处出现一条横向色阶断线。
       Column()
         .width('100%')
-        .height('60%')
+        .height('100%')
         .linearGradient({
           angle: 180,
-          colors: [[0x00000000, 0.0], [0xFF0A0A0C, 1.0]]
+          colors: [
+            [Light.glowFadeClear, 0.0],
+            [Light.glowFadeClear, 0.28],
+            [Light.glowFadeOpaque, 0.72],
+            [Light.glowFadeOpaque, 1.0]
+          ]
         })
-        .position({ x: 0, y: '40%' })
     }
     .width('100%')
     .height('100%')

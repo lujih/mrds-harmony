@@ -2,6 +2,19 @@
 
 > 从 1.7.0 起按版本记录净变化。仓库自 1.7.0 起全量开源（GPL-3.0），此前内部迭代历史不再随公开源码树分发。
 
+## [Unreleased] - 2027-01-02（平板宽屏 / 手机端打磨 / 详情头图重设计 · PR #7 评审返工）
+
+- **平板宽屏**：窗口 ≥1080vp 主导航切换为左侧 96vp 纵向页签栏；首页横向头条卡（6/11 封面 + 5/11 文字，340 高）、行卡 84 缩略图/17 标题、频道 4 列、搜索推荐双列、我的双栏、短视频 600vp 居中舞台、阅读/设置类页面 800vp 行宽；新增平板字号令牌（`fsMastheadWide/fsHeroWide/fsStatWide/mastheadTrackWide/heroLineWide`）；修复 AmbientGlow 横屏色阶断线。设计说明见 [docs/TABLET-UIUX.md](docs/TABLET-UIUX.md)。
+- **手机端打磨**：短视频画面文字投影加强为 90% 黑；新增 `Light.videoTextScrim`（黑 70%）用于短视频加载/缓冲提示与播放器重播标签/加载提示；隐私合规章节胶囊选中态不再叠 `COMPONENT_THICK` 模糊；设置页「后台隐私保护」副标精简为单行。记录见 [docs/PHONE-UIUX-2026-12-29.md](docs/PHONE-UIUX-2026-12-29.md)。
+- **详情页头图重设计**：滚动区顶部恒留顶栏高度，封面改为顶栏之下的 4:3 圆角版画（左右 20vp 页边距、1vp `C.line` 描边），标题（`fsDisplay` 24/800、`T.displayLine` 32、最多 3 行）与元信息（13sp `C.muted`）落到图下地面色；删除全幅 400 高压图 Hero 与渐变遮罩层。
+- **PR #7 评审返工**：
+  - **P1 跨断点状态丢失**：`Index.ets` 改为按系统能力恒定的两条分支（API 23+ / API 20–22），每支内部是**单一 `HdsTabs` 实例**，跨 1080vp 断点只切 `vertical / barPosition / barWidth / barHeight / barBackgroundColor / barFloatingStyle`，不再用 if/else 销毁重建 `TabContent` 子树，五个页签的滚动位置、搜索词/结果、短视频索引得以保留；API 20–22 仍不调用 API 23 的 `barFloatingStyle`。
+  - **P2 断点口径统一**：`Index` 根列按窗口宽度发布 `AppStorage.wideLayout / windowWidthVp`；浏览类页面改用 `Layout.browseWidth / browseSidePad / heroHeightFor(width, wideMode)`（窗口级 wideMode + 实际内容区宽度仅用于居中），修复 1080–1175vp 窗口「有侧栏但页面仍是 medium」的混合态。
+  - **P2 首帧布局**：`FeedList` 首帧用 `windowWidthVp`（宽屏扣 96vp 侧栏）播种内容宽与 wide；`ShortVideoCard` 首帧按窗口口径并把舞台封顶到 600vp，不再用整屏宽建 surface。
+  - **P2 LazyForEach 复用节点**：`PostRow` 不再经条目传 `@Prop wide`，改为直接 `@StorageProp('wideLayout')`（避免 `aboutToReuse` 只回填 item 时宽屏样式不更新）。
+  - **P3**：侧栏模式下 `FeedList/SearchTab/CategoryTab/MineTab/ShortVideoTab` 的底部净空改用 `Layout.railBottomClearance`（24vp）；详情页加载/错误态 padding 也使用 `readSidePad` 与正文对齐。
+  - **Standards**：新增 `Light.videoTextShadowColor / glowFadeClear / glowFadeOpaque` 与 `T.rowTitleLine / T.displayLine` 令牌，移除 `LightChrome`/`ShortVideoCard` 新增裸色值，契约测试改为断言令牌；同步 `DESIGN.md`、`docs/SHORT-VIDEO-FLOW.md`、`README.md`、`docs/TABLET-UIUX.md` 口径（修正 compact 列数说明、详情头图说明与契约计数）。
+
 ## [1.9.4] - 2027-01-02（恢复网络信息权限，修复视频离线下载中断）
 
 - **修复离线视频下载中断**：v1.9.3 移除 `GET_NETWORK_INFO` 后，系统 `AVDownloaderManager` 无法识别网络类型（真机日志 `network type: 0, allow wifi: 1, allow mobile data: 0`），默认「仅 Wi-Fi」策略下直接 `Start failed: network not available`，详情页点「缓存到本机」立即显示「下载中断」。本版恢复 `ohos.permission.GET_NETWORK_INFO`；该权限仅用于系统下载器判断当前网络类型、避免消耗蜂窝流量，客户端仍不读取或上传网络状态。

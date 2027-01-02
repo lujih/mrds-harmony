@@ -16,6 +16,8 @@ export struct PageMasthead {
   @Prop title: string = '';
   @Prop en: string = '';
   @Prop sub: string = '';
+  /** 横屏平板宽屏：刊头放大到 38，跟随 1040vp 内容宽 */
+  @Prop wide: boolean = false;
   /** 状态栏避让：沉浸式出血后刊头自己补状态栏高度（EntryAbility 下发 px） */
   @StorageProp('topAvoid') topAvoid: number = 0;
 
@@ -33,9 +35,9 @@ export struct PageMasthead {
   build() {
     Column({ space: 6 }) {
       Text(this.title)
-        .fontSize(C.fsMasthead)
+        .fontSize(this.wide ? C.fsMastheadWide : C.fsMasthead)
         .fontWeight(FontWeight.Bold)
-        .letterSpacing(T.mastheadTrack)
+        .letterSpacing(this.wide ? T.mastheadTrackWide : T.mastheadTrack)
         .fontColor(C.paper)
         .maxLines(2)
         .textOverflow({ overflow: TextOverflow.Ellipsis })

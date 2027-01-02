@@ -431,8 +431,8 @@ export struct SettingsPage {
                     () => {
                       Store.setBlur(!this.blurCover);
                     })
-                  this.switchRow('后台隐私保护',
-                    () => '多任务/后台隐藏页面，前台截屏不受影响',
+      this.switchRow('后台隐私保护',
+        () => '多任务/后台隐藏页面，前台截屏正常',
                     () => this.privacyProtectEnabled,
                     true,
                     () => {
@@ -559,7 +559,7 @@ export struct SettingsPage {
       .onAreaChange((_oldArea: Area, newArea: Area) => {
         const width: number = Number(newArea.width);
         if (width > 0) {
-          this.sidePad = Layout.sidePad(width);
+          this.sidePad = Layout.readSidePad(width);
         }
       })
     }

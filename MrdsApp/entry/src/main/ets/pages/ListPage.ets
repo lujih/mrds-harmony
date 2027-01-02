@@ -305,7 +305,7 @@ export struct ListPage {
       .onAreaChange((_oldArea: Area, newArea: Area) => {
         const width: number = Number(newArea.width);
         if (width > 0) {
-          this.sidePad = Layout.sidePad(width);
+          this.sidePad = Layout.readSidePad(width);
         }
       })
     }

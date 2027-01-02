@@ -130,7 +130,9 @@ export struct PrivacyPage {
                   .height(48)
                   .padding({ left: 13, right: 15 })
                   .backgroundColor(i === this.activeChapter ? C.flame : Light.glass)
-                  .backgroundBlurStyle(BlurStyle.COMPONENT_THICK)
+                  // 选中态是朱砂实心胶囊，不叠模糊材质：COMPONENT_THICK 会把实心朱砂压成暗红，
+                  // 与 onFlame 近黑字对比不足（手机实测几乎读不清章名）。
+                  .backgroundBlurStyle(i === this.activeChapter ? BlurStyle.NONE : BlurStyle.COMPONENT_THICK)
                   .border({ width: 1, color: i === this.activeChapter ? C.flame : Light.glassLineStrong })
                   .borderRadius(C.pill)
                   .margin({ right: 8, top: 10 })
@@ -231,7 +233,7 @@ export struct PrivacyPage {
       .onAreaChange((_oldArea: Area, newArea: Area) => {
         const width: number = Number(newArea.width);
         if (width > 0) {
-          this.sidePad = Layout.sidePad(width);
+          this.sidePad = Layout.readSidePad(width);
         }
       })
       }

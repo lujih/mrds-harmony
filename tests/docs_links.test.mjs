@@ -70,11 +70,13 @@ check('现行文档只保留当前口径，历史文档位于分类归档', () =
     'DEV-PITFALLS.md',
     'PERF-M0-BASELINE-2026-12-27.md',
     'PERF-OPTIMIZATION-PLAN-2026-12-27.md',
+    'PHONE-UIUX-2026-12-29.md',
     'README.md',
     'RELEASE.md',
     'REMEDIATION-PLAN-2026-12-29.md',
     'ROUTE-CONFIG.md',
     'SHORT-VIDEO-FLOW.md',
+    'TABLET-UIUX.md',
     'TESTING.md',
     'UIUX-FIXES-2026-12-28.md',
     'ui-lint.md'

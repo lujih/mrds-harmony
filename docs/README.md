@@ -22,6 +22,8 @@
 | [PERF-M0-BASELINE-2026-12-27.md](PERF-M0-BASELINE-2026-12-27.md) | M0 基线：release 冷启动 12 样本、图像/播放试点、已知缺口与冻结门槛 |
 | [SHORT-VIDEO-FLOW.md](SHORT-VIDEO-FLOW.md) | 短视频流（v1.9.0）：入口、Swiper 索引驱动、预加载/循环、播放面与评论弹层 |
 | [UIUX-FIXES-2026-12-28.md](UIUX-FIXES-2026-12-28.md) | UI/UX 审查修复（v1.9.0）：字号、触控热区、对比度、无障碍与播放器引导 |
+| [TABLET-UIUX.md](TABLET-UIUX.md) | 平板端 UI/UX 设计规范（2026-12-29，待发布）：compact/medium/wide 三档断点与内容宽、96vp 侧边导航、横向头条/4 列频道/双列推荐/我的双栏/短视频 600vp 舞台、阅读宽 800 与 MatePad Air 模拟器验证记录 |
+| [PHONE-UIUX-2026-12-29.md](PHONE-UIUX-2026-12-29.md) | 手机端 UI/UX 审查与打磨（Mate 60 Pro 模拟器）：短视频亮背景文字可读性、隐私章节胶囊对比度、设置副标孤字、播放器重播/加载底衬修复与验证记录 |
 | [../THIRD-PARTY-NOTICES.md](../THIRD-PARTY-NOTICES.md) | 第三方许可、系统能力与参考项目致谢 |
 
 视觉资源位于 [assets/](assets/)；其中 `readme-banner.png` 供根 README 使用。

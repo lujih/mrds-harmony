@@ -1,4 +1,5 @@
 import { C, Light, T } from '../common/Theme';
+import { Layout } from '../common/Layout';
 import { PageResult, PostItem, ShortVideoItem } from '../model/Models';
 import { FeedService } from '../service/FeedService';
 import { SiteService } from '../service/SiteService';
@@ -106,6 +107,8 @@ export struct ShortVideoTab {
   @StorageProp('mainNavBarVisible') @Watch('onActiveChanged') mainNavBarVisible: boolean = true;
   @StorageProp('topAvoid') topAvoid: number = 0;
   @StorageProp('bottomAvoid') bottomAvoid: number = 0;
+  /** 窗口级宽屏标志：侧栏模式已无底部悬浮栏，操作栏只留底部避让 + 呼吸间距 */
+  @StorageProp('wideLayout') wideLayout: boolean = false;
   @State curIndex: number = 0;
   @State feedCount: number = 0;
   @State muted: boolean = false;
@@ -115,6 +118,8 @@ export struct ShortVideoTab {
   @State loadErrorDetail: string = '';
   @State emptyHint: boolean = false;
   @State moreError: string = '';
+  /** 平板（≥720vp）：竖屏视频收进居中竖列，横屏时不再把 9:16 内容裁成满屏 */
+  @State tabletColumn: boolean = false;
 
   private source: ShortVideoSource = new ShortVideoSource();
   private swiper: SwiperController = new SwiperController();
@@ -378,8 +383,10 @@ export struct ShortVideoTab {
   }
 
   private bottomClearance(): number {
-    // 悬浮页签栏高 56vp + 底部避让（导航指示条/三键导航）+ 呼吸间距
-    return this.getUIContext().px2vp(this.bottomAvoid) + 56 + 14;
+    // 窄屏：悬浮页签栏高 56vp + 底部避让（导航指示条/三键导航）+ 呼吸间距；
+    // 宽屏侧栏模式：没有底部悬浮栏，只留底部避让 + Layout.railBottomClearance。
+    const chrome: number = this.wideLayout ? Layout.railBottomClearance : 56 + 14;
+    return this.getUIContext().px2vp(this.bottomAvoid) + chrome;
   }
 
   private topInset(): number {
@@ -419,7 +426,7 @@ export struct ShortVideoTab {
         .cachedCount(1)
         .duration(300)
         .curve(Curve.Ease)
-        .width('100%')
+        .width(this.tabletColumn ? Layout.shortVideoWidth : '100%')
         .height('100%')
         .backgroundColor(Color.Black)
         .onAnimationStart((_index: number, targetIndex: number, _extraInfo: SwiperAnimationEvent): void => {
@@ -442,6 +449,12 @@ export struct ShortVideoTab {
     .width('100%')
     .height('100%')
     .backgroundColor(Color.Black)
+    .onAreaChange((_oldArea: Area, newArea: Area) => {
+      const width: number = Number(newArea.width);
+      if (width > 0) {
+        this.tabletColumn = Layout.isMedium(width);
+      }
+    })
   }
 
   @Builder

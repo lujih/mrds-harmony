@@ -25,10 +25,24 @@ export struct SearchTab {
   @State history: string[] = [];
   @State searchFocused: boolean = false;
   @State sidePad: number = 0;
+  /** 窗口级宽屏标志（AppStorage.wideLayout）：推荐词卡片改双列、刊头放大、侧栏净空 */
+  @StorageProp('wideLayout') @Watch('onWideLayoutChanged') wideLayout: boolean = false;
+  private lastAreaWidth: number = 0;
   @State showAllRecommend: boolean = false;
   @StorageProp('storeRev') @Watch('onStoreChanged') storeRev: number = 0;
   /** 状态栏避让：沉浸式出血后刊头自补（EntryAbility 下发 px） */
   @StorageProp('topAvoid') topAvoid: number = 0;
+
+  private applyLayout(width: number): void {
+    this.lastAreaWidth = width;
+    this.sidePad = Layout.browseSidePad(width, this.wideLayout);
+  }
+
+  private onWideLayoutChanged(): void {
+    if (this.lastAreaWidth > 0) {
+      this.applyLayout(this.lastAreaWidth);
+    }
+  }
 
   private topInset(): number {
     return this.getUIContext().px2vp(this.topAvoid);
@@ -99,7 +113,11 @@ export struct SearchTab {
         }
       } else {
         // 结果标题统一由 FeedList 的分节头显示，避免搜索词与条数重复两遍
-        FeedList({ mode: 'search', keyword: this.keyword, bottomInset: Light.tabFloatClearance })
+        FeedList({
+          mode: 'search',
+          keyword: this.keyword,
+          bottomInset: this.wideLayout ? Layout.railBottomClearance : Light.tabFloatClearance
+        })
       }
     }
     .width('100%')
@@ -109,7 +127,7 @@ export struct SearchTab {
     .onAreaChange((_oldArea: Area, newArea: Area) => {
       const width: number = Number(newArea.width);
       if (width > 0) {
-        this.sidePad = Layout.sidePad(width);
+        this.applyLayout(width);
       }
     })
   }
@@ -123,7 +141,8 @@ export struct SearchTab {
       PageMasthead({
         title: '搜索',
         en: '',
-        sub: '标题 / 作者 / 频道'
+        sub: '标题 / 作者 / 频道',
+        wide: this.wideLayout
       })
     }
     .width('100%')
@@ -227,7 +246,9 @@ export struct SearchTab {
   @Builder
   hotCard() {
     Column() {
-      Column() {
+      // 宽屏改双列（Flex 换行 + 50% 行宽），一屏能同时看到更多推荐词；
+      // 手机/竖屏平板保持单列整行。
+      Flex({ wrap: FlexWrap.Wrap }) {
         ForEach(this.hotWords(), (w: string) => {
           Row({ space: 12 }) {
             Text(w)
@@ -239,7 +260,7 @@ export struct SearchTab {
               .textOverflow({ overflow: TextOverflow.Ellipsis })
             SymIcon({ glyph: $r('sys.symbol.magnifyingglass'), glyphSize: 16, glyphColor: C.faint, glyphWeight: 500 })
           }
-          .width('100%')
+          .width(this.wideLayout ? '50%' : '100%')
           .height(48)
           .padding({ left: 14, right: 14 })
           .border({
@@ -376,7 +397,7 @@ export struct SearchTab {
       }
       .width('100%')
       .alignItems(HorizontalAlign.Start)
-      .padding({ bottom: 44 + Light.tabFloatClearance })
+      .padding({ bottom: 44 + (this.wideLayout ? Layout.railBottomClearance : Light.tabFloatClearance) })
     }
     .width('100%')
     .layoutWeight(1)

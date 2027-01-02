@@ -6,7 +6,7 @@ import { deviceInfo } from '@kit.BasicServicesKit';
 import { PlayerParams } from '../model/Nav';
 import { Store } from '../service/Store';
 import { SiteService } from '../service/SiteService';
-import { C } from '../common/Theme';
+import { C, Light } from '../common/Theme';
 import { SymIcon } from '../view/SymIcon';
 import { PlayerEngine, PlayerPhase } from '../player/PlayerEngine';
 import { PlayerSystemVolumeMonitor } from '../player/PlayerSystemVolumeMonitor';
@@ -1507,11 +1507,17 @@ export struct PlayerPage {
         this.replayVideo();
       })
 
-      Text('重新播放')
-        .fontSize(C.fsSub)
-        .fontWeight(600)
-        .fontColor(C.paper)
-        .textShadow({ radius: 6, color: 0xCC000000, offsetX: 0, offsetY: 1 })
+      // 重播标签压深色底衬：视频定格画面亮度不可控，白字直接叠在亮路面/白墙上会读不清
+      Row() {
+        Text('重新播放')
+          .fontSize(C.fsSub)
+          .fontWeight(600)
+          .fontColor(C.paper)
+          .textShadow({ radius: 6, color: 0xCC000000, offsetX: 0, offsetY: 1 })
+      }
+      .padding({ left: 12, right: 12, top: 5, bottom: 5 })
+      .backgroundColor(Light.videoTextScrim)
+      .borderRadius(C.pill)
     }
   }
 
@@ -1528,6 +1534,9 @@ export struct PlayerPage {
         .fontColor(C.paperSoft)
         .textShadow({ radius: 6, color: 0xCC000000, offsetX: 0, offsetY: 1 })
     }
+    .padding({ left: 20, right: 20, top: 14, bottom: 14 })
+    .backgroundColor(Light.videoTextScrim)
+    .borderRadius(C.radiusXL)
     .hitTestBehavior(HitTestMode.None)
   }
 

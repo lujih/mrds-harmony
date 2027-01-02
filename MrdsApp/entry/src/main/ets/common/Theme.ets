@@ -106,8 +106,12 @@ export class C {
   // ---- 字号 / 行高 ----
   /** 刊头（页面主标题）29–30 / 800 */
   static readonly fsMasthead: number = 30;
+  /** 平板宽屏刊头 38 / 800（横屏平板 1040vp 内容宽时放大刊头，建立刊物感） */
+  static readonly fsMastheadWide: number = 38;
   /** 头条 / 详情标题 21 / 700 */
   static readonly fsHero: number = 21;
+  /** 平板宽屏横向头条标题 26 / 700 */
+  static readonly fsHeroWide: number = 26;
   /** 应用身份卡等展示型大标题 24 */
   static readonly fsDisplay: number = 24;
   /** 大号强调（浮层标题、线路地址） */
@@ -132,6 +136,8 @@ export class C {
   static readonly fsLead: number = 18;
   /** 统计大数字 */
   static readonly fsStat: number = 23;
+  /** 平板宽屏事实数字 28 / 700 */
+  static readonly fsStatWide: number = 28;
   /** 封面幽灵序号（纯装饰） */
   static readonly fsGhost: number = 58;
 
@@ -146,6 +152,8 @@ export class C {
 export class T {
   /** 刊头字距：30 × -0.045 */
   static readonly mastheadTrack: number = -1.2;
+  /** 宽屏刊头字距：38 × -0.045 */
+  static readonly mastheadTrackWide: number = -1.7;
   /** kicker 字距：10 × 0.13 */
   static readonly trackKicker: number = 1.3;
   /** mast-meta 字距：10 × 0.12 */
@@ -154,8 +162,14 @@ export class T {
   static readonly trackTitle: number = -0.6;
   /** 标题行高 */
   static readonly titleLine: number = 24;
+  /** 行卡标题行高（14–15sp 两行标题） */
+  static readonly rowTitleLine: number = 22;
+  /** 详情页图下主标题行高（fsDisplay 24 / 800，行高 32） */
+  static readonly displayLine: number = 32;
   /** 头条标题行高：21 × 1.36 */
   static readonly heroLine: number = 29;
+  /** 宽屏头条标题行高：26 × 1.36 */
+  static readonly heroLineWide: number = 36;
   /** 正文行高：15 × 1.72 */
   static readonly bodyLine: number = 26;
 }
@@ -188,6 +202,14 @@ export class Light {
   static readonly videoGlassLine: string = '#2EFFFFFF';
   /** 短视频流进度轨道：白 30% */
   static readonly videoProgressTrack: string = '#4DFFFFFF';
+  /** 视频画面上的文字底衬：黑 70%（叠在任意亮度的视频帧上仍保证白字可读） */
+  static readonly videoTextScrim: string = '#B3000000';
+  /** 视频画面文字投影色：90% 黑（高亮视频帧上仍可读；radius/offset 由调用方按场景给） */
+  static readonly videoTextShadowColor: string = '#E6000000';
+  /** 全局环境光下半屏渐隐：起点透明（与 C.ground #0A0A0C 同色相，alpha 0） */
+  static readonly glowFadeClear: string = '#000A0A0C';
+  /** 全局环境光下半屏渐隐：收干到 C.ground #0A0A0C（alpha 100%） */
+  static readonly glowFadeOpaque: string = '#FF0A0A0C';
   /** 交互边界的玻璃描边：白 35%，在玻璃面上 ≥3:1（仅用于按钮/输入边界） */
   static readonly glassLineStrong: string = '#59FFFFFF';
   /** 高光边：白 26%，只压卡片上沿，模拟光源在上 */

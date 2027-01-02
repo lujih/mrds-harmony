@@ -15,12 +15,16 @@ import { SiteService } from '../service/SiteService';
  *   → 尾行：全部频道已显示
  *
  * 分类来自站点固定的 20 个频道常量，不是动态排序；文案如实说明。
- * 手机 2 列、平板 3 列，内容宽度与 FeedList 共享 680vp 阅读宽。
+ * 列数随宽屏模式与内容宽分档：手机/窄窗 2 列；600–959vp 3 列；宽屏（≥960vp 内容宽）4 列，
+ * 内容宽与 FeedList 共用 Layout 严格宽屏内容宽（1040vp 居中）。
  */
 @Component
 export struct CategoryTab {
   @State sidePad: number = 0;
   @State gridCols: number = 2;
+  /** 窗口级宽屏标志（AppStorage.wideLayout）：刊头/分节头放大一档、4 列目录、侧栏底部净空 */
+  @StorageProp('wideLayout') @Watch('onWideLayoutChanged') wideLayout: boolean = false;
+  private lastAreaWidth: number = 0;
 
   private open(cat: CategoryInfo): void {
     const params: CategoryParams = new CategoryParams();
@@ -33,9 +37,27 @@ export struct CategoryTab {
     if (width <= 0) {
       return;
     }
-    this.sidePad = Layout.sidePad(width);
-    const contentWidth: number = Math.min(width, Layout.contentMaxWidth);
-    this.gridCols = contentWidth >= 600 ? 3 : 2;
+    this.lastAreaWidth = width;
+    this.sidePad = Layout.browseSidePad(width, this.wideLayout);
+    const contentWidth: number = Layout.browseWidth(width, this.wideLayout);
+    if (contentWidth >= 960) {
+      this.gridCols = 4;
+    } else if (contentWidth >= 600) {
+      this.gridCols = 3;
+    } else {
+      this.gridCols = 2;
+    }
+  }
+
+  private onWideLayoutChanged(): void {
+    this.updateLayout(this.lastAreaWidth);
+  }
+
+  private gridTemplate(): string {
+    if (this.gridCols === 4) {
+      return '1fr 1fr 1fr 1fr';
+    }
+    return this.gridCols === 3 ? '1fr 1fr 1fr' : '1fr 1fr';
   }
 
   build() {
@@ -44,7 +66,8 @@ export struct CategoryTab {
         PageMasthead({
           title: '频道',
           en: '',
-          sub: '全部频道 · 固定目录'
+          sub: '全部频道 · 固定目录',
+          wide: this.wideLayout
         })
       }
       .width('100%')
@@ -56,7 +79,8 @@ export struct CategoryTab {
           sub: SiteService.CATEGORIES.length.toString() + ' 个分类',
           trailing: '',
           padTop: 10,
-          padBottom: 8
+          padBottom: 8,
+          wide: this.wideLayout
         })
       }
       .padding({ left: C.pageH + this.sidePad, right: C.pageH + this.sidePad })
@@ -78,7 +102,7 @@ export struct CategoryTab {
                 SymIcon({ glyph: $r('sys.symbol.chevron_right'), glyphSize: 16, glyphColor: C.faint, glyphWeight: 500 })
               }
               .width('100%')
-              .constraintSize({ minHeight: 64 })
+              .constraintSize({ minHeight: this.gridCols >= 4 ? 72 : 64 })
               .alignItems(VerticalAlign.Center)
               .backgroundColor(C.surface)
               .border({ width: 1, color: C.line })
@@ -109,7 +133,7 @@ export struct CategoryTab {
           .columnStart(0)
           .columnEnd(this.gridCols - 1)
         }
-        .columnsTemplate(this.gridCols === 3 ? '1fr 1fr 1fr' : '1fr 1fr')
+        .columnsTemplate(this.gridTemplate())
         .columnsGap(10)
         .rowsGap(10)
         .height('100%')
@@ -118,7 +142,7 @@ export struct CategoryTab {
           left: C.pageH + this.sidePad,
           right: C.pageH + this.sidePad,
           top: 2,
-          bottom: 12 + Light.tabFloatClearance
+          bottom: 12 + (this.wideLayout ? Layout.railBottomClearance : Light.tabFloatClearance)
         })
         .scrollBar(BarState.Off)
         .edgeEffect(EdgeEffect.Spring)
