@@ -1,6 +1,6 @@
 # 文档索引
 
-> 公开 Releases 最新为 **v1.9.3 / versionCode 1000040**，包含在线视频播放韧性修复、首启隐私授权与启动/缓存并发加固、权限精简与应用图标焕新。发布事实以根 [CHANGELOG.md](../CHANGELOG.md) 与 [RELEASE.md](RELEASE.md) 为准。
+> 公开 Releases 最新为 **v1.9.4 / versionCode 1000041**，修复移除 `GET_NETWORK_INFO` 导致系统下载器无法识别网络类型、默认仅 Wi-Fi 下「缓存到本机」提示下载中断的问题，并同步更新隐私政策与权限说明。发布事实以根 [CHANGELOG.md](../CHANGELOG.md) 与 [RELEASE.md](RELEASE.md) 为准。
 >
 > 本页只列**现行文档**。1.8.x 及更早的版本记录、旧审查、历史计划与设计调研已统一移入 [archive/](archive/README.md)，只作历史证据，不作为当前实现或操作依据。
 

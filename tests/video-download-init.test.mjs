@@ -105,7 +105,7 @@ function loadService(managerPromise = null, api26 = true, managerFactory = null)
     readTextSync() { return '[]'; },
     writeTextSync() {},
     unlinkSync() {},
-    async access() { throw new Error('missing'); },
+    async access() { return false; },
     async readText() { return '[]'; },
     async open() { return { fd: 7 }; },
     async write() { return 0; },

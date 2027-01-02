@@ -63,6 +63,7 @@ function loadService() {
       if (!files.store.has(filePath)) {
         throw new Error('access failed');
       }
+      return true;
     },
     async readText(filePath) {
       if (!files.store.has(filePath)) {

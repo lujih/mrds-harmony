@@ -2,6 +2,13 @@
 
 > 从 1.7.0 起按版本记录净变化。仓库自 1.7.0 起全量开源（GPL-3.0），此前内部迭代历史不再随公开源码树分发。
 
+## [1.9.4] - 2027-01-02（恢复网络信息权限，修复视频离线下载中断）
+
+- **修复离线视频下载中断**：v1.9.3 移除 `GET_NETWORK_INFO` 后，系统 `AVDownloaderManager` 无法识别网络类型（真机日志 `network type: 0, allow wifi: 1, allow mobile data: 0`），默认「仅 Wi-Fi」策略下直接 `Start failed: network not available`，详情页点「缓存到本机」立即显示「下载中断」。本版恢复 `ohos.permission.GET_NETWORK_INFO`；该权限仅用于系统下载器判断当前网络类型、避免消耗蜂窝流量，客户端仍不读取或上传网络状态。
+- **修复离线缓存完成落盘失败**：`VideoDownloadService.existsAsync()` 误把 `fs.access()` 的成功解析当作“存在”（实际解析值为 `false` 表示不存在），导致下载完成后复制系统缓存时嵌套目录（如 `1/`）未创建，`fs.copyFile` 返回 13900002，界面显示「保存离线视频失败」。现返回 `fs.access()` 的真实布尔结果，并同步修复缺失任务检测、孤儿目录释放计数与目标替换前检查等依赖该判断的路径。
+- **隐私政策与说明同步**：隐私政策版本升至 `2027-01-02.1`（更新日期 2027-01-02），明确披露 `GET_NETWORK_INFO` 仅供系统下载器识别网络类型；按既有政策版本机制，升级后首次启动会重新征求同意。README、RELEASE 权限说明同步恢复为四项，权限契约测试改为断言该权限存在及隐私政策披露。
+- **v1.9.4 发布事实**：versionCode 1000041 / versionName 1.9.4；`npm run check` 全 PASS、`devecocli check arkts` 0 error（72 文件）；release 模式构建成功（manifest `debug=false, buildMode=release, apiReleaseType=Release`，四项权限含 `GET_NETWORK_INFO`）；GitHub Release 唯一资产 `Mrds-HarmonyOS-1.9.4.hap`，1,346,619 bytes，SHA-256 `afa4fb28fe8239bf9be81ed4dbe7ee902b7daeb90ce7fc774cf911e0bbed6b02`。Mate 60 Pro 覆盖安装并接受新版隐私政策后，详情页「缓存到本机」下载 123.7 MB 视频完成并显示「已离线缓存 · 123.7 MB」，日志 `completed 209123 bytes=129709615`、`key cached bytes=16`。
+
 ## [1.9.3] - 2027-01-02（在线播放韧性、启动隐私加固与图标焕新）
 
 - **在线视频播放韧性修复**：前台恢复（onForeground）时主动自愈 `windowVisible` 与隐私遮罩状态，避免部分设备未补发窗口 SHOWN/RESUMED 时短视频停留在不可播放态；在线播放失败（常见为 m3u8 时效签名过期）时重新从详情页解析最新视频地址并以新地址重试一次——短视频卡片与全屏播放器（PlayerPage）均覆盖，详情页传递帖子 URL 与视频序号，避免停留在只会重试旧地址的错误态。

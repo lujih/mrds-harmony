@@ -1416,8 +1416,8 @@ export class VideoDownloadService {
 
   private static async existsAsync(path: string): Promise<boolean> {
     try {
-      await fs.access(path);
-      return true;
+      // fs.access 的 Promise 解析为 boolean：文件不存在时返回 false，而不是抛异常。
+      return await fs.access(path);
     } catch (e) {
       return false;
     }

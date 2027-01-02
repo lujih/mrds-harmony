@@ -475,15 +475,19 @@ const checks = [
       assert.match(s, /scheduleDiskMaintenance\(\): void/) &&
       assert.match(s, /await fs\.listFile\(ImageLoader\.diskDir\)/) &&
       assert.match(s, /await fs\.unlink\(entry\.path\)/)],
-  ['权限清单与隐私政策已移除 GET_NETWORK_INFO', 'MrdsApp/entry/src/main/module.json5',
+  ['权限清单恢复 GET_NETWORK_INFO 支持系统下载器识别网络类型，隐私政策同步披露', 'MrdsApp/entry/src/main/module.json5',
     (s) => {
       const policy = fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/common/PrivacyPolicy.ets', import.meta.url), 'utf8');
-      assert.doesNotMatch(s, /GET_NETWORK_INFO/);
-      assert.doesNotMatch(policy, /GET_NETWORK_INFO/);
+      assert.match(s, /ohos\.permission\.GET_NETWORK_INFO/);
+      assert.match(policy, /ohos\.permission\.GET_NETWORK_INFO：供系统下载器识别当前网络类型/);
       assert.match(s, /ohos\.permission\.INTERNET/);
       assert.match(s, /ohos\.permission\.VIBRATE/);
       assert.match(s, /ohos\.permission\.PRIVACY_WINDOW/);
     }],
+  ['离线缓存落盘前正确判断文件存在并创建嵌套目录', 'MrdsApp/entry/src/main/ets/service/VideoDownloadService.ets',
+    (s) => assert.match(s, /private static async existsAsync\(path: string\): Promise<boolean> \{\s*try \{[\s\S]*?return await fs\.access\(path\);[\s\S]*?\} catch \(e\) \{\s*return false;\s*\}\s*\}/) &&
+      assert.match(s, /if \(!\(await VideoDownloadService\.existsAsync\(dp\)\)\) \{\s*await fs\.mkdir\(dp\);\s*\}\s*await VideoDownloadService\.copyDirAsync\(sp, dp\);/) &&
+      assert.match(s, /await fs\.copyFile\(sp, dp\);/)],
   ['崩溃订阅处理 null 返回且入口不再注册', 'MrdsApp/entry/src/main/ets/service/AppRuntime.ets',
     (s) => {
       const ability = fs.readFileSync(new URL('../MrdsApp/entry/src/main/ets/entryability/EntryAbility.ets', import.meta.url), 'utf8');

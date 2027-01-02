@@ -87,7 +87,7 @@ function loadService({ initialTasks = [], accessHook = null, readTextHook = null
         return await accessHook(target, files);
       }
       if (files.has(target)) {
-        return;
+        return true;
       }
       throw new Error('missing');
     },
@@ -203,7 +203,7 @@ test('stale completed-task recovery cannot delete a task saved by the new window
         throw new Error('old directory missing');
       }
       if (files.has(target)) {
-        return;
+        return true;
       }
       throw new Error('missing');
     }

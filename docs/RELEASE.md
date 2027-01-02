@@ -8,7 +8,7 @@
 - **每个对外交付的新 HAP 必须递增 `versionCode`**；GitHub Release tag 使用 `v` + 语义化 `versionName`（如 `v1.8.0`），与 API 更新检查的严格 `vMAJOR.MINOR.PATCH` 一致。草稿/预发布不会被应用提示为更新。
 - 同一 versionCode/versionName 不得对应不同摘要的产物；已发布 tag 与正式 HAP 不再替换。破坏性变化需在 CHANGELOG/Release Notes 说明。
 
-当前公开版本：**v1.9.3 / versionCode 1000040**。历史 `v1.9.1 / 1000038`、`v1.9.0 / 1000037`、`v1.8.11 / 1000036`、`v1.8.9 / 1000034`、`v1.8.8 / 1000033`、`v1.8.7 / 1000032`、`v1.8.6 / 1000031`、`v1.8.5 / 1000030`、`v1.8.4 / 1000029`、`v1.8.3 / 1000028`、`v1.8.2 / 1000027`、`v1.8.1 / 1000026`、`v1.8.0 / 1000025`、`v1.7.1 / 1000024`、`v1.7.0 / 1000023` 保留各自原归档 HAP，不重新打包。`v1.9.2 / 1000039` 曾发布后因在线播放问题撤包，Release 无 HAP 资产、不提供下载；v1.8.10 未发布。
+当前公开版本：**v1.9.4 / versionCode 1000041**。历史 `v1.9.3 / 1000040`（离线视频下载受权限回归影响，建议升级 v1.9.4）、`v1.9.1 / 1000038`、`v1.9.0 / 1000037`、`v1.8.11 / 1000036`、`v1.8.9 / 1000034`、`v1.8.8 / 1000033`、`v1.8.7 / 1000032`、`v1.8.6 / 1000031`、`v1.8.5 / 1000030`、`v1.8.4 / 1000029`、`v1.8.3 / 1000028`、`v1.8.2 / 1000027`、`v1.8.1 / 1000026`、`v1.8.0 / 1000025`、`v1.7.1 / 1000024`、`v1.7.0 / 1000023` 保留各自原归档 HAP，不重新打包。`v1.9.2 / 1000039` 曾发布后因在线播放问题撤包，Release 无 HAP 资产、不提供下载；v1.8.10 未发布。
 
 ## 2. 准备签名配置
 
@@ -70,7 +70,8 @@ SIGNING_CONFIG=<YOUR_RELEASE_CERT_CONFIG> bash scripts/release.sh
 
 | 版本 | versionCode | Release 唯一 HAP | 大小/字节 | SHA-256 |
 | --- | --- | --- | --- | --- |
-| **v1.9.3（最新）** | 1000040 | `Mrds-HarmonyOS-1.9.3.hap` | 1.28 MB / 1,346,770 | `223600f112a93536ca17b92d11e1f1d146d6e79f307ceadeccaa7966c6acdb7d` |
+| **v1.9.4（最新）** | 1000041 | `Mrds-HarmonyOS-1.9.4.hap` | 1.28 MB / 1,346,619 | `afa4fb28fe8239bf9be81ed4dbe7ee902b7daeb90ce7fc774cf911e0bbed6b02` |
+| v1.9.3（离线下载受权限回归影响，建议升级 v1.9.4） | 1000040 | `Mrds-HarmonyOS-1.9.3.hap` | 1.28 MB / 1,346,770 | `223600f112a93536ca17b92d11e1f1d146d6e79f307ceadeccaa7966c6acdb7d` |
 | v1.9.1 | 1000038 | `Mrds-HarmonyOS-1.9.1.hap` | 1.23 MB / 1,289,246 | `71db0686a17ad55ea8c44728d8ecf48404c2c50ebe1d7f2efb6c8a3f33587451` |
 | v1.9.0 | 1000037 | `Mrds-HarmonyOS-1.9.0.hap` | 1.21 MB / 1,264,982 | `f0ae08661f958176ef50b8b4e0121408989dc89cbbb09950db0c721716db1bc8` |
 | v1.8.11 | 1000036 | `Mrds-HarmonyOS-1.8.11.hap` | 1.08 MB / 1,129,961 | `64e32bb0aa84338e83e2463c4312bd42f864b9bb58b4708b67debb8414c31eea` |
@@ -87,6 +88,7 @@ SIGNING_CONFIG=<YOUR_RELEASE_CERT_CONFIG> bash scripts/release.sh
 | v1.7.1 | 1000024 | `mrds-1.7.1.hap` | 0.97 MB / 1,016,697 | `abf85dbd3df43e62e09dfa6f8e42237a938e69aaa40364c9ad04d8155f3a41d8` |
 | v1.7.0 | 1000023 | `mrds-1.7.0.hap` | 0.97 MB / 1,017,229 | `6d26f04cbd0879438ff0be9cd7985a752c1a31678fb1a392921c719fdbc736bf` |
 
+- v1.9.4 manifest：`versionName=1.9.4, versionCode=1000041, debug=false, buildMode=release, minAPIVersion=60000020, targetAPIVersion=260000026, compileSdkVersion=26.0.1.130, apiReleaseType=Release`。
 - v1.9.3 manifest：`versionName=1.9.3, versionCode=1000040, debug=false, buildMode=release, minAPIVersion=60000020, targetAPIVersion=260000026, compileSdkVersion=26.0.1.130, apiReleaseType=Release`。
 - v1.9.2（1000039）已撤包：Release 页面保留撤包说明、无 HAP 资产，不计入正在维护的发布事实；其在线播放问题在 v1.9.3 中修复。
 - v1.9.1 manifest：`versionName=1.9.1, versionCode=1000038, debug=false, buildMode=release, minAPIVersion=60000020, targetAPIVersion=260000026, compileSdkVersion=26.0.1.130, apiReleaseType=Release`。
@@ -98,7 +100,7 @@ SIGNING_CONFIG=<YOUR_RELEASE_CERT_CONFIG> bash scripts/release.sh
 - v1.8.6 manifest：`versionName=1.8.6, versionCode=1000031, debug=false, buildMode=release, minAPIVersion=60000020, targetAPIVersion=260000026, compileSdkVersion=26.0.1.120, apiReleaseType=Beta1`。
 - v1.8.5 manifest：`versionName=1.8.5, versionCode=1000030, debug=false, buildMode=release, minAPIVersion=targetAPIVersion=260000026, compileSdkVersion=26.0.1.120, apiReleaseType=Beta1`。
 - v1.8.4 manifest：`versionName=1.8.4, versionCode=1000029, debug=false, buildMode=release, minAPIVersion=targetAPIVersion=260000026, compileSdkVersion=26.0.1.120, apiReleaseType=Beta1`。
-- 权限：`ohos.permission.INTERNET`、`ohos.permission.VIBRATE`、`ohos.permission.PRIVACY_WINDOW`（仅在直接上滑进入多任务或切到后台期间临时开启系统隐私保护，回到前台立即关闭）。
+- 权限：`ohos.permission.INTERNET`、`ohos.permission.GET_NETWORK_INFO`（仅用于系统下载器识别当前网络类型，支持「仅 Wi-Fi 下载」策略）、`ohos.permission.VIBRATE`、`ohos.permission.PRIVACY_WINDOW`（仅在直接上滑进入多任务或切到后台期间临时开启系统隐私保护，回到前台立即关闭）。
 - 签名配置：本地 `debugKey` 证书，验签成功；profile 为 debug 类型（仅已注册调试设备）。公开包不声称是正式应用市场签名。
 - 清理旧附件不改变 v1.7.0/v1.7.1 的归档 HAP 字节/摘要，也不移动旧 tag。
 

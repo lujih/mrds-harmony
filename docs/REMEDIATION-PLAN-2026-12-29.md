@@ -258,6 +258,7 @@ consent -> (同意并持久化成功) -> booting -> [age，若仍适用] -> main
 1. **删除 `GET_NETWORK_INFO`**：从 `module.json5` 移除；保留 `INTERNET`、`VIBRATE`、`PRIVACY_WINDOW`。当前源码只在 `HttpProxy` 类型和 `AVDownloaderManager.allowsCellularAccess()` 中出现 `connection`，没有网络状态读取；下载器的 Wi-Fi/蜂窝策略由系统管理器提供。
    - 同步修改 `PrivacyPage.ets`、隐私门政策、隐私摘要、`docs/RELEASE.md` 权限列表与任何截图/测试断言。
    - 验证开启“仅 Wi-Fi”后切蜂窝、切回 Wi-Fi、暂停/恢复下载，以及关闭“仅 Wi-Fi”后的蜂窝下载；检查权限错误码与任务状态。若管理器实际要求该权限，记录具体错误后再决定，不凭猜测保留权限。
+   - **2027-01-02 真机复核结论（v1.9.4 回滚本项）**：移除权限后系统下载器日志为 `IsNetworkAllowDownload: is allow download, network type: 0, allow wifi: 1, allow mobile data: 0` → `Start failed: network not available`；默认「仅 Wi-Fi」下详情页「缓存到本机」全部立即失败并显示「下载中断」。v1.9.4 恢复 `GET_NETWORK_INFO`，并在隐私政策中披露其仅用于系统下载器识别网络类型；权限说明与测试同步改回四项。
 2. **公开模板最低版本**：将 `build-profile.example.json5` 的 `compatibleSdkVersion` 改为 `'6.0.0(20)'`，`targetSdkVersion` 保持 `'26.0.0'`。本地 `build-profile.json5` 与发布检查同时断言；清洁环境复制模板后构建，检查 `pack.info` 中 compatible=20、target=26、releaseType=Release。
 3. **API 26 前置保护**：`VideoDownloadService` 与 `MaterialPolicy` 的 `sdkApiVersion >=/< 26` 改为在调用 API 26 能力前判断 `deviceInfo.apiAvailable('26.0.0')`（或按实际最低引入版本使用完整版本串，实施前用本地 SDK 核对）。保留现有降级行为；测试模拟 API 20/23/26 与 `apiAvailable=false` 的路径。更新 `tests/source_contracts.test.mjs` 中锁定旧写法的断言。
 4. **项目 Linter 既有 error**：本批范围外的 `DomainResolver.ets:213` 是工程 Linter 唯一 error，发布门禁若要求工程通过，应作为独立小提交修正并补测试；47 warning / 4 suggestion 建立基线，至少不得新增。若决定单独跟踪，发布记录中必须明确它不是本批 13 项之一。
