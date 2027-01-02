@@ -162,6 +162,10 @@ export class T {
   static readonly trackTitle: number = -0.6;
   /** 标题行高 */
   static readonly titleLine: number = 24;
+  /** 行卡标题行高（14–15sp 两行标题） */
+  static readonly rowTitleLine: number = 22;
+  /** 详情页图下主标题行高（fsDisplay 24 / 800，行高 32） */
+  static readonly displayLine: number = 32;
   /** 头条标题行高：21 × 1.36 */
   static readonly heroLine: number = 29;
   /** 宽屏头条标题行高：26 × 1.36 */
@@ -200,6 +204,12 @@ export class Light {
   static readonly videoProgressTrack: string = '#4DFFFFFF';
   /** 视频画面上的文字底衬：黑 70%（叠在任意亮度的视频帧上仍保证白字可读） */
   static readonly videoTextScrim: string = '#B3000000';
+  /** 视频画面文字投影色：90% 黑（高亮视频帧上仍可读；radius/offset 由调用方按场景给） */
+  static readonly videoTextShadowColor: string = '#E6000000';
+  /** 全局环境光下半屏渐隐：起点透明（与 C.ground #0A0A0C 同色相，alpha 0） */
+  static readonly glowFadeClear: string = '#000A0A0C';
+  /** 全局环境光下半屏渐隐：收干到 C.ground #0A0A0C（alpha 100%） */
+  static readonly glowFadeOpaque: string = '#FF0A0A0C';
   /** 交互边界的玻璃描边：白 35%，在玻璃面上 ≥3:1（仅用于按钮/输入边界） */
   static readonly glassLineStrong: string = '#59FFFFFF';
   /** 高光边：白 26%，只压卡片上沿，模拟光源在上 */

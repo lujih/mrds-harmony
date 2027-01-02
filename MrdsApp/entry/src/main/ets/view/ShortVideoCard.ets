@@ -2,6 +2,7 @@ import { pasteboard } from '@kit.BasicServicesKit';
 import { display } from '@kit.ArkUI';
 import { vibrator } from '@kit.SensorServiceKit';
 import { C, Light, T } from '../common/Theme';
+import { Layout } from '../common/Layout';
 import { CommentItem, PostItem } from '../model/Models';
 import { DetailParams } from '../model/Nav';
 import { CommentService } from '../service/CommentService';
@@ -18,7 +19,7 @@ const FEED_BG: string = Light.videoGround;
 const GLASS_DARK: string = Light.videoGlass;
 const GLASS_BORDER: string = Light.videoGlassLine;
 // 短视频画面亮度不可控（白墙、路面、灯牌），文字投影用 90% 黑 + 较紧半径，保证亮画面上仍可读
-const TEXT_SHADOW: ShadowOptions = { radius: 8, color: 0xE6000000, offsetX: 0, offsetY: 1 };
+const TEXT_SHADOW: ShadowOptions = { radius: 8, color: Light.videoTextShadowColor, offsetX: 0, offsetY: 1 };
 /** 评论弹层打开时横屏片源底边与弹层顶沿保留的间距（vp），避免画面贴边或被弹层压住 */
 const SHEET_VIDEO_GAP: number = 12;
 /** 非弹层横屏片源底边与底部信息/操作栏顶沿保留的间距（vp），保证操作栏不压到视频帧 */
@@ -164,11 +165,19 @@ export struct ShortVideoCard {
     this.disposed = false;
     this.isFav = this.itemId.length > 0 && Store.isFavorite(this.itemId);
     // XComponent 必须从首帧就渲染：Swiper 缓存区里的相邻卡片也要建立 surface 并提前 prepare；
-    // 先给屏幕尺寸作为初始值，真实卡片尺寸由 onAreaChange 校正。
+    // 先给「当前窗口口径下的舞台尺寸」作为初始值，真实卡片尺寸仍由 onAreaChange 校正：
+    // 侧栏宽屏下内容区 = 窗口 − 96vp，且舞台被 ShortVideoTab 收进 600vp 居中列，
+    // 不能再用整屏宽播种，否则首帧会按错误宽度建立 XComponent surface（旋转/首次进入跳动）。
     if (this.cardW <= 0 || this.cardH <= 0) {
       try {
         const d = display.getDefaultDisplaySync();
-        this.cardW = this.getUIContext().px2vp(d.width);
+        const winW: number | undefined = AppStorage.get<number>('windowWidthVp');
+        const wideMode: boolean | undefined = AppStorage.get<boolean>('wideLayout');
+        const displayW: number = this.getUIContext().px2vp(d.width);
+        const effectiveWin: number = winW !== undefined && winW > 0 ? winW : displayW;
+        const contentW: number = wideMode === true ? Math.max(0, effectiveWin - Layout.navRailWidth) : effectiveWin;
+        const stageW: number = contentW >= Layout.compactMax ? Layout.shortVideoWidth : contentW;
+        this.cardW = stageW > 0 ? stageW : effectiveWin;
         this.cardH = this.getUIContext().px2vp(d.height);
       } catch (e) {
       }

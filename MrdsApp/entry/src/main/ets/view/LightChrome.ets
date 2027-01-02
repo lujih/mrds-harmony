@@ -51,10 +51,10 @@ export struct AmbientGlow {
         .linearGradient({
           angle: 180,
           colors: [
-            [0x000A0A0C, 0.0],
-            [0x000A0A0C, 0.28],
-            [0xFF0A0A0C, 0.72],
-            [0xFF0A0A0C, 1.0]
+            [Light.glowFadeClear, 0.0],
+            [Light.glowFadeClear, 0.28],
+            [Light.glowFadeOpaque, 0.72],
+            [Light.glowFadeOpaque, 1.0]
           ]
         })
     }

@@ -93,8 +93,12 @@ export struct FeedList {
   @State inited: boolean = false;
   /** 宽屏（≥720vp，平板/折叠展开）时给内容加侧边留白，控制阅读宽度 */
   @State sidePad: number = 0;
-  /** 横屏平板宽屏断点（≥1080vp）：头条卡改横向、缩略图放大、骨架同步变形 */
-  @State wide: boolean = false;
+  /**
+   * 窗口级宽屏标志（Index 根列按窗口宽度 ≥1080vp 写入 AppStorage）：
+   * 头条卡改横向、缩略图放大、骨架同步变形。不能按本组件宽度自判——
+   * 侧栏出现后本组件宽度 = 窗口宽 − 96vp，1080–1175vp 窗口会误落入 medium。
+   */
+  @StorageProp('wideLayout') @Watch('onWideLayoutChanged') wide: boolean = false;
   /** 头条封面高度：手机 208；竖屏平板按 16:9 增高；宽屏横向卡固定 340 */
   @State heroH: number = 208;
   /** 最近一次成功刷新的时刻（HH:mm），不把渲染时刻冒充内容更新时间 */
@@ -108,6 +112,8 @@ export struct FeedList {
   private seenIds: Set<string> = new Set<string>();
   /** 上一次生效的 mode|slug|keyword，用来把「首页频道胶囊」的连续切换去重（同一个组合只拉一次） */
   private lastKey: string = '';
+  /** 最近一次 onAreaChange 上报的内容区宽度：宽屏标志变化时用它重算留白与头条高度 */
+  private lastAreaWidth: number = 0;
   scroller: Scroller = new Scroller();
 
   aboutToAppear(): void {
@@ -124,20 +130,31 @@ export struct FeedList {
 
   private applyWideLayout(): void {
     try {
-      const d = display.getDefaultDisplaySync();
-      const vpWidth: number = this.getUIContext().px2vp(d.width);
-      this.applyLayoutFor(vpWidth);
+      // 初始种子按「窗口口径」估计内容区宽度：宽屏带 96vp 侧栏，窄屏/手机为整窗。
+      // 真实宽度仍以 onAreaChange 为准；这里避免侧栏模式下首帧把 96vp 误算进居中留白。
+      const storedWin: number | undefined = AppStorage.get<number>('windowWidthVp');
+      const winW: number = storedWin !== undefined && storedWin > 0
+        ? storedWin
+        : this.getUIContext().px2vp(display.getDefaultDisplaySync().width);
+      const contentW: number = this.wide ? Math.max(0, winW - Layout.navRailWidth) : winW;
+      this.applyLayoutFor(contentW);
     } catch (e) {
       this.sidePad = 0;
-      this.wide = false;
       this.heroH = 208;
     }
   }
 
   private applyLayoutFor(width: number): void {
-    this.sidePad = Layout.sidePad(width);
-    this.wide = Layout.isWide(width);
-    this.heroH = Layout.heroHeight(width);
+    this.lastAreaWidth = width;
+    this.sidePad = Layout.browseSidePad(width, this.wide);
+    this.heroH = Layout.heroHeightFor(width, this.wide);
+  }
+
+  /** 窗口跨过 1080vp 断点时（Index 更新 wideLayout）即使内容区宽度未变也要重算排版。 */
+  private onWideLayoutChanged(): void {
+    if (this.lastAreaWidth > 0) {
+      this.applyLayoutFor(this.lastAreaWidth);
+    }
   }
 
   /**
@@ -320,7 +337,7 @@ export struct FeedList {
 
             LazyForEach(this.rows, (item: PostItem) => {
               ListItem() {
-                PostRow({ item: item, wide: this.wide }).reuseId('post-row')
+                PostRow({ item: item }).reuseId('post-row')
               }
             }, (item: PostItem) => item.id)
 

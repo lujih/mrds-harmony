@@ -107,6 +107,8 @@ export struct ShortVideoTab {
   @StorageProp('mainNavBarVisible') @Watch('onActiveChanged') mainNavBarVisible: boolean = true;
   @StorageProp('topAvoid') topAvoid: number = 0;
   @StorageProp('bottomAvoid') bottomAvoid: number = 0;
+  /** 窗口级宽屏标志：侧栏模式已无底部悬浮栏，操作栏只留底部避让 + 呼吸间距 */
+  @StorageProp('wideLayout') wideLayout: boolean = false;
   @State curIndex: number = 0;
   @State feedCount: number = 0;
   @State muted: boolean = false;
@@ -381,8 +383,10 @@ export struct ShortVideoTab {
   }
 
   private bottomClearance(): number {
-    // 悬浮页签栏高 56vp + 底部避让（导航指示条/三键导航）+ 呼吸间距
-    return this.getUIContext().px2vp(this.bottomAvoid) + 56 + 14;
+    // 窄屏：悬浮页签栏高 56vp + 底部避让（导航指示条/三键导航）+ 呼吸间距；
+    // 宽屏侧栏模式：没有底部悬浮栏，只留底部避让 + Layout.railBottomClearance。
+    const chrome: number = this.wideLayout ? Layout.railBottomClearance : 56 + 14;
+    return this.getUIContext().px2vp(this.bottomAvoid) + chrome;
   }
 
   private topInset(): number {

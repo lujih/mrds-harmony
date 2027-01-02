@@ -75,14 +75,26 @@ struct MineFactCell {
 @Component
 export struct MineTab {
   @State sidePad: number = 0;
-  /** 横屏平板宽屏断点（≥1080vp）：档案卡与内容分组并排双栏 */
-  @State wide: boolean = false;
+  /** 窗口级宽屏标志（AppStorage.wideLayout）：档案卡与内容分组并排双栏、侧栏底部净空 */
+  @StorageProp('wideLayout') @Watch('onWideLayoutChanged') wide: boolean = false;
+  private lastAreaWidth: number = 0;
   @StorageProp('baseUrl') baseUrl: string = Store.DEFAULT_BASE;
   /** 状态栏避让：沉浸式出血后刊头自补（EntryAbility 下发 px） */
   @StorageProp('topAvoid') topAvoid: number = 0;
 
   private topInset(): number {
     return this.getUIContext().px2vp(this.topAvoid);
+  }
+
+  private applyLayout(width: number): void {
+    this.lastAreaWidth = width;
+    this.sidePad = Layout.browseSidePad(width, this.wide);
+  }
+
+  private onWideLayoutChanged(): void {
+    if (this.lastAreaWidth > 0) {
+      this.applyLayout(this.lastAreaWidth);
+    }
   }
   @State favCount: number = 0;
   @State histCount: number = 0;
@@ -293,8 +305,7 @@ export struct MineTab {
     .onAreaChange((_oldArea: Area, newArea: Area) => {
       const width: number = Number(newArea.width);
       if (width > 0) {
-        this.sidePad = Layout.sidePad(width);
-        this.wide = Layout.isWide(width);
+        this.applyLayout(width);
       }
     })
   }
@@ -603,7 +614,7 @@ export struct MineTab {
     .padding({
       left: C.pageH + this.sidePad,
       right: C.pageH + this.sidePad,
-      bottom: 34 + Light.tabFloatClearance
+      bottom: 34 + (this.wide ? Layout.railBottomClearance : Light.tabFloatClearance)
     })
     .margin({ top: 22 })
   }

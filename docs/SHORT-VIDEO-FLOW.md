@@ -28,7 +28,8 @@
   - 横屏片源：宽度撑满卡片、按比例算高，上下区域用同封面 `NetImage(blur 28, dim 0.7)` 作虚化背景。非弹层时整帧上移到操作栏上方——底边对齐到「底部信息/操作栏顶沿上方 `STAGE_OVERLAY_GAP = 12vp`」，顶边不高于「标题区底沿（`topInset() + TOP_BAR_BLOCK(40vp)`）」，接近方形的横屏片源再按 `landscapeStageMaxHeight()` 等比缩小；底部操作栏高度由 `onAreaChange` 实测（未量到前用默认字号兜底 `BOTTOM_ROW_FALLBACK_H = 258vp`），因此头像/收藏/评论/复制链接不会压到视频画面，字号放大时也能正确避让。暂停播放键、加载/缓冲提示通过 `stateOffsetY()` 跟随片上中心，不落在虚化底上。评论弹层打开时改为按可用高度等比缩小并水平居中，保证整帧不被弹层或状态栏遮挡。
   - 竖屏/方形片源：按 cover 放大（`max(cardW/vw, cardH/vh)`），超出卡片部分由根 `Stack.clip(true)` 裁剪。
   - 比例未知时按整张卡片创建 surface，保证缓存卡先建立 surface 完成 prepare。
-- **无上下黑幕**：不再渲染任何渐变遮罩（旧 `scrims()` 已删除），文字仅靠 `textShadow` 与右侧按钮的玻璃圆底保证可读；封面虚化背景仅用于横屏片源留白，不是黑色渐层。
+- **无上下黑幕**：不再渲染任何渐变遮罩（旧 `scrims()` 已删除）。画面文字用 90% 黑投影（`Light.videoTextShadowColor`，radius 8）加右侧按钮玻璃圆底保证可读；加载/缓冲态（「正在准备视频… / 缓冲中…」）另加 `Light.videoTextScrim`（黑 70%）圆角底衬（`C.radiusXL`），纯缓冲转圈加 52vp 圆形深色底；播放器重播标签同样用该底衬。封面虚化背景仅用于横屏片源留白，不是黑色渐层。
+- **平板舞台**：`ShortVideoTab` 在内容区宽度 ≥720vp 时把竖向 Swiper 收进 `Layout.shortVideoWidth`（600vp）居中竖列，两侧留黑，不再把 9:16 内容裁成满屏；手机仍 100% 满屏。`ShortVideoCard` 首帧尺寸按窗口口径（`windowWidthVp`、`wideLayout`、扣除 96vp 侧栏）播种并封顶 600vp，避免首帧按整屏宽建立 surface。侧栏模式无底部悬浮栏，操作栏底部 = `bottomAvoid + Layout.railBottomClearance(24vp)`（手机为 `bottomAvoid + 56 + 14`）。
 
 ## 5. 交互
 
@@ -116,7 +117,7 @@
 - 短视频流每次从视频开头播放并循环，不接续详情页播放进度；不涉及离线缓存/下载。
 - `PlayerEngine.setScaleByIndex(0)` + 自算播放面是当前设备实测方案；其他比例片源的极端宽高比可能仍有 1–2vp 取整误差。
 - 真机 UI 自动化受设备并行占用干扰较大，部分交互项待独立设备复测。
-- 横屏片源（非弹层）不再垂直居中，而是整体上移到操作栏上方并保留顶部标题区；竖屏片源仍按 cover 铺满屏幕。
+- 横屏片源（非弹层）不再垂直居中，而是整体上移到操作栏上方并保留顶部标题区；竖屏片源仍按 cover 铺满卡片——手机满屏，平板（内容区 ≥720vp）居中 600vp 舞台、两侧留黑。
 
 ## 10. 关键文件
 

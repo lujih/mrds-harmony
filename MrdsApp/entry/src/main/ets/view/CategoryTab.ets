@@ -22,8 +22,9 @@ import { SiteService } from '../service/SiteService';
 export struct CategoryTab {
   @State sidePad: number = 0;
   @State gridCols: number = 2;
-  /** 横屏平板宽屏：刊头与分节头放大一档 */
-  @State wide: boolean = false;
+  /** 窗口级宽屏标志（AppStorage.wideLayout）：刊头/分节头放大一档、4 列目录、侧栏底部净空 */
+  @StorageProp('wideLayout') @Watch('onWideLayoutChanged') wideLayout: boolean = false;
+  private lastAreaWidth: number = 0;
 
   private open(cat: CategoryInfo): void {
     const params: CategoryParams = new CategoryParams();
@@ -36,9 +37,9 @@ export struct CategoryTab {
     if (width <= 0) {
       return;
     }
-    this.sidePad = Layout.sidePad(width);
-    const contentWidth: number = Layout.contentWidthFor(width);
-    this.wide = Layout.isWide(width);
+    this.lastAreaWidth = width;
+    this.sidePad = Layout.browseSidePad(width, this.wideLayout);
+    const contentWidth: number = Layout.browseWidth(width, this.wideLayout);
     if (contentWidth >= 960) {
       this.gridCols = 4;
     } else if (contentWidth >= 600) {
@@ -46,6 +47,10 @@ export struct CategoryTab {
     } else {
       this.gridCols = 2;
     }
+  }
+
+  private onWideLayoutChanged(): void {
+    this.updateLayout(this.lastAreaWidth);
   }
 
   private gridTemplate(): string {
@@ -62,7 +67,7 @@ export struct CategoryTab {
           title: '频道',
           en: '',
           sub: '全部频道 · 固定目录',
-          wide: this.wide
+          wide: this.wideLayout
         })
       }
       .width('100%')
@@ -75,7 +80,7 @@ export struct CategoryTab {
           trailing: '',
           padTop: 10,
           padBottom: 8,
-          wide: this.wide
+          wide: this.wideLayout
         })
       }
       .padding({ left: C.pageH + this.sidePad, right: C.pageH + this.sidePad })
@@ -137,7 +142,7 @@ export struct CategoryTab {
           left: C.pageH + this.sidePad,
           right: C.pageH + this.sidePad,
           top: 2,
-          bottom: 12 + Light.tabFloatClearance
+          bottom: 12 + (this.wideLayout ? Layout.railBottomClearance : Light.tabFloatClearance)
         })
         .scrollBar(BarState.Off)
         .edgeEffect(EdgeEffect.Spring)

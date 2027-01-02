@@ -760,8 +760,8 @@ export struct DetailPage {
               this.loadingView()
             }
             .padding({
-              left: C.pageH,
-              right: C.pageH,
+              left: C.pageH + this.sidePad,
+              right: C.pageH + this.sidePad,
               top: 56 + this.getUIContext().px2vp(this.topAvoid)
             })
             .width('100%')
@@ -771,8 +771,8 @@ export struct DetailPage {
               this.errorView()
             }
             .padding({
-              left: C.pageH,
-              right: C.pageH,
+              left: C.pageH + this.sidePad,
+              right: C.pageH + this.sidePad,
               top: 56 + this.getUIContext().px2vp(this.topAvoid)
             })
             .width('100%')
@@ -826,7 +826,7 @@ export struct DetailPage {
                     .fontSize(C.fsDisplay)
                     .fontWeight(800)
                     .letterSpacing(T.trackTitle)
-                    .lineHeight(32)
+                    .lineHeight(T.displayLine)
                     .fontColor(C.paper)
                     .maxLines(3)
                     .textOverflow({ overflow: TextOverflow.Ellipsis })

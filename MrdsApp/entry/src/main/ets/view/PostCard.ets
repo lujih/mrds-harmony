@@ -175,8 +175,12 @@ export struct PostHero {
 @Component
 export struct PostRow {
   @Prop item: PostItem;
-  /** 宽屏下放大缩略图，避免 1000vp 宽的列表里 64 缩略图显得过小 */
-  @Prop wide: boolean = false;
+  /**
+   * 宽屏下放大缩略图与标题字号（84 / fsTitle / T.titleLine），避免 1000vp 宽列表里 64 缩略图过小。
+   * 直接订阅窗口级 AppStorage.wideLayout，而不是经 LazyForEach 条目传 @Prop wide：
+   * 复用节点（aboutToReuse 只回填 item）在父级状态变化时可能不刷新 @Prop（见 DEV-PITFALLS #15）。
+   */
+  @StorageProp('wideLayout') wide: boolean = false;
 
   aboutToReuse(params: Record<string, Object>): void {
     const next: PostItem | undefined = params.item as PostItem;
@@ -208,7 +212,7 @@ export struct PostRow {
           .fontSize(this.wide ? C.fsTitle : C.fsRowTitle)
           .fontWeight(FontWeight.Medium)
           .fontColor(C.paper)
-          .lineHeight(this.wide ? 24 : 22)
+          .lineHeight(this.wide ? T.titleLine : T.rowTitleLine)
           .maxLines(2)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
 

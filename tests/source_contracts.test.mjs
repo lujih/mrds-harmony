@@ -162,7 +162,7 @@ const checks = [
         assert.match(settings, /groupLabel\('网络与线路'/) && assert.match(settings, /groupLabel\('播放与隐私'/) &&
         assert.match(settings, /groupLabel\('离线与存储'/) && assert.match(settings, /groupLabel\('数据与维护'/) &&
         !home.includes('HomeChip') && !home.includes('CATEGORIES.slice') && !home.includes('chipScroller') &&
-        assert.match(home, /FeedList\(\{ mode: 'home', slug: '', bottomInset: Light\.tabFloatClearance \}\)/);
+        assert.match(home, /FeedList\(\{\s*mode: 'home',\s*slug: '',\s*bottomInset: this\.wideLayout \? Layout\.railBottomClearance : Light\.tabFloatClearance\s*\}\)/);
     }],
   ['诊断底座：200 条事件环形缓冲、评论/播放失败持久化、首内容耗时、诊断页路由与埋点接入', 'MrdsApp/entry/src/main/ets/service/Diag.ets',
     (s) => {
@@ -728,6 +728,108 @@ const checks = [
       assert.match(s, /static privacyAcceptedVersion\(\): number \{\s*return AppStorage\.get<number>\('legacyPrivacyAcceptedVersion'\) \?\? 0;/);
       assert.match(s, /AppStorage\.setOrCreate<number>\('legacyPrivacyAcceptedVersion', version\);/);
     }]
+  ,['平板响应式断点与窗口级口径：三档 + browseWidth/browseSidePad/centeredPad/heroHeightFor + railBottomClearance', 'MrdsApp/entry/src/main/ets/common/Layout.ets',
+    (s) => s.includes('static readonly wideMin: number = 1080;') && s.includes('static readonly wideWidth: number = 1040;') &&
+      s.includes('static readonly mediumWidth: number = 800;') && s.includes('static readonly readWidth: number = 800;') &&
+      s.includes('static readonly navRailWidth: number = 96;') && s.includes('static readonly railBottomClearance: number = 24;') &&
+      s.includes('static centeredPad(width: number, maxWidth: number): number') &&
+      s.includes('static browseWidth(width: number, wideMode: boolean): number') &&
+      s.includes('static browseSidePad(width: number, wideMode: boolean): number') &&
+      s.includes('static heroHeightFor(width: number, wideMode: boolean): number')],
+  ['平板宽屏导航：按系统能力恒定分支，每支单一 HdsTabs 动态切 vertical/barPosition（跨 1080vp 不重建页签子树）', 'MrdsApp/entry/src/main/ets/pages/Index.ets',
+    (s) => s.includes('if (this.hdsFloatingSupported) {') &&
+      assert.match(s, /\.vertical\(this\.wideNav\)/) &&
+      assert.match(s, /\.barPosition\(this\.wideNav \? BarPosition\.Start : BarPosition\.End\)/) &&
+      assert.match(s, /\.barWidth\(this\.wideNav \? Layout\.navRailWidth : '100%'\)/) &&
+      assert.match(s, /\.barBackgroundColor\(this\.wideNav \? C\.ground : Color\.Transparent\)/) &&
+      assert.match(s, /\.barFloatingStyle\(this\.wideNav \? undefined : \{/) &&
+      (s.match(/HdsTabs\(\{/g) || []).length === 2 &&
+      !s.includes('if (this.wideNav) {')],
+  ['平板断点口径统一：Index 根列按窗口宽度发布 wideLayout / windowWidthVp，页面不再各自按内容区宽度自判', 'MrdsApp/entry/src/main/ets/pages/Index.ets',
+    (s) => s.includes("AppStorage.setOrCreate<number>('windowWidthVp', width);") &&
+      s.includes("AppStorage.setOrCreate<boolean>('wideLayout', wide);") &&
+      s.includes('if (wide !== this.wideNav) {')],
+  ['首页信息流平板形态：窗口级 wideLayout 驱动横向头条/骨架；首帧按侧栏口径播种内容宽', 'MrdsApp/entry/src/main/ets/view/FeedList.ets',
+    (s) => s.includes("@StorageProp('wideLayout') @Watch('onWideLayoutChanged') wide: boolean = false;") &&
+      s.includes("AppStorage.get<number>('windowWidthVp')") &&
+      s.includes('this.sidePad = Layout.browseSidePad(width, this.wide);') &&
+      s.includes('this.heroH = Layout.heroHeightFor(width, this.wide);') &&
+      s.includes("PostHero({ item: this.items[0], wide: this.wide, heroHeight: this.heroH })") &&
+      s.includes("PostRow({ item: item }).reuseId('post-row')")],
+  ['头条卡/行卡宽屏：PostRow 直接订阅 AppStorage.wideLayout（避开 LazyForEach 复用节点 @Prop 不更新）；行高走 T.titleLine / T.rowTitleLine', 'MrdsApp/entry/src/main/ets/view/PostCard.ets',
+    (s) => s.includes("@StorageProp('wideLayout') wide: boolean = false;") &&
+      s.includes('.lineHeight(this.wide ? T.titleLine : T.rowTitleLine)') &&
+      s.includes('this.wide ? C.fsHeroWide : C.fsHero') &&
+      s.includes('this.wide ? 84 : 64') &&
+      s.includes('this.wide ? C.fsTitle : C.fsRowTitle') &&
+      s.includes('this.wide ? C.fsLg : C.fsTitle')],
+  ['频道固定目录：窗口级 wideLayout 驱动 2/3/4 列，main 的「不是动态排序」口径保留', 'MrdsApp/entry/src/main/ets/view/CategoryTab.ets',
+    (s) => s.includes('不是动态排序') && !s.includes('按今日更新排序') &&
+      s.includes("@StorageProp('wideLayout') @Watch('onWideLayoutChanged') wideLayout: boolean = false;") &&
+      s.includes('Layout.browseSidePad(width, this.wideLayout)') &&
+      s.includes('const contentWidth: number = Layout.browseWidth(width, this.wideLayout);') &&
+      s.includes('this.gridCols >= 4 ? 72 : 64') && s.includes("return '1fr 1fr 1fr 1fr';")],
+  ['搜索推荐词宽屏双列：窗口级 wideLayout 驱动，侧栏模式底部不再保留悬浮栏净空', 'MrdsApp/entry/src/main/ets/view/SearchTab.ets',
+    (s) => s.includes("@StorageProp('wideLayout') @Watch('onWideLayoutChanged') wideLayout: boolean = false;") &&
+      s.includes(".width(this.wideLayout ? '50%' : '100%')") &&
+      s.includes('Layout.browseSidePad(width, this.wideLayout)') &&
+      s.includes('Layout.railBottomClearance : Light.tabFloatClearance')],
+  ['我的页宽屏双栏：窗口级 wideLayout 驱动双栏与字号；侧栏模式页脚底部净空收敛', 'MrdsApp/entry/src/main/ets/view/MineTab.ets',
+    (s) => s.includes("@StorageProp('wideLayout') @Watch('onWideLayoutChanged') wide: boolean = false;") &&
+      s.includes('Row({ space: 20 })') && s.includes('.layoutWeight(5)') && s.includes('.layoutWeight(6)') &&
+      s.includes('this.wide ? C.fsMastheadWide : C.fsMasthead') && s.includes('Layout.railBottomClearance : Light.tabFloatClearance')],
+  ['短视频平板舞台与侧栏净空：≥720vp 收进 600vp 居中竖列；侧栏模式只留 railBottomClearance', 'MrdsApp/entry/src/main/ets/view/ShortVideoTab.ets',
+    (s) => s.includes('Layout.shortVideoWidth') && s.includes('this.tabletColumn = Layout.isMedium(width);') &&
+      s.includes("@StorageProp('wideLayout') wideLayout: boolean = false;") &&
+      s.includes('Layout.railBottomClearance : 56 + 14')],
+  ['短视频卡片首帧尺寸按窗口口径与 600vp 舞台播种（侧栏模式下不再用整屏宽建 surface）', 'MrdsApp/entry/src/main/ets/view/ShortVideoCard.ets',
+    (s) => s.includes("AppStorage.get<number>('windowWidthVp')") && s.includes('Layout.navRailWidth') &&
+      s.includes('contentW >= Layout.compactMax ? Layout.shortVideoWidth : contentW')],
+  ['阅读/设置类页面保持 800vp 行宽；详情页加载/错误态也使用 readSidePad 对齐', 'MrdsApp/entry/src/main/ets/pages/DetailPage.ets',
+    (s) => {
+      const pages = ['DetailPage', 'SettingsPage', 'OfflineVideoPage', 'DiagPage', 'AboutPage', 'PrivacyPage', 'ListPage'];
+      const okPages = pages.every((p) =>
+        fs.readFileSync(new URL(`../MrdsApp/entry/src/main/ets/pages/${p}.ets`, import.meta.url), 'utf8').includes('Layout.readSidePad(width)'));
+      return okPages && s.includes('left: C.pageH + this.sidePad,') && s.includes('right: C.pageH + this.sidePad,');
+    }],
+  ['详情页头图重设计：顶栏之下的 4:3 圆角封面版画，标题/元信息落到图下地面色（fsDisplay/T.displayLine，最多 3 行）', 'MrdsApp/entry/src/main/ets/pages/DetailPage.ets',
+    (s) => s.includes('.aspectRatio(4 / 3)') && !s.includes('.height(400)') && !s.includes('0xB308080A') &&
+      !s.includes('alignContent: Alignment.BottomStart') &&
+      assert.match(s, /\.padding\(\{ top: 56 \+ this\.getUIContext\(\)\.px2vp\(this\.topAvoid\), left: 0, right: 0, bottom: 18 \}\)/) &&
+      assert.match(s, /\.fontSize\(C\.fsDisplay\)[\s\S]{0,200}?\.lineHeight\(T\.displayLine\)/) &&
+      s.includes('// 元信息紧跟标题：频道 · 作者 · 日期 · 图数')],
+  ['手机端短视频亮背景可读性：文字投影色走 Light.videoTextShadowColor，加载/缓冲态加深色文字底衬', 'MrdsApp/entry/src/main/ets/view/ShortVideoCard.ets',
+    (s) => s.includes('Light.videoTextShadowColor') && !s.includes('0xE6000000') &&
+      assert.match(s, /LoadingProgress\(\)[\s\S]{0,900}?\.backgroundColor\(Light\.videoTextScrim\)\s*\.borderRadius\(C\.radiusXL\)/) &&
+      assert.match(s, /\.width\(52\)\s*\.height\(52\)\s*\.borderRadius\(C\.pill\)\s*\.backgroundColor\(Light\.videoTextScrim\)/)],
+  ['手机端播放器：重播标签与加载提示加视频文字底衬，保留 SiteService 引入', 'MrdsApp/entry/src/main/ets/pages/PlayerPage.ets',
+    (s) => s.includes("import { SiteService } from '../service/SiteService';") &&
+      s.includes("import { C, Light } from '../common/Theme';") &&
+      assert.match(s, /Row\(\) \{\s*Text\('重新播放'\)[\s\S]{0,700}?\.backgroundColor\(Light\.videoTextScrim\)\s*\.borderRadius\(C\.pill\)/) &&
+      assert.match(s, /Text\(this\.phase === PlayerPhase\.LOADING \? '正在准备视频…' : '缓冲中…'\)[\s\S]{0,600}?\.backgroundColor\(Light\.videoTextScrim\)\s*\.borderRadius\(C\.radiusXL\)/)],
+  ['视频/光晕令牌真源：videoTextScrim、videoTextShadowColor、glowFadeClear/glowFadeOpaque 均登记在 Theme.Light', 'MrdsApp/entry/src/main/ets/common/Theme.ets',
+    (s) => s.includes("static readonly videoTextScrim: string = '#B3000000';") &&
+      s.includes("static readonly videoTextShadowColor: string = '#E6000000';") &&
+      s.includes("static readonly glowFadeClear: string = '#000A0A0C';") &&
+      s.includes("static readonly glowFadeOpaque: string = '#FF0A0A0C';")],
+  ['环境光晕渐隐层改用 Light.glowFadeClear / glowFadeOpaque 令牌（不再新增裸色值）', 'MrdsApp/entry/src/main/ets/view/LightChrome.ets',
+    (s) => s.includes('[Light.glowFadeClear, 0.0]') && s.includes('[Light.glowFadeOpaque, 0.72]') &&
+      !s.includes('0x000A0A0C') && !s.includes('0xFF0A0A0C')],
+  ['字阶行高令牌：T.rowTitleLine 22 / T.titleLine 24 / T.displayLine 32', 'MrdsApp/entry/src/main/ets/common/Theme.ets',
+    (s) => s.includes('static readonly rowTitleLine: number = 22;') &&
+      s.includes('static readonly titleLine: number = 24;') &&
+      s.includes('static readonly displayLine: number = 32;')],
+  ['设置页「后台隐私保护」副标单行可容纳，不再折出孤字', 'MrdsApp/entry/src/main/ets/pages/SettingsPage.ets',
+    (s) => s.includes('多任务/后台隐藏页面，前台截屏正常') && !s.includes('多任务/后台隐藏页面，前台截屏不受影响')],
+  ['隐私合规章节胶囊：选中态为朱砂实心时不叠 COMPONENT_THICK 模糊，避免压暗底色与近黑字对比不足', 'MrdsApp/entry/src/main/ets/pages/PrivacyPage.ets',
+    (s) => s.includes('.backgroundBlurStyle(i === this.activeChapter ? BlurStyle.NONE : BlurStyle.COMPONENT_THICK)')],
+  ['刊头与标题平板字号令牌：fsMastheadWide 38 / fsHeroWide 26 / fsStatWide 28 / mastheadTrackWide -1.7 / heroLineWide 36', 'MrdsApp/entry/src/main/ets/common/Theme.ets',
+    (s) => s.includes('static readonly fsMastheadWide: number = 38;') && s.includes('static readonly fsHeroWide: number = 26;') &&
+      s.includes('static readonly fsStatWide: number = 28;') && s.includes('static readonly mastheadTrackWide: number = -1.7;') &&
+      s.includes('static readonly heroLineWide: number = 36;')],
+  ['刊头组件按 wide 切换大字号与字距；我的页自绘刊头同步', 'MrdsApp/entry/src/main/ets/view/PageMasthead.ets',
+    (s) => s.includes('@Prop wide: boolean = false;') && s.includes('this.wide ? C.fsMastheadWide : C.fsMasthead') &&
+      s.includes('this.wide ? T.mastheadTrackWide : T.mastheadTrack')]
 ];
 let failed = 0;
 for (const [name, file, check] of checks) {

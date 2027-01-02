@@ -1,8 +1,9 @@
 import { common } from '@kit.AbilityKit';
-import { SymbolGlyphModifier } from '@kit.ArkUI';
+import { SymbolGlyphModifier, display } from '@kit.ArkUI';
 import { HdsNavigation, HdsTabs, HdsTabsController, hdsMaterial } from '@kit.UIDesignKit';
 import { C, T } from '../common/Theme';
 import { SiteConfig } from '../common/SiteConfig';
+import { Layout } from '../common/Layout';
 import { Nav } from '../service/Nav';
 import { ListParams } from '../model/Nav';
 import { Store } from '../service/Store';
@@ -40,6 +41,8 @@ struct Index {
   @State currentIndex: number = 0;
   /** HdsNavigation 根内容是否可见：被详情等路由覆盖时为 false，避免页签内视频在后台出声 */
   @State navBarVisible: boolean = true;
+  /** 窗口级宽屏档位（窗口宽 ≥1080vp）：主导航由底部悬浮栏切换为左侧 96vp 纵向页签栏 */
+  @State wideNav: boolean = false;
   @StorageProp('privacyAccepted') @Watch('onPrivacyAcceptedChanged') privacyAccepted: boolean = false;
   @StorageProp('ageAccepted') ageAccepted: boolean = false;
   @StorageProp('bottomAvoid') bottomAvoid: number = 0;
@@ -66,6 +69,16 @@ struct Index {
     // 跨 @Builder / TabContent 也可靠触发暂停/恢复。
     AppStorage.setOrCreate<number>('mainTabIndex', this.currentIndex);
     AppStorage.setOrCreate<boolean>('mainNavBarVisible', true);
+    // 响应式布局初始种子：先用整屏显示尺寸（best-effort），随后由根列 onAreaChange 用真实窗口宽校正。
+    // 页面内的宽屏判定统一读取 AppStorage.wideLayout，不再各自按扣除侧栏后的内容区宽度自判。
+    try {
+      const d = display.getDefaultDisplaySync();
+      const w: number = this.getUIContext().px2vp(d.width);
+      AppStorage.setOrCreate<number>('windowWidthVp', w);
+      AppStorage.setOrCreate<boolean>('wideLayout', Layout.isWide(w));
+      this.wideNav = Layout.isWide(w);
+    } catch (e) {
+    }
     this.resumeBusinessIfAuthorized();
   }
 
@@ -177,6 +190,11 @@ struct Index {
     this.tabs.changeIndex(index);
   }
 
+  private onTabChange(index: number): void {
+    this.currentIndex = index;
+    AppStorage.setOrCreate<number>('mainTabIndex', index);
+  }
+
   /** 底部避让（vp）：导航指示条或三键导航栏高度，直接作为悬浮栏底边距 */
   private bottomVp(): number {
     return this.getUIContext().px2vp(this.bottomAvoid);
@@ -258,16 +276,23 @@ struct Index {
   mainContent() {
       HdsNavigation(this.pageStack) {
         Column() {
+          // 单一 HdsTabs 实例（按系统能力分两条静态路径，能力值在进程生命周期内不变）：
+          // 跨 1080vp 断点时只切换布局属性（vertical / barPosition / 栏宽 / 材质），
+          // 不再用 if/else 切换页签子树 —— ArkUI 条件分支会销毁并重建 TabContent，
+          // 导致信息流滚动位置、搜索词/结果、短视频索引全部重置（PR #7 评审 P1）。
           if (this.hdsFloatingSupported) {
-            // API 23+：HDS 官方悬浮玻璃页签，IMMERSIVE 材质随系统策略自适应。
-            HdsTabs({ barPosition: BarPosition.End, index: this.currentIndex, controller: this.tabs }) {
+            // API 23+：窄屏保留官方悬浮玻璃页签；宽屏由同一实例切为 HDS 纵向侧边栏
+            // （vertical(true) + BottomTabBarStyle，默认 96vp 宽，系统高亮胶囊不变）。
+            HdsTabs({ barPosition: this.wideNav ? BarPosition.Start : BarPosition.End, index: this.currentIndex, controller: this.tabs }) {
               this.tabContents()
             }
-            .barOverlap(true)
-            .vertical(false)
-            // 官方悬浮样式默认栏高即 56vp，显式固定便于与滚动净空常量对齐
-            .barHeight(56)
-            .barFloatingStyle({
+            .vertical(this.wideNav)
+            .barPosition(this.wideNav ? BarPosition.Start : BarPosition.End)
+            .barWidth(this.wideNav ? Layout.navRailWidth : '100%')
+            .barHeight(this.wideNav ? '100%' : 56)
+            .barOverlap(!this.wideNav)
+            .barBackgroundColor(this.wideNav ? C.ground : Color.Transparent)
+            .barFloatingStyle(this.wideNav ? undefined : {
               // 官方最佳实践：底边距取导航指示条高度，避免悬浮页签与小白条重叠；
               // 取不到避让高度时回退系统间距资源（barBottomMargin 支持 Length/Resource）。
               barBottomMargin: this.bottomVp() > 0 ? this.bottomVp() : $r('sys.float.padding_level8'),
@@ -283,22 +308,25 @@ struct Index {
             .layoutWeight(1)
             .width('100%')
             .onChange((index: number) => {
-              this.currentIndex = index;
-              AppStorage.setOrCreate<number>('mainTabIndex', index);
+              this.onTabChange(index);
             })
           } else {
-            // API 20~22：不调用 API 23 的 barFloatingStyle/hdsMaterial，降级为 HDS Tabs 基础页签栏。
-            HdsTabs({ barPosition: BarPosition.End, index: this.currentIndex, controller: this.tabs }) {
+            // API 20~22：不调用 API 23 的 barFloatingStyle/hdsMaterial，降级为基础页签栏；
+            // 宽屏侧栏形态只用到 API 20 已有的 vertical/barPosition/barWidth 属性。
+            HdsTabs({ barPosition: this.wideNav ? BarPosition.Start : BarPosition.End, index: this.currentIndex, controller: this.tabs }) {
               this.tabContents()
             }
+            .vertical(this.wideNav)
+            .barPosition(this.wideNav ? BarPosition.Start : BarPosition.End)
+            .barWidth(this.wideNav ? Layout.navRailWidth : '100%')
+            .barHeight(this.wideNav ? '100%' : 48)
             .barOverlap(false)
-            .vertical(false)
+            .barBackgroundColor(this.wideNav ? C.ground : Color.Transparent)
             .scrollable(false)
             .layoutWeight(1)
             .width('100%')
             .onChange((index: number) => {
-              this.currentIndex = index;
-              AppStorage.setOrCreate<number>('mainTabIndex', index);
+              this.onTabChange(index);
             })
           }
         }
@@ -308,6 +336,19 @@ struct Index {
         // 底部悬浮栏净空由各页签滚动末尾留（Light.tabFloatClearance，真机实测栏高 56vp）
         .backgroundColor(C.ground)
         .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.BOTTOM])
+        .onAreaChange((_oldArea: Area, newArea: Area) => {
+          const width: number = Number(newArea.width);
+          if (width > 0) {
+            // 宽屏档位只看窗口宽度；页面拿到的宽度会扣除 96vp 侧栏，1080–1175vp 窗口下
+            // 不能用页面宽度自判 wide，否则会出现「有侧栏但内容仍是 800vp/竖排头条」的混合态。
+            const wide: boolean = Layout.isWide(width);
+            AppStorage.setOrCreate<number>('windowWidthVp', width);
+            AppStorage.setOrCreate<boolean>('wideLayout', wide);
+            if (wide !== this.wideNav) {
+              this.wideNav = wide;
+            }
+          }
+        })
       }
       .hideTitleBar(true)
       .mode(NavigationMode.Stack)

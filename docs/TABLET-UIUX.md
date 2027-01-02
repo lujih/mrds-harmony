@@ -43,16 +43,16 @@
 
 > 换算全部以 `vpr = 2.25` 为准（`devecocli ui display list --all --format json`）。此前按 1440px/680vp 估算的 2.118 是错的，本文档修正为 2.25。
 
-### 2.2 断点（按组件/窗口 vp 宽度，`common/Layout.ets`）
+### 2.2 断点（窗口宽度决定档位，页面内容区宽度只用于居中，`common/Layout.ets`）
 
 | 档位 | 宽度 | 典型设备 | 内容宽（含页边距） | 主导航 | 列数 |
 | --- | --- | --- | --- | --- | --- |
-| compact | `< 720vp` | 手机、窄分屏 | = 视口宽度（页边距 20） | 底部悬浮胶囊栏 | 频道 2 列 / 搜索推荐 1 列 / 信息流单列 |
+| compact | `< 720vp` | 手机、窄分屏 | = 视口宽度（页边距 20） | 底部悬浮胶囊栏 | 频道 2 列（600–719vp 3 列）/ 搜索推荐 1 列 / 信息流单列 |
 | medium | `720 ≤ w < 1080vp` | 竖屏平板、折叠屏展开、半屏分屏 | `min(w, 800)` 居中 | 底部悬浮胶囊栏 | 频道 3 列 / 推荐 1 列 / 信息流单列 + 16:9 大封面 |
 | wide | `≥ 1080vp` | 横屏平板（本机 1244vp）、2in1、大窗 | 浏览类 `min(w, 1040)`；阅读类 `min(w, 800)` | **左侧 96vp 固定导航栏** | 频道 4 列 / 推荐 2 列 / 我的双栏 / 头条横向 |
 
-- 所有页面统一调用 `Layout.sidePad(width)`（浏览类）或 `Layout.readSidePad(width)`（阅读/设置类）计算左右留白；`width` 取自组件 `onAreaChange` 上报值，因此侧栏、分屏、自由窗口、旋转都会即时重排。
-- 断点切换在 `Index.ets` 由根列 `onAreaChange` → `wideNav = Layout.isWide(width)` 驱动；HDS 页签在 3 套分支间按状态切换（`wideNav` → 纵向侧栏；否则 `hdsFloatingSupported` → 悬浮玻璃栏；否则基础栏）。
+- 断点档位只看**窗口宽度**：`Index` 根列 `onAreaChange` → `Layout.isWide(windowWidth)`，写入 `AppStorage 'wideLayout'` / `'windowWidthVp'`（`aboutToAppear` 先用显示尺寸给初值）。浏览类页面统一调用 `Layout.browseWidth(width, wideMode)` / `browseSidePad(width, wideMode)` / `heroHeightFor(width, wideMode)`：`width` 是扣除 96vp 侧栏后的内容区宽度，只用于把内容居中；**不能**再按 `width` 自判 wide，否则 1080–1175vp 窗口会出现「有侧栏但内容仍是 800vp / 竖排头条 / 频道 3 列」的混合态。阅读/设置类始终 `Layout.readSidePad(width)`。
+- 侧栏模式下页面滚动末尾不再保留悬浮栏净空：`Light.tabFloatClearance` 换成 `Layout.railBottomClearance`（24vp）；短视频操作栏底部 = `bottomAvoid + 24vp`。
 
 ### 2.3 新增令牌
 
@@ -105,11 +105,12 @@ wide（≥ 1080vp）
 
 ### 3.2 实现要点（`pages/Index.ets`）
 
-- 使用官方 `HdsTabs` 纵向页签即侧边栏形态：`barPosition: BarPosition.Start` + `.vertical(true)` + `.barWidth(Layout.navRailWidth)` + `.barBackgroundColor(C.ground)`；页签仍是 `BottomTabBarStyle` + `TabBarSymbol` 双色图标（未选 `paperSoft` / 选中 `flame`），选中高亮胶囊由 HDS 系统绘制，未自绘。
+- **单一 `HdsTabs` 实例**按系统能力拆成两条恒定分支（API 23+ 与 API 20–22）。API 23+ 分支：窄屏为官方悬浮玻璃页签；宽屏时同一实例切换 `.vertical(this.wideNav)`、`.barPosition(BarPosition.Start)`、`.barWidth(Layout.navRailWidth)`、`.barHeight('100%')`、`.barBackgroundColor(C.ground)`，并把 `.barFloatingStyle(...)` 置为 `undefined`。API 20–22 分支不调用 API 23 的 `barFloatingStyle/hdsMaterial`，只切 `vertical/barPosition/barWidth/barHeight`。两条分支**内部**跨 1080vp 断点只变属性、不换子树，五个 `TabContent` 不被销毁，滚动位置 / 搜索词与结果 / 短视频索引得以保留（PR #7 评审 P1 修复）。
+- `hdsFloatingSupported` 在进程生命周期内不变，因此外层能力分支不会在运行时翻转；`.barFloatingStyle` 只在支持的 API 上调用，保留 API 20–22 兼容降级。页签仍是 `BottomTabBarStyle` + `TabBarSymbol` 双色图标（未选 `paperSoft` / 选中 `flame`），选中高亮胶囊由 HDS 系统绘制，未自绘。
 - `scrollable(false)`，只能点按切换；`onChange` → `onTabChange(index)` 统一写入 `currentIndex` 与 `AppStorage 'mainTabIndex'`（短视频流的播放启停依赖它，行为不变）。
 - 侧栏不动 `mainNavBarVisible`、`ShortVideoTab` 的 `isActive()` 判断（`mainTabIndex === 2 && mainNavBarVisible`）。
-- 侧栏不覆盖内容：它是布局流内的一列，页面 `onAreaChange` 拿到的是扣除侧栏后的内容区宽度，所以各页断点自动成立。
-- 手机/竖屏平板（非 wide）保持原有底部悬浮胶囊栏：先 `hdsFloatingSupported` 分支（API 23+），再降级基础栏（API 20–22），完全未改。
+- 侧栏不覆盖内容：它是布局流内的一列，页面 `onAreaChange` 拿到扣除侧栏后的内容区宽度；`wideLayout` 是唯一宽屏依据，首帧由 `windowWidthVp` 播种（宽屏时内容区 = 窗口 − 96vp），`ShortVideoCard` 初始舞台同样按此口径并封顶 600vp，避免首帧按整屏宽排版/建 surface。
+- 手机/竖屏平板（非 wide）保留原有底部悬浮胶囊栏形态。
 
 ---
 
@@ -153,7 +154,7 @@ wide（≥ 1080vp）
 
 详情页、收藏/稍后再看/历史列表、设置、离线视频、诊断、关于、隐私合规：在平板上统一按 **800vp** 行宽居中（`Layout.readSidePad`），不再随窗口拉宽。理由：这些页面以长段落、表单行、日志文本为主，中文正文 16sp 在 760vp 内宽下约 47 字/行，符合舒适行长；表单行「左标题 + 右动作」也不会被拉到 1000vp 两端。
 
-- 详情页的封面/正文/评论整体 800 居中；
+- 详情页的封面/正文/评论整体 800 居中；封面改为滚动区顶部恒留顶栏高度后的 4:3 圆角版画（左右 20vp 页边距、1vp 描边），标题（24/800、行高 `T.displayLine` 32、最多 3 行）与元信息（13sp muted）移到图下地面色，不再被顶栏遮挡；加载/错误态同样用 `readSidePad` 对齐；
 - 设置页的开关行、地址输入框、按钮在 800 内按原有比例排布；实测 x 范围 653 → 2255px 居中于内容区；
 - 关于页的版本事实格、声明段落同宽。
 
@@ -177,60 +178,54 @@ wide（≥ 1080vp）
 
 | 文件 | 改动 |
 | --- | --- |
-| `common/Layout.ets` | 断点常量、三档内容宽、`readSidePad`、`heroHeight`、`isMedium/isWide` |
-| `common/Theme.ets` | 平板字号/字距/行高令牌（`fsMastheadWide/fsHeroWide/fsStatWide/mastheadTrackWide/heroLineWide`） |
-| `pages/Index.ets` | `wideNav` 状态、HdsTabs 纵向侧栏分支、`onTabChange` 统一回写、年龄说明最大宽 560 |
+| `common/Layout.ets` | 断点常量、三档内容宽、`centeredPad/browseWidth/browseSidePad/heroHeightFor/readSidePad`、`railBottomClearance`、`isMedium/isWide` |
+| `common/Theme.ets` | 平板字号/字距/行高令牌（`fsMastheadWide/fsHeroWide/fsStatWide/mastheadTrackWide/heroLineWide/displayLine/rowTitleLine`）、`videoTextScrim/videoTextShadowColor/glowFadeClear/glowFadeOpaque` |
+| `pages/Index.ets` | `wideNav` 状态、按系统能力恒定的单一 `HdsTabs` 动态属性切换（不重建页签子树）、根列发布 `wideLayout/windowWidthVp`、`onTabChange` 统一回写 |
 | `view/PageMasthead.ets` | `@Prop wide` 切换大字号与字距 |
-| `view/HomeTab.ets` | 传 `wide` 给刊头 |
-| `view/FeedList.ets` | `wide` + `heroH` 状态；`PostHero/PostRow/SectionHead` 传参；宽屏骨架镜像 |
-| `view/PostCard.ets` | `PostHero` 横向 6/5 分栏与自适应标题；`PostRow` 84 缩略图 + 17 标题；`SectionHead.wide` |
-| `view/CategoryTab.ets` | 4 列网格与 72 最小高；`wide` 传刊头/分节头 |
-| `view/SearchTab.ets` | 推荐词 50% 行宽双列；`wide` 传刊头 |
-| `view/MineTab.ets` | 宽屏双栏；`MineFactCell.wide` 数字 28；刊头 38；页脚/分节头宽屏取消重复侧距 |
-| `view/ShortVideoTab.ets` | 平板居中 600vp 舞台 |
+| `view/HomeTab.ets` | 订阅 `wideLayout`：传刊头、按侧栏/悬浮栏切换 `FeedList.bottomInset` |
+| `view/FeedList.ets` | 订阅 `wideLayout`（`@Watch`）；`browseSidePad/heroHeightFor`；首帧按 `windowWidthVp − 96` 播种；`PostHero/SectionHead` 传 `wide`；宽屏骨架镜像 |
+| `view/PostCard.ets` | `PostHero` 横向 6/5 分栏与自适应标题；`PostRow` 直接 `@StorageProp('wideLayout')`（避开 LazyForEach 复用节点 `@Prop` 不更新）；行高走 `T.titleLine/T.rowTitleLine`；`SectionHead.wide` |
+| `view/CategoryTab.ets` | 订阅 `wideLayout`：2/3/4 列网格、72 最小高、`railBottomClearance`；刊头/分节头随宽屏放大 |
+| `view/SearchTab.ets` | 订阅 `wideLayout`：推荐词 50% 双列；刊头放大；侧栏净空 |
+| `view/MineTab.ets` | 订阅 `wideLayout`：宽屏双栏；`MineFactCell.wide` 数字 28；刊头 38；侧栏净空 |
+| `view/ShortVideoTab.ets` | 平板 600vp 居中舞台；`wideLayout` 驱动 `bottomClearance`（侧栏 24vp） |
+| `view/ShortVideoCard.ets` | 首帧舞台按窗口口径播种；文字投影 `Light.videoTextShadowColor`；加载/缓冲底衬 `Light.videoTextScrim` |
 | `view/LightChrome.ets` | 环境光渐隐层整高多段渐变，消除横屏色阶断线 |
 | `pages/DetailPage, SettingsPage, OfflineVideoPage, DiagPage, AboutPage, PrivacyPage, ListPage` | `Layout.sidePad` → `Layout.readSidePad` |
-| `tests/source_contracts.test.mjs` | 新增 12 条平板源码契约断言（断点/侧栏/头条/列数/双栏/舞台/阅读宽/令牌/光晕/年龄页） |
+| `tests/source_contracts.test.mjs` | 新增 21 条平板/手机契约断言（断点、单实例侧栏、窗口级口径、首帧种子、列数/双栏/舞台、令牌、详情重设计、视频底衬等） |
 
 ---
 
 ## 7. 验证记录（MatePad Air 12 模拟器）
 
-构建：先以 `devecocli build`（debug，2026-12-29 00:50，3,146,916 bytes）安装到 `127.0.0.1:5555`（`--replace`）完成第一轮走查；随后同步 `main@5ee6273`（短视频错误态/横屏修复）后重建（01:12:29，3,163,828 bytes）并覆盖安装，启动 `com.mrds.app#EntryAbility`，最终截图均来自该构建。
+> 2027-01-02 PR #7 评审返工后复验：基线 `main@4966620`（v1.9.3）+ 平板 `a907db9` + 手机 `33bb6b9` + 返工改动；构建 `devecocli build`（debug，2027-01-02 22:33:30，3,418,766 bytes），安装到 `127.0.0.1:5555`（`--replace`）。首轮 2026-12-29 的走查记录保留在下方最早一轮验证中。
 
 | 检查 | 结果 |
 | --- | --- |
-| `devecocli check arkts --project MrdsApp` | 0 error / 33 warning（与本轮改动前基线一致，均为既有权限/异常处理提示） |
-| `node tools/lint_ui.mjs` | PASS（新增违规 0，历史令牌债 50 条） |
-| `node tests/source_contracts.test.mjs` | PASS（含新增 12 条平板契约） |
-| 侧栏导航（4 主 Tab 点按） | 通过：96vp 侧栏固定；首页/频道/视频/搜索/我的逐一切换，选中项朱砂高亮；无状态栏遮挡 |
-| 首页（错误态，网络超时期间） | 通过：刊头 38 与右侧搜索键对齐 1040 内容宽；错误恢复按钮居中；底部无胶囊遮挡 |
-| 频道 | 通过：4 列 × 5 行一屏显示 20 个频道，列起点 x=313/881/1449/2017 px，等距 |
-| 搜索 | 通过：双列推荐（吃瓜/网红、校园/反差、黑料/ASMR），行宽各 50% |
-| 我的 | 通过：左档案卡 + 右内容分组双栏；刊头 38、数字 28；页脚通栏；背景无横向色阶断线 |
-| 短视频 | 通过：先验证错误态居中、无底栏；网络恢复后真实视频加载，竖屏片源收进 600vp 居中竖列、两侧留黑，顶部「短视频 / SHORT VIDEO · 沉浸播放」与右侧收藏/评论/复制链接操作均落在舞台内（`61-final-video.png`） |
-| 设置 / 关于 | 通过：800vp 行宽居中（内容 x 653–2255 px）；返回键、行布局正常 |
-| 代理开关 | 走查时发现模拟器里残留上次实验的 HTTP 代理开启状态（127.0.0.1:7890），已点开关关闭，恢复直连默认值 |
-| 旋转到竖屏（medium 档） | 通过：`screen rotate` 后逻辑宽 818vp；「我的」回落为单列纵排（内容 x 65–1775 px）、刊头回到 30；底栏恢复为悬浮胶囊；频道回落为 3 列（x=103/681/1258 px） |
-| 转回横屏（wide 档） | 通过：重新进入侧栏 + 4 列频道（x=421/989/1558/2126 px），状态保持、无错位，说明 `onAreaChange` 驱动的断点切换可逆 |
-| 首页（真实信息流） | 通过：横向头条卡左 6/11 封面（340 高）+ 右 5/11 文字（26/700、行高 36、垂直居中）；「最新」分节头、「已加载 29 条」「刷新于 01:12」；行卡 84 缩略图 + 17 标题；内容 x=383–2634 px 对齐 1040 内容宽。封面因「封面隐私模糊」开启而按设计显示为模糊（`70-feed-try.png`） |
-| 频道内页（分类页） | 通过：点「每日大赛」→ 顶栏 + 横向头条 + 宽行卡；子页占满整个窗口，内容 x=275–2525 px 居中于 1040vp（`71-category-page.png`） |
-| 详情页 | 通过：通栏封面 + 800vp 内容列（标题/播放键/视频选集/缓存按钮 x=545–2255 px）；播放按钮与辅助圆钮、选集胶囊排布正常（`72-detail.png`） |
-| 搜索结果 | 通过：点推荐词「吃瓜」→ 已加载 30 条；宽行卡 84 缩略图 + 17 标题 + 12 元信息，x=383–2634 px（`74-search-results.png`） |
-
-注：模拟器线路在 00:50–01:12 期间一度仍 `code=2300028 Operation timeout`（已知问题），01:12 后网络恢复，上表「真实信息流」「频道内页」「详情页」「搜索结果」「短视频（真实内容）」为网络恢复后截取的最终构建（`5ee6273` 同步后重建，`01:12:29`，3,163,828 bytes）上的复验结果。封面模糊是「封面隐私模糊」开关开启时的既定表现，不是图片加载失败。
+| `devecocli check arkts --project MrdsApp` | 0 error / 43 warning（72 文件；warning 数与 main 基线一致，均为既有权限/异常处理提示） |
+| `node tools/lint_ui.mjs` | PASS（新增违规 0，历史令牌债 46 条登记） |
+| `node tests/source_contracts.test.mjs` | PASS（含本次新增 21 条平板/手机契约） |
+| `node tests/docs_links.test.mjs` | PASS（现行文档白名单含 TABLET-UIUX.md / PHONE-UIUX-2026-12-29.md） |
+| 宽屏启动（单 HdsTabs） | 通过：同意隐私门后进入首页，左侧 96vp 纵向页签（文字 x=85，y=568/752/936/1120/1304），刊头 38 位于 x=383，无崩溃（`90-reviewfix-launch` / `91-wide-home.json`） |
+| 首页真实信息流（宽屏） | 通过：横向头条卡「头条」角标 x=412、标题 x=1665（6/11+5/11 分栏）、「最新」分节头、「已加载 29 条」「刷新于 22:36」；网络中途 `budget timeout`，点「重试」后恢复 |
+| **跨断点状态保持（P1 返工）** | 通过：横屏向下滚到首条可见「糖心Vlog极品新人 沈心安…」（y=269，`92-wide-scrolled`）→ 转竖屏（1840×2800）后首屏仍是同一条（y=238）且后续条目顺序一致（`93-portrait-state`，底部悬浮栏出现、刊头回到 30）→ 转回横屏（2800×1840）仍是同一条（y=269，`95-wide-back2`），未回到顶部/未重新加载 |
+| **页签保持 + 列数切换（P1 返工）** | 通过：横屏点侧栏「频道」→ 4 列（x=421/989/1558/2126，`96-wide-channel`）→ 转竖屏仍停留在「频道」页签、3 列（x=103/681/1258，`97-portrait-channel`）→ 转回横屏仍为频道、4 列 + 侧栏恢复（`98-wide-channel-back` 截图确认侧栏/网格无错位） |
+| **1080–1175vp 口径（P2 返工，数值校验）** | `wideLayout=true`、内容区宽 = 窗口−96：窗口 1080 → 内容区 984 → browseWidth 984、sidePad 0、heroH 340、4 列；1100 → 1004 / 0 / 340 / 4 列；1175 → 1079 → 1040 / 19.5 / 340 / 4 列；1079（非 wide）→ 内容区 1079 → 800 / 139.5 / 428 / 3 列。不再出现「侧栏已出现但页面停在 800vp 竖排头条」 |
+| 详情页（手机端重设计） | 2026-12-30 在 Mate 60 Pro 模拟器复验通过：`80-detail-redesign.png`（图集）、`81-detail-video-redesign.png`（视频详情：标题 3 行、元信息、播放、视频 1/2、缓存、正文）。本轮 rebase 后未再跑手机模拟器视觉复验 |
+| 首页/频道/搜索/我的/短视频/设置/关于/详情/分类页/搜索结果（首轮 2026-12-29） | 首轮记录均通过（当时基线 v1.9.0 + 5ee6273）；其中搜索双列、我的双栏、短视频 600vp 舞台、设置/关于 800vp、分类页与搜索结果的宽屏表现见上文页面蓝图与 `.uiux-review/tablet/70–74*.png` |
 
 **未能在本轮实机验证（如实说明）**：
 
-- 分屏 / 自由窗口（<720 窄档）未实际走查；断点计算与代码分支已就绪。
+- 1080–1175vp 为数值口径校验（数值脚本与源码契约），未在自由窗口/分屏下真机截图；分屏 <720 窄档亦未实测。
 - 系统字体 1.3×/1.6×/2.0× 下侧栏与各页未走查。
-- 播放器页（点击「播放」进入的 PlayerPage）与横屏片源短视频在平板舞台中的表现未复验。
+- 本轮 rebase 到 v1.9.3 后未重新启动手机模拟器（Mate 60 Pro 已停止）做手机端视觉复验；手机端修复沿用 2026-12-30 验证结论。
+- 播放器页与横屏片源短视频舞台在平板上的表现未复验。
 
 ---
 
 ## 8. 后续建议
 
-1. 网络可用后优先补验：首页横向头条、行卡宽屏样式、搜索结果、详情页 800 行宽；旋转到竖屏确认回落到底部悬浮栏 + 3 列频道。
-2. 信息流数据量大时，可评估宽屏把「最新」行卡排成两列（本版未做，避免改动 LazyForEach/Reusable 结构带来的回收风险）。
-3. 详情页可进一步做「左正文 760 + 右相关推荐 320」的双栏版式（需要在有真实数据时设计并验证）。
-4. 宽屏下各 Tab 的底部净空仍统一保留 `Light.tabFloatClearance`（无底栏时略多一段空白，不影响可读性），如要精修可改为按 `wideNav` 传 0。
+1. 信息流数据量大时，可评估宽屏把「最新」行卡排成两列（本版未做，避免改动 LazyForEach/Reusable 结构带来的回收风险）。
+2. 详情页可进一步做「左正文 760 + 右相关推荐 320」双栏版式（需真实数据时设计验证）。
+3. 真机/空闲模拟器复验系统大字号、自由窗口与手机端在本轮 rebase 后的视觉回归；详情页新 4:3 封面在平板宽屏下的观感。
+4. 可后续抽取共享组件降低重复：ShortVideoCard 与 PlayerPage 的加载底衬状态徽标、FeedList 骨架与真实卡片几何常量。
